@@ -239,7 +239,17 @@ def test_chat_confirmation_after_ambiguous_critique_triggers_edit(app, monkeypat
 def test_cancel_job_endpoint_and_gemini_fallbacks(app):
     with app.app_context():
         models = gemini.get_model_candidates()
-        assert all(m.startswith("gemini-2.") for m in models), models
+        assert len(models) > 0
+        retired_models = {"gemini-" + "2.0-flash", "gemini-" + "2.5-flash-lite"}
+        assert not (retired_models & set(models))
+        expected_first = app.config.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+        assert models[0] == expected_first
+        assert gemini.FALLBACK_MODELS == [
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-2.5-flash",
+        ]
 
     with app.test_client() as c:
         h = login(c, "cancel@test.com")
@@ -299,3 +309,67 @@ def test_agent_system_prompt_includes_active_slide_outline_and_invalidates_on_up
         db.session.commit()
         s2 = agent.build_system_prompt(u.id, p.id)
         assert "Brand new slide two title" in s2
+
+
+def test_all_models_404_logs_full_details_and_raises_safe_error(app, monkeypatch, caplog):
+    import logging
+    from types import SimpleNamespace
+    from google.genai import errors
+
+    class Always404Models:
+        def __init__(self):
+            self.called = []
+
+        def generate_content(self, model, contents, config=None):
+            self.called.append(model)
+            raise errors.ClientError(
+                404,
+                {"error": {"code": 404, "message": f"models/{model} is not found for API version v1beta", "status": "NOT_FOUND"}},
+            )
+
+    fake_models = Always404Models()
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=fake_models))
+
+    with app.app_context():
+        with caplog.at_level(logging.WARNING, logger="services.gemini"):
+            with pytest.raises(gemini.GeminiError) as exc_info:
+                gemini.generate_json("Return JSON")
+
+    msg = str(exc_info.value)
+    assert "404" not in msg
+    assert "NOT_FOUND" not in msg
+    assert "models/" not in msg
+    assert len(fake_models.called) == len(gemini.FALLBACK_MODELS)
+
+    full_logs = "\n".join(r.getMessage() for r in caplog.records)
+    assert "NOT_FOUND" in full_logs
+    assert "models/" in full_logs
+    error_logs = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any(all(m in line for m in fake_models.called) for line in error_logs), error_logs
+
+
+def test_model_fallback_returns_second_model_result_when_first_fails(app, monkeypatch):
+    from types import SimpleNamespace
+    from google.genai import errors
+
+    class SecondWinsModels:
+        def __init__(self):
+            self.called = []
+
+        def generate_content(self, model, contents, config=None):
+            self.called.append(model)
+            if len(self.called) == 1:
+                raise errors.ClientError(
+                    404,
+                    {"error": {"code": 404, "message": f"models/{model} is not found", "status": "NOT_FOUND"}},
+                )
+            return SimpleNamespace(text='{"status": "ok", "source": "second"}')
+
+    fake_models = SecondWinsModels()
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=fake_models))
+
+    with app.app_context():
+        res = gemini.generate_json("Return JSON")
+
+    assert res == {"status": "ok", "source": "second"}
+    assert len(fake_models.called) == 2
