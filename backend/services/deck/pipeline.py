@@ -119,10 +119,10 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
     except Exception:
         pass
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1 if is_sqlite else 5) as executor:
-        web_future = executor.submit(_fetch_web)
-        kb_futures = [executor.submit(_fetch_kb, q) for q in queries]
-
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1 if is_sqlite else 5)
+    web_future = executor.submit(_fetch_web)
+    kb_futures = [executor.submit(_fetch_kb, q) for q in queries]
+    try:
         web = web_future.result() or ""
         seen = set()
         for f in kb_futures:
@@ -138,6 +138,13 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
                     "ref": x["ref"],
                     "source": f"{x['filename']} p.{x['page']}" if x.get("page") else x["filename"],
                 })
+        executor.shutdown(wait=True)
+    except BaseException:
+        web_future.cancel()
+        for f in kb_futures:
+            f.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
 
     # Small documents fallback if very few passages found
     if params.get("document_ids") and len(passages) < 3:
@@ -236,7 +243,7 @@ def _spec_prompt(params, facts, story, items, errors_by_n=None):
         '"image_query":str,"notes":str}]}')
 
 
-def build_specs(params, facts, story, progress) -> tuple[dict, list[str]]:
+def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict, list[str]]:
     items = story["slides"]
     for i, s in enumerate(items, 1):
         s["n"] = i
@@ -244,6 +251,8 @@ def build_specs(params, facts, story, progress) -> tuple[dict, list[str]]:
     batch = 4
     chunks = [items[start:start + batch] for start in range(0, len(items), batch)]
     if len(chunks) == 1:
+        if check_cancel:
+            check_cancel()
         data = _json(_spec_prompt(params, facts, story, chunks[0]), SYS, 0.45, planner=True)
         for sp in (data.get("slides") or []):
             if isinstance(sp, dict) and isinstance(sp.get("n"), int):
@@ -251,19 +260,30 @@ def build_specs(params, facts, story, progress) -> tuple[dict, list[str]]:
     else:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         def _fetch_spec_chunk(chunk):
+            if check_cancel:
+                check_cancel()
             try:
                 return _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
             except Exception as e:
                 log.warning("Parallel spec generation chunk failed: %s", e)
                 return {"slides": []}
 
-        with ThreadPoolExecutor(max_workers=min(len(chunks), 4)) as pool:
-            futures = [pool.submit(_fetch_spec_chunk, ch) for ch in chunks]
+        pool = ThreadPoolExecutor(max_workers=min(len(chunks), 4))
+        futures = [pool.submit(_fetch_spec_chunk, ch) for ch in chunks]
+        try:
             for f in as_completed(futures):
+                if check_cancel:
+                    check_cancel()
                 data = f.result()
                 for sp in (data.get("slides") or []):
                     if isinstance(sp, dict) and isinstance(sp.get("n"), int):
                         specs[sp["n"]] = sp
+            pool.shutdown(wait=True)
+        except BaseException:
+            for f in futures:
+                f.cancel()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     user_text = params["topic"]
     source_text = " ".join(f["claim"] for f in facts)
     for attempt in (1, 2):
@@ -360,10 +380,19 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
     return p
 
 
+def _check_cancel(ctx) -> None:
+    fn = getattr(ctx, "check_cancel", None)
+    if callable(fn):
+        fn()
+
+
 def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
     import concurrent.futures
     import threading
     from . import visuals
+
+    _check_cancel(ctx)
+    progress("visuals", "running")
 
     notes, used = [], set()
     slides = sorted(p.slides, key=lambda s: s.position)
@@ -415,9 +444,11 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
             img = visuals.pick_image(msg, query, topic, used, ctx.user_id)
         return (slide, img, msg)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 4)) as executor:
-        futures = [executor.submit(_pick_for_slide, t) for t in targets]
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 4))
+    futures = [executor.submit(_pick_for_slide, t) for t in targets]
+    try:
         for f in concurrent.futures.as_completed(futures):
+            _check_cancel(ctx)
             slide, img, msg = f.result()
             c = dict(slide.content or {})
             spec = dict(c.get("spec") or {})
@@ -431,6 +462,12 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
                     flag_modified(slide, "content")
             else:
                 notes.append(f"No sufficiently relevant photo found for slide {slide.position}; the slide is shown without one.")
+        executor.shutdown(wait=True)
+    except BaseException:
+        for f in futures:
+            f.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
 
     db.session.commit()
     return notes
@@ -438,23 +475,29 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
 
 def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
     checkpoint = getattr(ctx, "checkpoint", lambda k, v: None)
+    _check_cancel(ctx)
     progress("search_knowledge_base", "running")
     passages, web = gather_material(ctx, params, progress)
     progress("search_knowledge_base", "success")
 
+    _check_cancel(ctx)
     facts = build_fact_sheet(params, passages, web)
     checkpoint("facts", facts)
     progress("fact_sheet", "success")
 
+    _check_cancel(ctx)
     story = build_storyline(params, facts)
     checkpoint("storyline", story)
     progress("storyline", "success")
 
-    specs, warnings = build_specs(params, facts, story, progress)
+    _check_cancel(ctx)
+    specs, warnings = build_specs(params, facts, story, progress, check_cancel=lambda: _check_cancel(ctx))
     checkpoint("specs", specs)
     progress("slide_specs", "success")
 
+    _check_cancel(ctx)
     p = persist(ctx, params, facts, story, specs, passages, warnings)
+    _check_cancel(ctx)
     try:
         warnings += attach_images(ctx, p, params["topic"], progress)
     except Exception as e:  # noqa: BLE001
@@ -463,9 +506,15 @@ def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
     progress("visuals", "success")
 
     # Render-and-critique loop: multimodal evaluation and automatic layout refinement
+    _check_cancel(ctx)
     try:
         from services import visual_quality_checker
-        repairs = visual_quality_checker.run_render_and_critique_repair(p, params["topic"], max_repairs=2)
+        try:
+            repairs = visual_quality_checker.run_render_and_critique_repair(
+                p, params["topic"], max_repairs=2, cancel_check=lambda: _check_cancel(ctx)
+            )
+        except TypeError:
+            repairs = visual_quality_checker.run_render_and_critique_repair(p, params["topic"], max_repairs=2)
         if repairs:
             warnings.extend(repairs)
     except Exception as e:

@@ -159,7 +159,12 @@ def _select_slides_for_critique(presentation, rendered_images: List[Dict[str, An
     return selected
 
 
-def run_render_and_critique_repair(presentation, topic: str, max_repairs: int = 2) -> list[str]:
+def run_render_and_critique_repair(
+    presentation,
+    topic: str,
+    max_repairs: int = 2,
+    cancel_check=None,
+) -> list[str]:
     """Render-and-critique loop: renders slides to PNGs, critiques likely-problematic slides in parallel,
     repairs failing slides (< 75) via respec_slide, and persists real critique scores on the presentation."""
     repairs_done = []
@@ -167,6 +172,9 @@ def run_render_and_critique_repair(presentation, topic: str, max_repairs: int = 
         from flask import current_app
         from sqlalchemy.orm.attributes import flag_modified
         from services.deck import pipeline
+
+        if cancel_check:
+            cancel_check()
 
         images = render_presentation_slides_to_images(presentation)
         if not images:
@@ -182,6 +190,8 @@ def run_render_and_critique_repair(presentation, topic: str, max_repairs: int = 
             pass
 
         def _run_critique(item):
+            if cancel_check:
+                cancel_check()
             sn = item["slide_number"]
             s_obj = slides_by_pos.get(sn)
             title = s_obj.title if s_obj else f"Slide {sn}"
@@ -194,11 +204,20 @@ def run_render_and_critique_repair(presentation, topic: str, max_repairs: int = 
 
         critique_results: List[Dict[str, Any]] = []
         if targets:
-            with ThreadPoolExecutor(max_workers=min(len(targets), CRITIQUE_MAX_WORKERS)) as pool:
-                futures = [pool.submit(_run_critique, item) for item in targets]
+            pool = ThreadPoolExecutor(max_workers=min(len(targets), CRITIQUE_MAX_WORKERS))
+            futures = [pool.submit(_run_critique, item) for item in targets]
+            try:
                 for f in as_completed(futures):
+                    if cancel_check:
+                        cancel_check()
                     sn, crit = f.result()
                     critique_results.append({"slide_number": sn, **crit})
+                pool.shutdown(wait=True)
+            except BaseException:
+                for f in futures:
+                    f.cancel()
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
 
         critique_results.sort(key=lambda c: c["slide_number"])
 
@@ -211,6 +230,8 @@ def run_render_and_critique_repair(presentation, topic: str, max_repairs: int = 
 
         repaired_slides: List[int] = []
         for item in failing[:max_repairs]:
+            if cancel_check:
+                cancel_check()
             sn = item["slide_number"]
             slide_obj = slides_by_pos.get(sn)
             if not slide_obj:
