@@ -14,6 +14,7 @@ THEMES = [
     "linear_dark", "apple_keynote", "editorial_monocle", "brutalist_raw", "stripe_scale",
     "cyber_terminal", "swiss_bauhaus", "pitch_venture", "luxury_maison",
     "nordic_frost", "tokyo_neon", "california_warmth", "monochrome_monument",
+    "editorial_luxury", "bold_dark_tech", "vibrant_retro_modern",
     # Additional Design Systems from catalog
     "brutalist", "japanese_minimalism", "financial_analyst", "academic_research",
     "architecture_portfolio", "creative_agency", "cybersecurity", "luxury_brand",
