@@ -90,3 +90,41 @@ def test_ambiguous_intents():
         assert res.intent in (INTENT_AMBIGUOUS, INTENT_NORMAL_CHAT)
         if res.intent == INTENT_AMBIGUOUS:
             assert res.clarification
+
+
+@pytest.mark.parametrize(
+    ("text", "active_expected", "no_deck_expected"),
+    [
+        ("make a presentation on climate change", INTENT_CREATE_PRESENTATION, INTENT_CREATE_PRESENTATION),
+        ("create a 10 slide deck on solar energy", INTENT_CREATE_PRESENTATION, INTENT_CREATE_PRESENTATION),
+        ("generate slides about the history of jazz", INTENT_CREATE_PRESENTATION, INTENT_CREATE_PRESENTATION),
+        ("make slide 3 shorter", INTENT_EDIT_PRESENTATION, INTENT_AMBIGUOUS),
+        ("make the deck more visual", INTENT_EDIT_PRESENTATION, INTENT_AMBIGUOUS),
+        ("add a pricing slide", INTENT_EDIT_PRESENTATION, INTENT_AMBIGUOUS),
+        ("convert this deck to Hindi", INTENT_EDIT_PRESENTATION, INTENT_AMBIGUOUS),
+        ("change the theme to dark", INTENT_EDIT_PRESENTATION, INTENT_AMBIGUOUS),
+        ("Can you include examples of startups?", INTENT_EDIT_PRESENTATION, INTENT_NORMAL_CHAT),
+        ("Explain how to add data to a chart in Excel", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+        ("How do I make it more engaging when presenting?", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+        ("What is the best way to turn data into insights?", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+        ("tell me about the history of text messaging", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+        ("what is a good tone for investors?", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+        ("write an email to my professor about the presentation", INTENT_NORMAL_CHAT, INTENT_NORMAL_CHAT),
+    ],
+)
+def test_intent_classifier_decision_table(text, active_expected, no_deck_expected):
+    from services.intent_classifier import classify_by_rules
+
+    res_active = classify_by_rules(text, has_active_presentation=True)
+    assert res_active is not None, f"classify_by_rules returned None (active deck) for {text!r}"
+    assert res_active.intent == active_expected, (
+        f"Active deck mismatch for {text!r}: expected {active_expected}, got {res_active.intent}"
+    )
+
+    res_no_deck = classify_by_rules(text, has_active_presentation=False)
+    assert res_no_deck is not None, f"classify_by_rules returned None (no deck) for {text!r}"
+    assert res_no_deck.intent == no_deck_expected, (
+        f"No-deck mismatch for {text!r}: expected {no_deck_expected}, got {res_no_deck.intent}"
+    )
+    if no_deck_expected == INTENT_AMBIGUOUS:
+        assert "no active presentation" in res_no_deck.clarification.lower() or "active presentation" in res_no_deck.clarification.lower()
