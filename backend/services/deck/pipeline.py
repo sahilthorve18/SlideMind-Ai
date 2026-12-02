@@ -454,12 +454,7 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
             spec = dict(c.get("spec") or {})
             if img:
                 with lock:
-                    c["image"] = img
-                    spec["image"] = img
-                    c["spec"] = spec
-                    slide.content = c
-                    from sqlalchemy.orm.attributes import flag_modified
-                    flag_modified(slide, "content")
+                    visuals.attach_image(slide, img, flag=True)
             else:
                 notes.append(f"No sufficiently relevant photo found for slide {slide.position}; the slide is shown without one.")
         executor.shutdown(wait=True)

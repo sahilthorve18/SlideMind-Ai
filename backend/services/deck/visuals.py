@@ -44,9 +44,30 @@ def judge(image_jpeg: bytes, message: str, topic: str) -> dict:
         return {"score": 0, "reason": "relevance check unavailable"}
 
 
+def attach_image(slide, image: dict, flag: bool = True) -> dict:
+    """Write image to BOTH slide.content['image'] and content['spec']['image'] (for composed slides),
+    set visual_plan='photo' and layout='composed', and call flag_modified."""
+    c = dict(slide.content or {})
+    c["image"] = image
+    if isinstance(c.get("spec"), dict):
+        spec = dict(c["spec"])
+        spec["image"] = image
+        spec["visual_plan"] = "photo"
+        c["spec"] = spec
+        c["layout"] = "composed"
+    elif c.get("layout") not in ("split_screen", "full_bleed_hero", "image_gallery"):
+        c["layout"] = "split_screen"
+    slide.content = c
+    if flag:
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(slide, "content")
+    return c
+
+
 def pick_image(message: str, query: str, topic: str, used_urls: set, user_id: str | None) -> dict | None:
     from services.deck import image_search as vi
 
+    min_score = int(os.getenv("IMAGE_MIN_RELEVANCE", str(MIN_SCORE)))
     q = (query or message or topic).strip()
     if not q:
         return None
@@ -65,7 +86,7 @@ def pick_image(message: str, query: str, topic: str, used_urls: set, user_id: st
             continue
         if checked >= MAX_CHECKS:
             break
-        if cand.source in ("User Uploads", "AI Visual Studio (Flux)"):
+        if cand.source == "User Uploads":
             score, reason = cand.score, cand.relevance_rationale
         else:
             jpg = _thumb_jpeg(cand.thumb_url or cand.image_url)
@@ -74,36 +95,11 @@ def pick_image(message: str, query: str, topic: str, used_urls: set, user_id: st
             checked += 1
             j = judge(jpg, message, topic)
             score, reason = j["score"], j["reason"]
-            if score == 0 and cand.score >= MIN_SCORE:
-                score, reason = cand.score, cand.relevance_rationale
-        if score >= MIN_SCORE:
+        if score >= min_score:
             used_urls.add(cand.image_url)
             return {"url": cand.image_url, "thumb_url": cand.thumb_url, "title": cand.title, "source": cand.source,
                     "source_page": cand.source_page, "artist": cand.artist, "license": cand.license, "license_url": cand.license_url,
                     "relevance_score": score, "relevance_rationale": reason, "alt": cand.title or message}
-
-    # If live web search returned no candidate passing relevance check, generate a bespoke AI visual
-    try:
-        ai_cand = vi.generate_ai_visual(f"{q} - {message}", topic=topic, slide_title=message)
-        if ai_cand and ai_cand.image_url not in used_urls:
-            used_urls.add(ai_cand.image_url)
-            return {"url": ai_cand.image_url, "thumb_url": ai_cand.thumb_url, "title": ai_cand.title, "source": ai_cand.source,
-                    "source_page": ai_cand.source_page, "artist": ai_cand.artist, "license": ai_cand.license, "license_url": ai_cand.license_url,
-                    "relevance_score": ai_cand.score, "relevance_rationale": ai_cand.relevance_rationale, "alt": ai_cand.title or message}
-    except Exception as e:  # noqa: BLE001
-        log.warning("Bespoke AI visual generation fallback failed: %s", e)
-
-    # Curated high-resolution fallback
-    try:
-        fallbacks = vi.search_curated_fallback([topic, message, q], already_used_urls=used_urls)
-        if fallbacks:
-            fb = fallbacks[0]
-            used_urls.add(fb.image_url)
-            return {"url": fb.image_url, "thumb_url": fb.thumb_url, "title": fb.title, "source": fb.source,
-                    "source_page": fb.source_page, "artist": fb.artist, "license": fb.license, "license_url": fb.license_url,
-                    "relevance_score": 85.0, "relevance_rationale": "Curated licensed visual matched to topic", "alt": fb.title or message}
-    except Exception as e:  # noqa: BLE001
-        log.warning("Curated fallback lookup failed in pick_image: %s", e)
 
     return None
 
