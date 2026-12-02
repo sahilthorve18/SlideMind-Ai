@@ -62,9 +62,16 @@ PRESENTATION_EXPLANATION_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Explicit non-presentation writing tasks (always normal chat, even if "presentation" is mentioned)
+NON_DECK_WRITE_PATTERN = re.compile(
+    r"^\s*(?:please\s+|can\s+you\s+)?(write|draft|compose|send)\s+(?:(?:me|us)\s+)?(?:an?\s+)?"
+    r"(email|letter|message|slack|memo|tweet|post|essay|poem|story|note)\b",
+    re.IGNORECASE,
+)
+
 # General concept explanation patterns without presentation references
 GENERAL_EXPLANATION_PATTERN = re.compile(
-    r"^(explain|tell\s+me\s+about|what\s+is|what\s+are|how\s+does|how\s+do|define|describe|why\s+is)\s+"
+    r"^(?:can\s+you\s+|please\s+)?(explain|tell\s+me\s+about|what\s+is|what\s+are|how\s+does|how\s+do|define|describe|why\s+is)\s+"
     r"(?!.*?\b(presentation|deck|ppt|slides?)\b).*",
     re.IGNORECASE,
 )
@@ -81,13 +88,31 @@ CREATION_TRIGGERS = [
     "make a powerpoint", "make powerpoint", "powerpoint on", "powerpoint about", "powerpoint for",
 ]
 
+# Explicit new-deck creation phrases: require verb -> short optional modifiers -> deck noun -> topic preposition
 CREATION_VERB_NOUN_PATTERN = re.compile(
-    r"\b(create|generate|make|build|design|prepare|draft|give\s+me)\b.*?\b(ppt|ppts|powerpoint|power\s*point|presentation|presentations|deck|decks|slides)\b",
+    r"\b(create|generate|make|build|design|prepare|draft|write|give\s+me)\s+"
+    r"(?:(?:me|us)\s+)?"
+    r"(?:(?:(?:a|an|new|another|\d{1,2})\s+))?"
+    r"(?:(?!\b(?:email|letter|message|note|essay|article|blog|summary|report|this|the|my|our|current|existing)\b)[\w-]+\s+){0,3}?"
+    r"(slide\s+deck|pitch\s+deck|presentation|presentations|deck|decks|slides|ppt|ppts|powerpoint|power\s*point)\s+"
+    r"(?:on|about|for|covering|regarding)\b",
     re.IGNORECASE,
 )
 
 CREATION_DIRECT_TOPIC_PATTERN = re.compile(
-    r"^(ppt|powerpoint|presentation|deck|slides)\s+(on|about|for|regarding)\b",
+    r"^(ppt|powerpoint|presentation|deck|slides)\s+(on|about|for|covering|regarding)\b",
+    re.IGNORECASE,
+)
+
+EXISTING_DECK_REF_PATTERN = re.compile(
+    r"\b(?:this|the|current|my|our|existing)\s+(?:presentation|presentations|deck|decks|slides?|ppt|ppts|powerpoint)\b"
+    r"|\bslide\s*\d+\b|\b(?:first|last|this|current|next|previous)\s+slide\b",
+    re.IGNORECASE,
+)
+
+DECK_SPECIFIC_TARGET_PATTERN = re.compile(
+    r"\b(?:slide\s*\d+|slides\s*\d+|(?:first|last|this|current|next|previous|all|the)\s+slides?|"
+    r"deck|presentation|ppt|powerpoint|theme|layout|speaker\s*notes?|tagline|subtitle|design\s+system)\b",
     re.IGNORECASE,
 )
 
@@ -172,48 +197,43 @@ def classify_by_rules(text: str, has_active_presentation: bool = False) -> Optio
         if not re.search(r"\b(change|update|edit|rewrite|replace|add|delete|remove)\b", low):
             return IntentResult(INTENT_NORMAL_CHAT, confidence=1.0)
 
-    # 3. General knowledge questions (e.g. "explain artificial intelligence", "tell me about python")
+    # 3. Non-presentation writing or general knowledge questions -> always normal chat
+    if NON_DECK_WRITE_PATTERN.match(raw):
+        return IntentResult(INTENT_NORMAL_CHAT, confidence=1.0)
+
     if GENERAL_EXPLANATION_PATTERN.match(raw) and not any(trig in low for trig in CREATION_TRIGGERS):
         return IntentResult(INTENT_NORMAL_CHAT, confidence=1.0)
 
-    # 4. Check for presentation creation requests
+    # 4. Check for presentation creation requests (wins over active deck unless referencing current deck)
     has_creation_trigger = any(trig in low for trig in CREATION_TRIGGERS)
     has_creation_pattern = bool(CREATION_VERB_NOUN_PATTERN.search(low) or CREATION_DIRECT_TOPIC_PATTERN.search(low))
-
-    # Guard: if the user mentions specific existing slides or edit targets, it's NOT a new creation
-    has_slide_target = bool(re.search(
-        r"\b(slide\s*\d+|slides\s*\d+|first\s+slide|last\s+slide|this\s+slide|current\s+slide)\b",
+    refers_to_existing_deck = bool(EXISTING_DECK_REF_PATTERN.search(low))
+    is_explicit_new = bool(re.search(
+        r"\b(new\s+(presentation|deck|ppt|powerpoint|slides)|another\s+(presentation|deck|ppt)|"
+        r"different\s+(presentation|deck|ppt)|fresh\s+(presentation|deck|ppt)|start\s+over)\b",
         low,
     ))
 
     # Guard: if user says "add a conclusion slide", "add slide 3", that is an edit, not full deck creation
     is_add_slide = bool(EDIT_ADD_SLIDE_PATTERN.search(low))
 
-    if (has_creation_trigger or has_creation_pattern) and not has_slide_target and not is_add_slide:
-        # If there is an active presentation, only trigger creation if explicitly requesting a NEW/FRESH deck
-        if has_active_presentation:
-            is_explicit_new = bool(re.search(
-                r"\b(new\s+(presentation|deck|ppt|slides)|another\s+(presentation|deck|ppt)|different\s+(presentation|deck|ppt)|fresh\s+(presentation|deck|ppt)|start\s+over)\b",
-                low,
-            ))
-            if is_explicit_new:
-                topic, slide_count = extract_creation_details(raw)
-                return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=topic, slide_count=slide_count)
-        else:
-            topic, slide_count = extract_creation_details(raw)
-            return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=topic, slide_count=slide_count)
+    if (has_creation_trigger or has_creation_pattern) and not is_add_slide and (is_explicit_new or not refers_to_existing_deck):
+        topic, slide_count = extract_creation_details(raw)
+        return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=topic, slide_count=slide_count)
 
-    # 5. Check for presentation editing requests (ONLY if there is an active presentation)
+    # 5. Check for presentation editing requests
     if is_add_slide or EDIT_ACTION_PATTERN.search(low):
         if has_active_presentation:
             return IntentResult(INTENT_EDIT_PRESENTATION, confidence=0.95)
-        else:
-            # User wants to edit but no active presentation exists
+        if is_add_slide or refers_to_existing_deck or DECK_SPECIFIC_TARGET_PATTERN.search(low):
+            # User explicitly asked to edit a deck/slide/theme, but no presentation is active
             return IntentResult(
-                INTENT_NORMAL_CHAT,
+                INTENT_AMBIGUOUS,
                 confidence=0.9,
                 clarification="You don't have an active presentation open to edit. Would you like to create one first?",
             )
+        # Soft content cues without any deck/slide reference (e.g. "Can you include examples of startups?")
+        return IntentResult(INTENT_NORMAL_CHAT, confidence=0.9)
 
     # 6. Check for ambiguous critique / feedback (only when no imperative edit action was requested)
     if AMBIGUOUS_CRITIQUE_PATTERN.search(low) and has_active_presentation:
