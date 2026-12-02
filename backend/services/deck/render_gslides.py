@@ -209,7 +209,11 @@ def _resolve_image_url(src, backend_url: str = "", owner_user_id: str | None = N
 
         # Mint a fresh signed token at request-building time (TTL: storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS = 4h)
         # so syncs more than 24h after initial upload never fail with 401 from an expired stored token.
-        fresh_path = storage.build_secure_asset_url(asset_id, owner_user_id)
+        fresh_path = storage.build_secure_asset_url(
+            asset_id,
+            owner_user_id,
+            expires_in_seconds=storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS,
+        )
         return f"{base}{fresh_path}"
     if (u.startswith("https://") or u.startswith("http://")) and is_safe_visual_url(u):
         return u
