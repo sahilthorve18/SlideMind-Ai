@@ -631,6 +631,10 @@ def _title_slide(c, spec, img):
         light = "FFFFFF"
     tcol, mcol = (light, "D8D8DE") if light else (t.title, t.muted)
     if place == "center" or light:
+        if img and not light:
+            c.add({"k": "image", "x": 0, "y": 0, "w": W, "h": H, "src": img, "alt": "", "r": 0, "line": None})
+            rect(c, 0, 0, W, H, fill="0B0B0F", alpha=0.62)
+            tcol, mcol, light = "FFFFFF", "D8D8DE", "FFFFFF"
         al = "c" if place == "center" else "l"
         x0, ww = (1.2, W - 2.4) if al == "c" else (0.9, 8.6)
         if kicker:
@@ -655,9 +659,12 @@ def _title_slide(c, spec, img):
         if kicker:
             text(c, 0.6, 0.7, pw - 1.0, 0.8, kicker, 18, t.on_accent, True, upper=True)
         text(c, 0.6, H - 1.3, pw - 1, 0.6, f"{c.total} slides", 14, t.on_accent)
-        fit_text(c, pw + 0.8, 1.6, W - pw - 1.6, 3.0, title, max(t.comp.title_max, 48), 38, tcol, True, font=t.font_title, valign="m")
+        tw = W - pw - (5.2 if img else 1.6)
+        fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 38, tcol, True, font=t.font_title, valign="m")
         if tag:
-            fit_text(c, pw + 0.8, 4.9, W - pw - 1.6, 1.5, tag, 22, 18, mcol)
+            fit_text(c, pw + 0.8, 4.9, tw, 1.5, tag, 22, 18, mcol)
+        if img:
+            _hero_panel(c, img, (W - 4.0, 0.9, 3.2, H - 1.8), framed=True)
         return
     # top: big title, framed hero at right
     if kicker:
@@ -683,15 +690,18 @@ def _hero_panel(c, img, r, framed=False):
     rect(c, x + w * 0.1, y + h * 0.86, w * 0.5, 0.07, fill=t.on_accent)
 
 
-def _section_slide(c, spec):
+def _section_slide(c, spec, img=None):
     t = c.t
     rect(c, 0, 0, W, H, fill=t.accent if not t.dark else t.card)
     col = t.on_accent if not t.dark else t.title
     num = spec.get("kicker") or f"{c.idx + 1:02d}"
+    tw = W - (9.8 if img else 3.0)
     text(c, 0.9, 1.6, 6, 2.0, num, 120, col, True, font=t.font_title)
-    fit_text(c, 0.9, 3.9, W - 3.0, 1.8, spec["title"], 48, 34, col, True, font=t.font_title)
+    fit_text(c, 0.9, 3.9, tw, 1.8, spec["title"], 48, 34, col, True, font=t.font_title)
     if spec.get("tagline"):
-        fit_text(c, 0.9, 5.7, W - 3.0, 0.9, spec["tagline"], 22, 18, col)
+        fit_text(c, 0.9, 5.7, tw, 0.9, spec["tagline"], 22, 18, col)
+    if img:
+        _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
 
 
 def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
@@ -703,18 +713,27 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
     if kind == "title":
         _title_slide(c, spec, img)
     elif kind == "section":
-        _section_slide(c, spec)
+        _section_slide(c, spec, img)
     else:
         blocks = normalize_blocks(spec.get("blocks"))
         flip = t.comp.mirror and idx % 2 == 1
-        iw = min(4.6, (W - 1.5) * 0.38)
+        has_wide = any(b["type"] in WIDE for b in blocks)
+        iw = min(3.2, (W - 1.5) * 0.30) if has_wide else min(4.6, (W - 1.5) * 0.38)
         has_bleed_img = bool(img and blocks and t.comp.image_style == "bleed")
         side_bleed = (iw, flip) if has_bleed_img else None
         area = _frame(c, spec.get("title", ""), spec.get("tagline", ""), spec.get("kicker", ""), side_bleed=side_bleed)
         x, y, w, h = area
-        if img and blocks and t.comp.image_style in ("framed", "bleed", "overlay"):
-            iw = min(4.6, w * 0.38)
-            if t.comp.image_style == "bleed":
+        if img and not blocks:
+            c.gid = 90
+            r_image(c, {"src": img, "caption": ""}, (x, y, w, h), style="framed")
+        elif img and blocks:
+            if has_wide and w < 8.5:
+                ih = min(2.0, h * 0.34)
+                c.gid = 90
+                r_image(c, {"src": img, "caption": ""}, (x, y + h - ih, w, ih), style="framed")
+                h -= ih + 0.3
+            elif t.comp.image_style == "bleed":
+                iw = min(3.2, w * 0.30) if has_wide else min(4.6, w * 0.38)
                 ix = (W - iw) if not flip else 0
                 c.gid = 90
                 iy = 1.65 if t.comp.title_place == "band" else 0
@@ -729,6 +748,7 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
                 if t.comp.title_place == "rail":
                     w = max(w, 4.0)
             else:
+                iw = min(3.2, w * 0.30) if has_wide else min(4.6, w * 0.38)
                 c.gid = 90
                 ix = x + w - iw if not flip else x
                 r_image(c, {"src": img, "caption": ""}, (ix, y, iw, h), style="framed")

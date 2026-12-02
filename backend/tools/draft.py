@@ -760,29 +760,109 @@ def add_speaker_notes(ctx, a):
 
 @tool(
     "auto_populate_visuals",
-    "Automatically select, verify, and attach relevant, high-resolution licensed visuals (photos, diagrams, modern layouts) to all slides in a draft presentation. Guarantees authentic visual storytelling and zero empty placeholders.",
-    {"presentation_id": {"type": "string", "description": "ID of the draft presentation to enrich."}},
+    "Select, relevance-check, and attach photos/images to slides in a presentation using the relevance gate. Does not add charts or diagrams.",
+    {
+        "presentation_id": {"type": "string", "description": "ID of the draft presentation to add images to."},
+        "slide_numbers": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "description": "Optional list of slide numbers (1-based). Defaults to all slides except the title slide.",
+        },
+        "query": {
+            "type": "string",
+            "description": "Optional user wording/subject describing the desired image; used instead of the slide title when provided.",
+        },
+        "replace_existing": {
+            "type": "boolean",
+            "description": "Whether to replace existing images on the targeted slides. Defaults to false.",
+        },
+    },
     ["presentation_id"],
 )
 def auto_populate_visuals(ctx, a):
-    p = get_presentation(ctx, a["presentation_id"])
-    from services.deck import visuals
+    import copy
+    from services.deck import adapter, solver, visuals
     from sqlalchemy.orm.attributes import flag_modified
-    used_urls = set()
+
+    p = get_presentation(ctx, a["presentation_id"])
+    ordered = sorted(p.slides, key=lambda sl: sl.position)
+    raw_nums = a.get("slide_numbers")
+    if isinstance(raw_nums, list) and raw_nums:
+        target_set = {int(n) for n in raw_nums if isinstance(n, (int, float)) and not isinstance(n, bool)}
+        targets = [s for s in ordered if s.position in target_set]
+    else:
+        targets = [s for s in ordered if s.position != 1]
+
+    user_query = str(a.get("query") or "").strip()
+    replace_existing = bool(a.get("replace_existing", False))
+    theme = (p.settings or {}).get("theme", "swiss_minimal")
+
+    # Never reuse an image URL already present anywhere in the deck
+    used_urls: set[str] = set()
+    for sl in ordered:
+        c_sl = sl.content or {}
+        if isinstance(c_sl.get("image"), dict) and c_sl["image"].get("url"):
+            used_urls.add(c_sl["image"]["url"])
+        sp_sl = c_sl.get("spec") if isinstance(c_sl.get("spec"), dict) else {}
+        if isinstance(sp_sl.get("image"), dict) and sp_sl["image"].get("url"):
+            used_urls.add(sp_sl["image"]["url"])
+
     enriched = 0
-    for s in p.slides:
+    slide_results = []
+    pos_to_idx = {sl.position: idx for idx, sl in enumerate(ordered)}
+
+    for s in targets:
         c = dict(s.content or {})
-        sp = dict(c.get("spec") or {})
-        if sp and not sp.get("image"):
-            img = visuals.pick_image(s.title, sp.get("image_query", s.title), p.title, used_urls, ctx.user_id)
-            if img:
-                sp["image"] = img
-                c["spec"] = sp
-                s.content = c
-                flag_modified(s, "content")
-                used_urls.add(img["url"])
-                enriched += 1
-    _commit(p, "auto populated visuals")
-    return {"presentation_id": p.id, "enriched_slides": enriched, "status": "visuals_populated"}
+        sp = dict(c.get("spec") or {}) if isinstance(c.get("spec"), dict) else {}
+        has_existing = bool(
+            (isinstance(c.get("image"), dict) and c["image"].get("url"))
+            or (isinstance(sp.get("image"), dict) and sp["image"].get("url"))
+        )
+        if has_existing and not replace_existing:
+            slide_results.append({"slide_number": s.position, "status": "kept_existing"})
+            continue
+
+        search_query = user_query or sp.get("image_query") or s.title or p.title
+        img = visuals.pick_image(s.title or p.title, search_query, p.title, used_urls, ctx.user_id)
+        if not img or not img.get("url"):
+            slide_results.append({"slide_number": s.position, "status": "no_relevant_image_found"})
+            continue
+
+        prev_content = copy.deepcopy(s.content)
+        visuals.attach_image(s, img, flag=True)
+
+        idx = pos_to_idx[s.position]
+        spec_for_scene = adapter.slide_spec(s, idx, len(ordered), owner_user_id=p.user_id)
+        scene = solver.build_scene(spec_for_scene, theme, idx, len(ordered), p.title or "")
+        has_scene_image = any(it.get("k") == "image" for it in (scene.get("items") or []))
+        if not has_scene_image:
+            s.content = prev_content
+            flag_modified(s, "content")
+            slide_results.append({"slide_number": s.position, "status": "no_room_for_image"})
+            continue
+
+        used_urls.add(img["url"])
+        enriched += 1
+        credit = img.get("artist") or img.get("title") or img.get("source") or ""
+        slide_results.append({
+            "slide_number": s.position,
+            "status": "added",
+            "source": img.get("source") or "",
+            "credit": credit,
+        })
+
+    if enriched:
+        _commit(p, "auto populated visuals")
+
+    status_info = visuals.providers_status()
+    out = {
+        "presentation_id": p.id,
+        "enriched_slides": enriched,
+        "status": "visuals_populated" if enriched else "no_changes",
+        "slides": slide_results,
+    }
+    if not status_info.get("unsplash") or not status_info.get("pexels"):
+        out["warning"] = "Image search is limited: add UNSPLASH_ACCESS_KEY and PEXELS_API_KEY"
+    return out
 
 

@@ -277,20 +277,8 @@ def select_slide_visual(pid, pos):
         if image_data.get(optional_url_key) and not is_safe_visual_url(image_data[optional_url_key]):
             image_data[optional_url_key] = None
 
-    from sqlalchemy.orm.attributes import flag_modified
-    content = dict(target_slide.content or {})
-    content["image"] = image_data
-    if isinstance(content.get("spec"), dict):
-        spec = dict(content["spec"])
-        spec["image"] = image_data
-        spec["visual_plan"] = "photo"
-        content["spec"] = spec
-        content["layout"] = "composed"
-    elif content.get("layout") not in ("split_screen", "full_bleed_hero", "image_gallery"):
-        content["layout"] = "split_screen"
-
-    target_slide.content = content
-    flag_modified(target_slide, "content")
+    from services.deck import visuals
+    visuals.attach_image(target_slide, image_data, flag=True)
     db.session.add(PresentationVersion(
         presentation_id=p.id, version_number=len(p.versions) + 1,
         reason=f"visual select slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
