@@ -474,6 +474,8 @@ def verify_signed_asset_token(asset_id: str, user_id: str, token: str) -> bool:
         return False
 
 
+# Signed-URL lifetime for browser asset previews and stored image choices: 24 hours.
+ASSET_URL_TTL_SECONDS = 24 * 3600
 # Signed-URL lifetime for Google Slides image fetches: 4 hours (>= 1h for queued fetches, <= 24h cap).
 GOOGLE_FETCH_TOKEN_TTL_SECONDS = 4 * 3600
 
@@ -482,7 +484,7 @@ def build_secure_asset_url(
     asset_id: str,
     user_id: str,
     base_url: str = "",
-    expires_in_seconds: int = GOOGLE_FETCH_TOKEN_TTL_SECONDS,
+    expires_in_seconds: int = ASSET_URL_TTL_SECONDS,
 ) -> str:
     """Constructs a secured proxy URL with a signed HMAC token.
     Works for Google Slides API image fetching, PPTX downloading, and browser previews.

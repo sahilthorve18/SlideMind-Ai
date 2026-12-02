@@ -28,6 +28,12 @@ def _scenes(p):
         return [None] * len(p.slides)
 
 
+def _preview_content(s, p):
+    """Deep copy of slide content with refreshed preview asset tokens (never mutates DB)."""
+    from services.deck.adapter import refresh_content_asset_urls
+    return refresh_content_asset_urls(s.content, p.user_id)
+
+
 @bp.get("/presentation/<pid>")
 @require_auth
 def get_presentation(pid):
@@ -37,7 +43,7 @@ def get_presentation(pid):
     return ok({
         "id": p.id, "title": p.title, "status": p.status, "settings": p.settings,
         "google_url": p.google_url, "updated_at": p.updated_at.isoformat(),
-        "slides": [{"position": s.position, "title": s.title, "content": s.content, "speaker_notes": s.speaker_notes, "scene": sc}
+        "slides": [{"position": s.position, "title": s.title, "content": _preview_content(s, p), "speaker_notes": s.speaker_notes, "scene": sc}
                    for s, sc in zip(sorted(p.slides, key=lambda s: s.position), _scenes(p))],
         "themes": {k: {"background": v[0], "title": v[1], "body": v[2], "font": v[3]} for k, v in slides.THEME_STYLES.items()},
     })
@@ -155,7 +161,7 @@ def regenerate_slide(pid, pos):
         _sync_google_if_needed(p, g.user)
         ordered = sorted(p.slides, key=lambda sl: sl.position)
         sc = next((scene for sl, scene in zip(ordered, _scenes(p)) if sl.position == pos), None)
-        return ok({"slide": {"position": pos, "title": target_slide.title, "content": target_slide.content,
+        return ok({"slide": {"position": pos, "title": target_slide.title, "content": _preview_content(target_slide, p),
                              "speaker_notes": target_slide.speaker_notes, "scene": sc}})
 
     topic = p.title
@@ -195,7 +201,7 @@ def regenerate_slide(pid, pos):
         "slide": {
             "position": target_slide.position,
             "title": target_slide.title,
-            "content": target_slide.content,
+            "content": _preview_content(target_slide, p),
             "speaker_notes": target_slide.speaker_notes,
         }
     })
@@ -296,7 +302,7 @@ def select_slide_visual(pid, pos):
 
     return ok({
         "position": target_slide.position,
-        "content": target_slide.content,
+        "content": _preview_content(target_slide, p),
         "scene": sc,
     })
 
@@ -338,7 +344,7 @@ def remove_slide_visual(pid, pos):
 
     return ok({
         "position": target_slide.position,
-        "content": target_slide.content,
+        "content": _preview_content(target_slide, p),
         "scene": sc,
     })
 
@@ -398,7 +404,7 @@ def switch_slide_to_diagram(pid, pos):
 
     return ok({
         "position": target_slide.position,
-        "content": target_slide.content,
+        "content": _preview_content(target_slide, p),
         "scene": sc,
     })
 
@@ -869,7 +875,7 @@ def edit_presentation():
         "presentation_id": p.id,
         "title": p.title,
         "slide_count": len(p.slides),
-        "slides": [{"position": s.position, "title": s.title, "content": s.content, "speaker_notes": s.speaker_notes, "scene": sc}
+        "slides": [{"position": s.position, "title": s.title, "content": _preview_content(s, p), "speaker_notes": s.speaker_notes, "scene": sc}
                    for s, sc in zip(sorted(p.slides, key=lambda s: s.position), _scenes(p))],
         "google_url": p.google_url,
         "google_sync": sync_result,

@@ -1,11 +1,91 @@
 """Slide model rows -> spec -> scene. Handles new composed slides and converts older saved slides (bullets,
 cards, kpis, process_steps...) into blocks so every deck renders through the same engine."""
+import copy
 import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .blocks import normalize_blocks
 from .solver import build_scene
 
 SECTION_LAYOUTS = {"section_header", "section_divider", "section_divider_monument"}
+
+
+def _asset_owner_allows_refresh(asset_id: str, owner_user_id: str | None) -> bool:
+    """Return True if asset_id may be signed for owner_user_id.
+
+    When a VisualAsset record exists in DB, only the asset's actual owner matches.
+    Never mint a deck owner's signature for an asset owned by a different user.
+    """
+    if not owner_user_id:
+        return False
+    try:
+        from flask import has_app_context
+        if has_app_context():
+            from models import VisualAsset
+            asset = VisualAsset.query.filter_by(id=asset_id).first()
+            if asset is not None and asset.user_id != owner_user_id:
+                return False
+    except Exception:
+        pass
+    return True
+
+
+def refresh_asset_url_for_preview(url: str, owner_user_id: str | None) -> str:
+    """Replace the query token on a local /api/assets/<id>/... URL with a fresh preview token.
+
+    Preserves the URL's existing scheme/host/path base and any non-token query params.
+    If the referenced asset is owned by another user (or no owner_user_id is available),
+    strips any token parameter rather than minting a valid signature for the deck owner.
+    """
+    if not isinstance(url, str) or "/api/assets/" not in url:
+        return url
+    from services.prompt_safety import extract_asset_id_from_url
+
+    asset_id = extract_asset_id_from_url(url)
+    if not asset_id:
+        return url
+
+    parts = urlsplit(url)
+    kept_query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "token"]
+    if _asset_owner_allows_refresh(asset_id, owner_user_id):
+        from services import storage
+        token = storage.generate_signed_asset_token(
+            asset_id,
+            owner_user_id,
+            expires_in_seconds=storage.ASSET_URL_TTL_SECONDS,
+        )
+        kept_query.append(("token", token))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept_query), parts.fragment))
+
+
+def _refresh_image_ref(val, owner_user_id: str | None):
+    if isinstance(val, str):
+        return refresh_asset_url_for_preview(val, owner_user_id)
+    if isinstance(val, dict):
+        out = dict(val)
+        if isinstance(out.get("url"), str):
+            out["url"] = refresh_asset_url_for_preview(out["url"], owner_user_id)
+        if isinstance(out.get("image_url"), str):
+            out["image_url"] = refresh_asset_url_for_preview(out["image_url"], owner_user_id)
+        return out
+    return val
+
+
+def refresh_content_asset_urls(content: dict | None, owner_user_id: str | None) -> dict | None:
+    """Return a deep copy of slide content with fresh preview tokens on local asset URLs."""
+    if not isinstance(content, dict):
+        return content
+    out = copy.deepcopy(content)
+    if out.get("image") is not None:
+        out["image"] = _refresh_image_ref(out["image"], owner_user_id)
+    if isinstance(out.get("spec"), dict):
+        if out["spec"].get("image") is not None:
+            out["spec"]["image"] = _refresh_image_ref(out["spec"]["image"], owner_user_id)
+        if isinstance(out["spec"].get("blocks"), list):
+            for b in out["spec"]["blocks"]:
+                if isinstance(b, dict) and b.get("type") == "image" and b.get("src") is not None:
+                    b["src"] = _refresh_image_ref(b["src"], owner_user_id)
+    return out
 
 
 def legacy_blocks(content: dict) -> list[dict]:
@@ -35,18 +115,24 @@ def legacy_blocks(content: dict) -> list[dict]:
     return blocks
 
 
-def slide_spec(slide, idx: int, total: int) -> dict:
+def slide_spec(slide, idx: int, total: int, owner_user_id: str | None = None) -> dict:
+    owner_id = owner_user_id or getattr(getattr(slide, "presentation", None), "user_id", None)
     content = slide.content or {}
     spec = content.get("spec")
     img = content.get("image") if isinstance(content.get("image"), dict) and content["image"].get("url") else None
     if isinstance(spec, dict) and spec.get("blocks") is not None or (isinstance(spec, dict) and spec.get("kind") in ("title", "section")):
-        out = dict(spec)
+        out = copy.deepcopy(spec)
     else:
         layout = content.get("layout", "")
         kind = "title" if idx == 0 else ("section" if layout in SECTION_LAYOUTS else "content")
         out = {"kind": kind, "blocks": legacy_blocks(content), "tagline": content.get("tagline", "")}
     out["title"] = slide.title or out.get("title") or ""
-    out["image"] = img if out.get("visual_plan", "photo" if img else "none") == "photo" or img else None
+    chosen_img = img if out.get("visual_plan", "photo" if img else "none") == "photo" or img else None
+    out["image"] = _refresh_image_ref(chosen_img, owner_id) if chosen_img is not None else None
+    if isinstance(out.get("blocks"), list):
+        for b in out["blocks"]:
+            if isinstance(b, dict) and b.get("type") == "image" and b.get("src") is not None:
+                b["src"] = _refresh_image_ref(b["src"], owner_id)
     out["notes"] = slide.speaker_notes or ""
     # `purpose` is an internal planning note: it is never rendered.
     out.pop("purpose", None)
@@ -55,8 +141,9 @@ def slide_spec(slide, idx: int, total: int) -> dict:
 
 def build_scenes(presentation) -> list[dict]:
     theme = (presentation.settings or {}).get("theme", "swiss_minimal")
+    owner_id = getattr(presentation, "user_id", None)
     slides = sorted(presentation.slides, key=lambda s: s.position)
-    return [build_scene(slide_spec(s, i, len(slides)), theme, i, len(slides), presentation.title or "") for i, s in enumerate(slides)]
+    return [build_scene(slide_spec(s, i, len(slides), owner_user_id=owner_id), theme, i, len(slides), presentation.title or "") for i, s in enumerate(slides)]
 
 
 def plain_bullets(spec: dict) -> list[str]:

@@ -262,3 +262,191 @@ def test_pptx_and_pdf_image_rendering(app):
         assert len(pdf_bytes) > 1000
         assert pdf_bytes[:4] == b"%PDF"
 
+
+def test_default_asset_url_ttl_24h(app, monkeypatch):
+    """Default build_secure_asset_url tokens verify at +23h and expire by +25h."""
+    t0 = 1_700_000_000.0
+    monkeypatch.setattr(storage.time, "time", lambda: t0)
+    with app.app_context():
+        url = storage.build_secure_asset_url("asset-ttl-1", "user-ttl-1")
+        token = url.split("token=")[1]
+
+        monkeypatch.setattr(storage.time, "time", lambda: t0 + 23 * 3600)
+        assert storage.verify_signed_asset_token("asset-ttl-1", "user-ttl-1", token) is True
+
+        monkeypatch.setattr(storage.time, "time", lambda: t0 + 25 * 3600)
+        assert storage.verify_signed_asset_token("asset-ttl-1", "user-ttl-1", token) is False
+
+
+def test_google_fetch_token_ttl_4h(app, monkeypatch):
+    """Google-fetch asset URL tokens verify at +3h and expire by +5h."""
+    t0 = 1_700_000_000.0
+    monkeypatch.setattr(storage.time, "time", lambda: t0)
+    with app.app_context():
+        url = storage.build_secure_asset_url(
+            "asset-g-1",
+            "user-g-1",
+            expires_in_seconds=storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS,
+        )
+        token = url.split("token=")[1]
+
+        monkeypatch.setattr(storage.time, "time", lambda: t0 + 3 * 3600)
+        assert storage.verify_signed_asset_token("asset-g-1", "user-g-1", token) is True
+
+        monkeypatch.setattr(storage.time, "time", lambda: t0 + 5 * 3600)
+        assert storage.verify_signed_asset_token("asset-g-1", "user-g-1", token) is False
+
+
+def test_preview_refreshes_expired_asset_token_without_mutating_db(app, client, monkeypatch):
+    """Preview scene and detail response mint a fresh owner token without altering stored slide.content."""
+    from urllib.parse import parse_qs, urlparse
+    from models import Presentation, Slide
+    from services.deck.adapter import build_scenes
+
+    t0 = 1_700_000_000.0
+    monkeypatch.setattr(storage.time, "time", lambda: t0)
+
+    with app.app_context():
+        owner = User(email="owner@example.com")
+        db.session.add(owner)
+        db.session.commit()
+        owner_id = owner.id
+
+        asset = VisualAsset(
+            user_id=owner_id,
+            filename="photo.png",
+            original_filename="photo.png",
+            file_type="png",
+            mime_type="image/png",
+            size_bytes=128,
+            content_hash="abc123",
+            storage_key="assets/owner/photo.png",
+            storage_provider="local",
+        )
+        db.session.add(asset)
+        db.session.commit()
+        asset_id = asset.id
+
+        expired_url = storage.build_secure_asset_url(asset_id, owner_id, expires_in_seconds=60)
+        p = Presentation(title="Preview Deck", user_id=owner_id, settings={"theme": "swiss_minimal"})
+        db.session.add(p)
+        db.session.commit()
+        pid = p.id
+
+        s1 = Slide(
+            presentation_id=pid,
+            position=1,
+            title="Hero",
+            content={
+                "layout": "composed",
+                "image": {"url": expired_url, "alt": "Owner asset"},
+                "spec": {
+                    "kind": "content",
+                    "visual_plan": "photo",
+                    "image": {"url": expired_url, "alt": "Owner asset"},
+                    "blocks": [
+                        {"type": "bullets", "items": ["Key point"]},
+                        {"type": "image", "src": {"url": expired_url, "alt": "Inline"}},
+                    ],
+                },
+            },
+        )
+        db.session.add(s1)
+        db.session.commit()
+
+        # Advance time so stored token is expired
+        monkeypatch.setattr(storage.time, "time", lambda: t0 + 30 * 3600)
+        old_tok = parse_qs(urlparse(expired_url).query)["token"][0]
+        assert storage.verify_signed_asset_token(asset_id, owner_id, old_tok) is False
+
+        scenes = build_scenes(p)
+        img_items = [it for it in scenes[0]["items"] if it["k"] == "image"]
+        assert len(img_items) >= 1
+        for it in img_items:
+            refreshed = it["src"]["url"]
+            assert refreshed.startswith(f"/api/assets/{asset_id}/view?token=")
+            new_tok = parse_qs(urlparse(refreshed).query)["token"][0]
+            assert new_tok != old_tok
+            assert storage.verify_signed_asset_token(asset_id, owner_id, new_tok) is True
+
+        # Stored DB content must remain untouched
+        db.session.refresh(s1)
+        assert s1.content["image"]["url"] == expired_url
+        assert s1.content["spec"]["image"]["url"] == expired_url
+
+    # Also verify HTTP presentation detail endpoint refreshes both content & scene
+    login = client.post("/api/auth/dev-login", json={"email": "owner@example.com"}).get_json()["data"]
+    resp = client.get(f"/api/presentation/{pid}", headers={"Authorization": f"Bearer {login['token']}"})
+    assert resp.status_code == 200
+    slide_payload = resp.get_json()["data"]["slides"][0]
+    resp_url = slide_payload["content"]["image"]["url"]
+    resp_tok = parse_qs(urlparse(resp_url).query)["token"][0]
+    with app.app_context():
+        assert storage.verify_signed_asset_token(asset_id, owner_id, resp_tok) is True
+
+
+def test_preview_does_not_sign_foreign_owned_asset(app, monkeypatch):
+    """An image URL pointing to another user's VisualAsset must NOT get signed for the deck owner."""
+    from urllib.parse import parse_qs, urlparse
+    from models import Presentation, Slide
+    from services.deck.adapter import build_scenes, refresh_content_asset_urls
+
+    t0 = 1_700_000_000.0
+    monkeypatch.setattr(storage.time, "time", lambda: t0)
+
+    with app.app_context():
+        deck_owner = User(email="deck_owner@example.com")
+        other_user = User(email="other_user@example.com")
+        db.session.add_all([deck_owner, other_user])
+        db.session.commit()
+
+        foreign_asset = VisualAsset(
+            user_id=other_user.id,
+            filename="secret.png",
+            original_filename="secret.png",
+            file_type="png",
+            mime_type="image/png",
+            size_bytes=128,
+            content_hash="def456",
+            storage_key="assets/other/secret.png",
+            storage_provider="local",
+        )
+        db.session.add(foreign_asset)
+        db.session.commit()
+
+        foreign_url = f"/api/assets/{foreign_asset.id}/view?token=stale-or-foreign"
+        p = Presentation(title="Cross Owner Deck", user_id=deck_owner.id, settings={"theme": "swiss_minimal"})
+        db.session.add(p)
+        db.session.commit()
+
+        slide = Slide(
+            presentation_id=p.id,
+            position=1,
+            title="Foreign Asset",
+            content={
+                "layout": "composed",
+                "image": {"url": foreign_url},
+                "spec": {
+                    "kind": "content",
+                    "visual_plan": "photo",
+                    "image": {"url": foreign_url},
+                    "blocks": [{"type": "bullets", "items": ["Point"]}],
+                },
+            },
+        )
+        db.session.add(slide)
+        db.session.commit()
+
+        scenes = build_scenes(p)
+        img_items = [it for it in scenes[0]["items"] if it["k"] == "image"]
+        assert len(img_items) == 1
+        out_url = img_items[0]["src"]["url"]
+        tok = parse_qs(urlparse(out_url).query).get("token", [None])[0]
+        assert not tok or not storage.verify_signed_asset_token(foreign_asset.id, deck_owner.id, tok)
+        assert not tok or not storage.verify_signed_asset_token(foreign_asset.id, other_user.id, tok)
+
+        refreshed_content = refresh_content_asset_urls(slide.content, deck_owner.id)
+        content_url = refreshed_content["image"]["url"]
+        content_tok = parse_qs(urlparse(content_url).query).get("token", [None])[0]
+        assert not content_tok or not storage.verify_signed_asset_token(foreign_asset.id, deck_owner.id, content_tok)
+
