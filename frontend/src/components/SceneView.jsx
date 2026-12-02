@@ -1,4 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, XAxis, YAxis } from 'recharts'
+import { assetSrc } from '../utils/assetUrl'
 
 // Draws a layout "scene" produced by the backend solver (backend/services/deck). The same scene is used to
 // write the PPTX and PDF, so this preview matches the exported files. All units: 1 inch = 72 px, slide 960x540.
@@ -89,7 +90,8 @@ function Item({ p }) {
         </div>
       )
     case 'image': {
-      const imgSrc = typeof p.src === 'string' ? p.src : (p.src?.url || p.src?.image_url || '')
+      const rawSrc = typeof p.src === 'string' ? p.src : (p.src?.url || p.src?.image_url || '')
+      const imgSrc = assetSrc(rawSrc)
       if (!imgSrc) return null
       return (
         <img

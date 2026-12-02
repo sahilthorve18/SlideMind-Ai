@@ -16,14 +16,14 @@ def image_bytes(src, owner_user_id: str | None = None) -> bytes | None:
     if not url:
         return None
     try:
-        if "/api/assets/" in url:
+        from services.prompt_safety import extract_asset_id_from_url
+        asset_id = extract_asset_id_from_url(url)
+        if asset_id:
             from urllib.parse import parse_qs, urlparse
             from models import VisualAsset
             from services import storage
-            from services.prompt_safety import extract_asset_id_from_url
 
-            asset_id = extract_asset_id_from_url(url)
-            asset = VisualAsset.query.filter_by(id=asset_id).first() if asset_id else None
+            asset = VisualAsset.query.filter_by(id=asset_id).first()
             if not asset:
                 return None
             tok = parse_qs(urlparse(url).query).get("token", [None])[0]

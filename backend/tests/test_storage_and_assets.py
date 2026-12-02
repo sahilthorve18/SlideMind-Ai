@@ -450,3 +450,117 @@ def test_preview_does_not_sign_foreign_owned_asset(app, monkeypatch):
         content_tok = parse_qs(urlparse(content_url).query).get("token", [None])[0]
         assert not content_tok or not storage.verify_signed_asset_token(foreign_asset.id, deck_owner.id, content_tok)
 
+
+def test_refresh_asset_url_respects_backend_url_and_preserves_absolute_host(app):
+    """Relative URL + BACKEND_URL -> absolute; existing absolute keeps host; unset BACKEND_URL stays relative."""
+    from services.deck.adapter import refresh_asset_url_for_preview
+
+    with app.app_context():
+        app.config["BACKEND_URL"] = "https://api.slidemind.onrender.com/"
+        rel_out = refresh_asset_url_for_preview("/api/assets/a1/view?token=old", "u1")
+        assert rel_out.startswith("https://api.slidemind.onrender.com/api/assets/a1/view?token=")
+
+        abs_out = refresh_asset_url_for_preview("https://cdn.example.com/api/assets/a1/view?token=old", "u1")
+        assert abs_out.startswith("https://cdn.example.com/api/assets/a1/view?token=")
+
+        app.config["BACKEND_URL"] = ""
+        unset_out = refresh_asset_url_for_preview("/api/assets/a1/view?token=old", "u1")
+        assert unset_out.startswith("/api/assets/a1/view?token=")
+
+
+def test_asset_list_returns_absolute_secure_url_when_backend_url_set(app, client):
+    """GET /api/assets returns absolute secure_url when BACKEND_URL is configured."""
+    token, user_id = _login(client, "abs_list@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    app.config["BACKEND_URL"] = "https://api.slidemind.example"
+
+    up = client.post(
+        "/api/assets/upload",
+        headers=headers,
+        data={"file": (io.BytesIO(_make_test_image()), "logo.png", "image/png")},
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 201
+    asset_id = up.get_json()["data"]["id"]
+
+    lst = client.get("/api/assets", headers=headers)
+    assert lst.status_code == 200
+    items = lst.get_json()["data"]
+    assert len(items) == 1
+    assert items[0]["secure_url"].startswith(f"https://api.slidemind.example/api/assets/{asset_id}/view?token=")
+
+
+def test_pptx_google_and_select_resolve_absolute_local_asset_url(app, client):
+    """PPTX image_bytes, render_gslides, prompt_safety, and select_slide_visual resolve absolute local URLs."""
+    from urllib.parse import parse_qs, urlparse
+    from models import Presentation, Slide
+    from services.deck import images, render_gslides
+    from services.prompt_safety import extract_asset_id_from_url, is_safe_visual_url
+
+    token, owner_id = _login(client, "abs_consumers@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    other_tok, other_id = _login(client, "abs_other@example.com")
+    other_headers = {"Authorization": f"Bearer {other_tok}"}
+
+    app.config["BACKEND_URL"] = "https://api.slidemind.test"
+
+    raw_png = _make_test_image(120, 80, "purple")
+    up = client.post(
+        "/api/assets/upload",
+        headers=headers,
+        data={"file": (io.BytesIO(raw_png), "abs_photo.png", "image/png")},
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 201
+    asset_data = up.get_json()["data"]
+    asset_id = asset_data["id"]
+    abs_url = asset_data["secure_url"]
+    assert abs_url.startswith(f"https://api.slidemind.test/api/assets/{asset_id}/view?token=")
+
+    assert extract_asset_id_from_url(abs_url) == asset_id
+    with app.app_context():
+        assert is_safe_visual_url(abs_url) is True
+        # PPTX/PDF exporter image resolver resolves bytes from local storage without HTTP
+        fetched = images.image_bytes(abs_url, owner_user_id=owner_id)
+        assert fetched == raw_png
+        assert images.image_bytes(abs_url, owner_user_id=other_id) is None
+
+        # select_slide_visual allows owner's absolute URL and blocks another user's
+        p_owner = Presentation(title="Owner Deck", user_id=owner_id, settings={})
+        p_other = Presentation(title="Other Deck", user_id=other_id, settings={})
+        db.session.add_all([p_owner, p_other])
+        db.session.flush()
+        db.session.add_all([
+            Slide(presentation_id=p_owner.id, position=1, title="S1", content={"layout": "split_screen", "bullets": []}),
+            Slide(presentation_id=p_other.id, position=1, title="S1", content={"layout": "split_screen", "bullets": []}),
+        ])
+        db.session.commit()
+        owner_pid, other_pid = p_owner.id, p_other.id
+
+    sel_ok = client.post(
+        f"/api/presentation/{owner_pid}/slide/1/visual/select",
+        headers=headers,
+        json={"image": {"url": abs_url}},
+    )
+    assert sel_ok.status_code == 200
+
+    sel_idor = client.post(
+        f"/api/presentation/{other_pid}/slide/1/visual/select",
+        headers=other_headers,
+        json={"image": {"url": abs_url}},
+    )
+    assert sel_idor.status_code == 404
+
+    # Google Slides builder resolves absolute URL back to the right asset id and mints a fresh token
+    resolved_gslides = render_gslides._resolve_image_url(
+        {"url": abs_url},
+        backend_url="https://api.slidemind.test",
+        owner_user_id=owner_id,
+    )
+    assert resolved_gslides is not None
+    assert resolved_gslides.startswith(f"https://api.slidemind.test/api/assets/{asset_id}/view?token=")
+    g_tok = parse_qs(urlparse(resolved_gslides).query)["token"][0]
+    with app.app_context():
+        assert storage.verify_signed_asset_token(asset_id, owner_id, g_tok) is True
+
+

@@ -494,6 +494,34 @@ def build_secure_asset_url(
     return f"{clean_base}/api/assets/{asset_id}/view?token={token}"
 
 
+def absolute_asset_url(path_or_url: str) -> str:
+    """Prefix current_app.config['BACKEND_URL'] onto relative /api/assets/ URLs.
+
+    Already-absolute URLs keep their scheme and host. When BACKEND_URL is empty
+    or no Flask app context is active, relative URLs stay relative.
+    """
+    if not isinstance(path_or_url, str) or not path_or_url:
+        return path_or_url
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(path_or_url)
+    if parts.scheme and parts.netloc:
+        return path_or_url
+    if not path_or_url.startswith("/api/assets/"):
+        return path_or_url
+
+    backend_url = ""
+    try:
+        from flask import current_app, has_app_context
+        if has_app_context():
+            backend_url = str(current_app.config.get("BACKEND_URL") or "").strip().rstrip("/")
+    except Exception:
+        pass
+    if not backend_url:
+        return path_or_url
+    return f"{backend_url}{path_or_url}"
+
+
 # ---------------------------------------------------------------------------
 # Visual Tagging & Semantic Categorization (Logo vs Product vs General)
 # ---------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import React from 'react'
 import { Sparkles, ArrowRight, Quote, CheckCircle2, Bookmark, Compass } from 'lucide-react'
+import { assetSrc } from '../../utils/assetUrl'
 
 /**
  * EditorialLayouts.jsx
@@ -36,7 +37,7 @@ export function PhotoMosaic2x2({ content, title, theme }) {
             <div style={{ height: '58%', position: 'relative', overflow: 'hidden', background: `${theme.accent}14` }}>
               {item.url || content.image?.url ? (
                 <img
-                  src={item.url || content.image?.url}
+                  src={assetSrc(item.url || content.image?.url)}
                   alt={item.title}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   onError={(e) => { e.currentTarget.style.display = 'none' }}
@@ -109,7 +110,7 @@ export function PhotoMosaic3Col({ content, title, theme }) {
           <div style={{ height: '48%', position: 'relative', overflow: 'hidden', background: `${theme.accent}12` }}>
             {content.image?.url ? (
               <img
-                src={content.image.url}
+                src={assetSrc(content.image.url)}
                 alt={c.title || title}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 onError={(e) => { e.currentTarget.style.display = 'none' }}
@@ -425,7 +426,7 @@ export function SplitScreenMedia({ content, title, theme }) {
         {image.url ? (
           <div style={{ flex: 1, position: 'relative' }}>
             <img
-              src={image.url}
+              src={assetSrc(image.url)}
               alt={image.alt || title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               onError={(e) => { e.currentTarget.style.display = 'none' }}

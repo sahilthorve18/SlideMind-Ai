@@ -27,7 +27,7 @@ ALLOWED_IMAGE_TYPES = {
 
 
 def _asset_dict(a: VisualAsset) -> Dict[str, Any]:
-    secure_url = storage.build_secure_asset_url(a.id, a.user_id)
+    secure_url = storage.absolute_asset_url(storage.build_secure_asset_url(a.id, a.user_id))
     return {
         "id": a.id,
         "filename": a.filename,

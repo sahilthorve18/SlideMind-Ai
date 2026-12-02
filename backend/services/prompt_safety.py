@@ -44,11 +44,15 @@ def wrap_untrusted(tag: str, text: str | None) -> str:
 
 
 def extract_asset_id_from_url(url: str) -> str | None:
-    """Extract asset_id from a local /api/assets/<id>/view URL, or None if not an asset URL."""
-    if not isinstance(url, str) or "/api/assets/" not in url:
+    """Extract asset_id from a relative or absolute /api/assets/<id>/view URL, or None if not an asset URL."""
+    if not isinstance(url, str):
         return None
-    tail = url.split("/api/assets/", 1)[1]
-    asset_id = tail.split("/", 1)[0].split("?", 1)[0].strip()
+    u = url.strip()
+    path = urlparse(u).path if ("://" in u or u.startswith("//")) else u.split("?", 1)[0].split("#", 1)[0]
+    if not path.startswith("/api/assets/"):
+        return None
+    tail = path[len("/api/assets/"):]
+    asset_id = tail.split("/", 1)[0].strip()
     return asset_id or None
 
 
@@ -95,6 +99,18 @@ def is_safe_visual_url(url: str | None) -> bool:
     parsed = urlparse(u)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return False
+    # Allow absolute URLs targeting the app's own configured BACKEND_URL (even localhost in dev/test).
+    if parsed.path.startswith("/api/assets/"):
+        try:
+            from flask import current_app, has_app_context
+            if has_app_context():
+                backend_raw = str(current_app.config.get("BACKEND_URL") or "").strip().rstrip("/")
+                if backend_raw:
+                    bp = urlparse(backend_raw)
+                    if bp.scheme.lower() == parsed.scheme.lower() and bp.netloc.lower() == parsed.netloc.lower():
+                        return bool(extract_asset_id_from_url(u))
+        except Exception:
+            pass
     host = parsed.hostname.lower()
     if host in ("localhost", "metadata.google.internal", "0.0.0.0") or is_noncanonical_ip_host(host):
         return False

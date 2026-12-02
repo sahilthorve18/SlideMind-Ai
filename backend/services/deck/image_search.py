@@ -374,7 +374,7 @@ def retrieve_image_candidates(
                 asset_tokens = set((ua.title or "").lower().split() + [t.lower() for t in (ua.tags or [])])
                 overlap = len(query_tokens.intersection(asset_tokens))
                 if overlap >= 1:
-                    signed_url = storage.build_secure_asset_url(ua.id, ua.user_id)
+                    signed_url = storage.absolute_asset_url(storage.build_secure_asset_url(ua.id, ua.user_id))
                     aggregated.append(
                         CandidateImage(
                             id=f"user_{ua.id}",
