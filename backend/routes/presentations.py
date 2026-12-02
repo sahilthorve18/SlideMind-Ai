@@ -1,5 +1,5 @@
 import logging
-from flask import Blueprint, Response, current_app, g, request
+from flask import Blueprint, Response, current_app, g, request, stream_with_context
 
 from agents import registry
 from agents.registry import ToolContext
@@ -566,29 +566,39 @@ def presentation_status_stream():
         last_progress = -1
         last_status = None
         last_log_len = -1
-        max_loops = 160  # 80 seconds (safely under Gunicorn's 120s worker timeout)
+        max_loops = 100  # 50 seconds (safely under Cloudflare 100s / Gunicorn 120s timeouts; EventSource auto-reconnects)
         loops = 0
+        # Flush headers immediately so proxies/browsers receive CORS headers on byte 1
+        yield ": connected\n\n"
         while loops < max_loops:
             loops += 1
-            db.session.expire_all()
-            current_job = db.session.get(BackgroundJob, job_id)
-            if not current_job:
-                break
+            try:
+                db.session.expire_all()
+                current_job = db.session.get(BackgroundJob, job_id)
+                if not current_job:
+                    break
 
-            j_dict = jobs.job_dict(jobs.reap_if_stale(current_job))
-            log_len = len(j_dict.get("log") or [])
-            if j_dict["progress"] != last_progress or j_dict["status"] != last_status or log_len != last_log_len:
-                last_progress = j_dict["progress"]
-                last_status = j_dict["status"]
-                last_log_len = log_len
-                yield f"data: {json.dumps(j_dict)}\n\n"
+                j_dict = jobs.job_dict(jobs.reap_if_stale(current_job))
+                log_len = len(j_dict.get("log") or [])
+                if j_dict["progress"] != last_progress or j_dict["status"] != last_status or log_len != last_log_len:
+                    last_progress = j_dict["progress"]
+                    last_status = j_dict["status"]
+                    last_log_len = log_len
+                    yield f"data: {json.dumps(j_dict)}\n\n"
+                elif loops % 20 == 0:
+                    # Send SSE heartbeat comment every ~10s to keep proxy connections alive
+                    yield ": keepalive\n\n"
 
-            if j_dict["status"] in ("done", "failed", "cancelled"):
+                if j_dict["status"] in ("done", "failed", "cancelled"):
+                    break
+            except Exception as exc:
+                logging.getLogger(__name__).warning("SSE status stream error for job %s: %s", job_id, exc)
+                yield f"data: {json.dumps({'status': 'running', 'error': 'stream_retry'})}\n\n"
                 break
 
             time.sleep(0.5)
 
-    resp = Response(event_stream(), mimetype="text/event-stream")
+    resp = Response(stream_with_context(event_stream()), mimetype="text/event-stream")
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["X-Accel-Buffering"] = "no"
     resp.headers["Connection"] = "keep-alive"
