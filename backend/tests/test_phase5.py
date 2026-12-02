@@ -528,3 +528,55 @@ def test_expired_local_asset_token_refreshed_on_gslides_build(app):
         assert fresh_tok != expired_tok
         assert storage.verify_signed_asset_token("asset_99", "owner_7", fresh_tok) is True
         assert 3600 <= storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS <= 86400
+
+
+def test_publish_drops_only_named_failing_create_image_request():
+    class TargetedImage400API(FakeSlidesAPI):
+        def __init__(self):
+            super().__init__()
+            self.batch_calls = 0
+
+        def batchUpdate(self, presentationId, body):
+            self.batch_calls += 1
+            reqs = body["requests"]
+            self.log.append(("batch", reqs))
+            bad_indices = [
+                i for i, r in enumerate(reqs)
+                if "createImage" in r and "bad.png" in r["createImage"].get("url", "")
+            ]
+            if bad_indices:
+                idx = bad_indices[0]
+                def fail_one():
+                    raise HttpError(
+                        httplib2.Response({"status": 400}),
+                        f'{{"error": {{"message": "Invalid requests[{idx}].createImage: There was a problem retrieving the image."}}}}'.encode(),
+                    )
+                return Req(fail_one)
+            return super().batchUpdate(presentationId, body)
+
+    api = TargetedImage400API()
+    draft_two_images = {
+        "title": "Deck Two Images",
+        "theme": "modern_light",
+        "slides": [
+            {
+                "title": "Good Slide",
+                "bullets": ["Keep this image"],
+                "layout": "split_screen",
+                "image": {"url": "https://example.com/good.png"},
+            },
+            {
+                "title": "Bad Slide",
+                "bullets": ["Drop only this image"],
+                "layout": "split_screen",
+                "image": {"url": "https://example.com/bad.png"},
+            },
+        ],
+    }
+
+    res = slides.publish_draft(slides.Services(slides=api, drive=FakeDrive()), draft_two_images)
+    batch_reqs_list = [reqs for kind, reqs in api.log if kind == "batch"]
+    assert len(batch_reqs_list) == 3  # 1st failed (2 imgs), 2nd succeeded (1 good img), 3rd speaker notes
+    retry_imgs = [r["createImage"]["url"] for r in batch_reqs_list[1] if "createImage" in r]
+    assert retry_imgs == ["https://example.com/good.png"]
+    assert res["not_rendered"] == [{"slide": 2, "what": "image", "reason": "image could not be fetched by Google"}]

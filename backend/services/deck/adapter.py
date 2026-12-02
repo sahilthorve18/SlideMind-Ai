@@ -26,7 +26,7 @@ def _asset_owner_allows_refresh(asset_id: str, owner_user_id: str | None) -> boo
             if asset is not None and asset.user_id != owner_user_id:
                 return False
     except Exception:
-        pass
+        return False
     return True
 
 

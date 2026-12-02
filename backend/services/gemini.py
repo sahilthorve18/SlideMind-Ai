@@ -102,12 +102,40 @@ def get_model_candidates() -> list[str]:
     return candidates
 
 
+def _extract_error_code_and_status(err: BaseException) -> tuple[int | None, str]:
+    code = getattr(err, "code", None)
+    if code is None:
+        code = getattr(err, "status_code", None)
+    status = getattr(err, "status", None)
+    details = getattr(err, "details", None)
+    if isinstance(details, dict):
+        inner = details.get("error") if isinstance(details.get("error"), dict) else details
+        if code is None:
+            code = inner.get("code")
+        if not status:
+            status = inner.get("status")
+    parsed_code = int(code) if isinstance(code, (int, str)) and str(code).isdigit() else None
+    return parsed_code, str(status or "").upper()
+
+
 def _is_not_found_error(err: BaseException) -> bool:
     cur: BaseException | None = err
     while cur is not None:
-        code = getattr(cur, "code", None) or getattr(cur, "status_code", None)
-        s = str(cur).lower()
-        if code == 404 or "404" in s or "not_found" in s or "not found" in s:
+        code, status = _extract_error_code_and_status(cur)
+        if code == 404 or status == "NOT_FOUND":
+            return True
+        cur = cur.__cause__
+    return False
+
+
+def _is_auth_error(err: BaseException) -> bool:
+    cur: BaseException | None = err
+    while cur is not None:
+        code, status = _extract_error_code_and_status(cur)
+        if code in (401, 403) or status in ("PERMISSION_DENIED", "UNAUTHENTICATED", "API_KEY_INVALID"):
+            return True
+        s = str(cur).upper()
+        if "PERMISSION_DENIED" in s or "UNAUTHENTICATED" in s or "API_KEY_INVALID" in s:
             return True
         cur = cur.__cause__
     return False
@@ -211,7 +239,11 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
             if first_err is None:
                 first_err = e
 
-    if errors_by_model and all(_is_not_found_error(raw) for _, raw in errors_by_model):
+    if errors_by_model and any(_is_auth_error(raw) for _, raw in errors_by_model):
+        log.error(
+            "Gemini rejected the credentials: check GEMINI_API_KEY and that the Generative Language API is enabled"
+        )
+    elif errors_by_model and all(_is_not_found_error(raw) for _, raw in errors_by_model):
         missing = ", ".join(m for m, _ in errors_by_model)
         log.error(
             "All candidate Gemini models returned 404 NOT_FOUND in %s (models not found: %s). "

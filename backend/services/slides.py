@@ -5,6 +5,7 @@ All API calls go through `_execute`, which retries transient errors and converts
 into SlidesError / GoogleAuthExpired with safe, user-presentable messages.
 """
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -382,34 +383,69 @@ def _is_image_400(err: SlidesError) -> bool:
     return ("image" in msg) or ("retrieving" in msg)
 
 
+def _parse_failed_request_index(err: SlidesError) -> int | None:
+    cause = err.__cause__
+    if cause is None:
+        return None
+    content = getattr(cause, "content", b"")
+    body = content.decode("utf-8", errors="replace") if isinstance(content, (bytes, bytearray)) else str(content or "")
+    m = re.search(r"requests\[(\d+)\]", f"{cause} {body}")
+    return int(m.group(1)) if m else None
+
+
 def _execute_deck_batch(svc: Services, pid: str, draft: dict, delete_ids: list[str]) -> tuple[list[dict], list[dict]]:
     reqs, ids, not_rendered = _build_deck_requests(draft, include_images=True)
     if delete_ids:
         reqs += [{"deleteObject": {"objectId": oid}} for oid in delete_ids]
-    try:
-        _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs}))
-    except SlidesError as e:
-        if not _is_image_400(e) or not any("createImage" in r for r in reqs):
-            raise
-        log.warning("Google Slides batchUpdate failed on image fetch (400); retrying without images: %s", e.__cause__)
-        slide_num_by_oid = {o["slide"]: i + 1 for i, o in enumerate(ids) if o.get("slide")}
-        skipped = [
-            {
-                "slide": slide_num_by_oid.get(
-                    r["createImage"].get("elementProperties", {}).get("pageObjectId"), 1
-                ),
-                "what": "image",
-                "reason": "image could not be fetched by Google",
-            }
-            for r in reqs
-            if "createImage" in r
-        ]
-        reqs_no_img, ids, base_not_rendered = _build_deck_requests(draft, include_images=False)
-        if delete_ids:
-            reqs_no_img += [{"deleteObject": {"objectId": oid}} for oid in delete_ids]
-        _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs_no_img}))
-        not_rendered = base_not_rendered + skipped
-    return ids, not_rendered
+
+    skipped_images: list[dict] = []
+    cur_reqs = list(reqs)
+    max_attempts = max(1, sum(1 for r in cur_reqs if "createImage" in r) + 1)
+
+    for _ in range(max_attempts):
+        try:
+            _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": cur_reqs}))
+            return ids, list(not_rendered) + skipped_images
+        except SlidesError as e:
+            if not _is_image_400(e) or not any("createImage" in r for r in cur_reqs):
+                raise
+            slide_num_by_oid = {o["slide"]: i + 1 for i, o in enumerate(ids) if o.get("slide")}
+            bad_idx = _parse_failed_request_index(e)
+            if bad_idx is not None and 0 <= bad_idx < len(cur_reqs) and "createImage" in cur_reqs[bad_idx]:
+                bad_req = cur_reqs[bad_idx]
+                page_oid = bad_req["createImage"].get("elementProperties", {}).get("pageObjectId")
+                slide_num = slide_num_by_oid.get(page_oid, 1)
+                log.warning(
+                    "Google Slides batchUpdate failed on requests[%d] (slide %s); retrying without that image: %s",
+                    bad_idx, slide_num, e.__cause__,
+                )
+                skipped_images.append({
+                    "slide": slide_num,
+                    "what": "image",
+                    "reason": "image could not be fetched by Google",
+                })
+                cur_reqs = [r for i, r in enumerate(cur_reqs) if i != bad_idx]
+                continue
+
+            log.warning("Google Slides batchUpdate failed on image fetch (400); retrying without images: %s", e.__cause__)
+            all_skipped = [
+                {
+                    "slide": slide_num_by_oid.get(
+                        r["createImage"].get("elementProperties", {}).get("pageObjectId"), 1
+                    ),
+                    "what": "image",
+                    "reason": "image could not be fetched by Google",
+                }
+                for r in cur_reqs
+                if "createImage" in r
+            ]
+            reqs_no_img, ids, base_not_rendered = _build_deck_requests(draft, include_images=False)
+            if delete_ids:
+                reqs_no_img += [{"deleteObject": {"objectId": oid}} for oid in delete_ids]
+            _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs_no_img}))
+            return ids, base_not_rendered + skipped_images + all_skipped
+
+    return ids, list(not_rendered) + skipped_images
 
 
 def _write_speaker_notes(svc: Services, pid: str, slides_data: list[dict], slide_ids: list[dict]) -> int:
