@@ -373,3 +373,48 @@ def test_model_fallback_returns_second_model_result_when_first_fails(app, monkey
 
     assert res == {"status": "ok", "source": "second"}
     assert len(fake_models.called) == 2
+
+
+def test_is_not_found_error_requires_404_or_not_found_status():
+    from google.genai import errors
+
+    loose_text_err = errors.ClientError(
+        400,
+        {"error": {"code": 400, "message": "item 404 was not found in prompt", "status": "INVALID_ARGUMENT"}},
+    )
+    assert gemini._is_not_found_error(loose_text_err) is False
+
+    status_code_err = errors.ClientError(404, {"error": {"code": 404, "message": "gone", "status": "FAILED_PRECONDITION"}})
+    assert gemini._is_not_found_error(status_code_err) is True
+
+    api_status_err = errors.ClientError(400, {"error": {"code": 400, "message": "missing", "status": "NOT_FOUND"}})
+    assert gemini._is_not_found_error(api_status_err) is True
+
+
+def test_auth_error_logs_credential_guidance_without_exposing_key(app, monkeypatch, caplog):
+    import logging
+    from types import SimpleNamespace
+    from google.genai import errors
+
+    class RejectedKeyModels:
+        def generate_content(self, model, contents, config=None):
+            raise errors.ClientError(
+                403,
+                {"error": {"code": 403, "message": "API_KEY_INVALID: request blocked", "status": "PERMISSION_DENIED"}},
+            )
+
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=RejectedKeyModels()))
+
+    with app.app_context():
+        app.config["GEMINI_API_KEY"] = "secret-key-should-never-be-logged"
+        with caplog.at_level(logging.WARNING, logger="services.gemini"):
+            with pytest.raises(gemini.GeminiError) as exc_info:
+                gemini.generate_json("Return JSON")
+
+    assert str(exc_info.value) == gemini.SAFE_UNAVAILABLE_MSG
+    error_logs = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert error_logs == [
+        "Gemini rejected the credentials: check GEMINI_API_KEY and that the Generative Language API is enabled"
+    ]
+    full_logs = "\n".join(r.getMessage() for r in caplog.records)
+    assert "secret-key-should-never-be-logged" not in full_logs

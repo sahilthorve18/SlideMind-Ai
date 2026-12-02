@@ -564,3 +564,22 @@ def test_pptx_google_and_select_resolve_absolute_local_asset_url(app, client):
         assert storage.verify_signed_asset_token(asset_id, owner_id, g_tok) is True
 
 
+def test_asset_owner_lookup_exception_fails_closed_with_no_token(app, monkeypatch):
+    """If VisualAsset lookup raises, _asset_owner_allows_refresh must fail closed (return False, no token)."""
+    from urllib.parse import parse_qs, urlparse
+    from services.deck import adapter
+
+    class FailingQuery:
+        def filter_by(self, **kwargs):
+            raise RuntimeError("DB lookup failure")
+
+    with app.app_context():
+        monkeypatch.setattr(VisualAsset, "query", FailingQuery())
+        assert adapter._asset_owner_allows_refresh("asset-err-1", "owner-1") is False
+
+        out_url = adapter.refresh_asset_url_for_preview("/api/assets/asset-err-1/view?token=stale", "owner-1")
+        parsed = urlparse(out_url)
+        assert "token" not in parse_qs(parsed.query)
+        assert parsed.path == "/api/assets/asset-err-1/view"
+
+
