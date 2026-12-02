@@ -412,3 +412,119 @@ def test_chat_marks_google_connected_on_tool_context(app, monkeypatch):
         h2 = {"Authorization": "Bearer " + c.post("/api/auth/dev-login", json={"email": "x@example.com"}).get_json()["data"]["token"]}
         c.post("/api/chat", json={"message": "hi"}, headers=h2)
         assert seen["g"] is False
+
+
+def test_publish_retries_without_images_on_image_400_error():
+    class ImageFailFirstBatchAPI(FakeSlidesAPI):
+        def __init__(self):
+            super().__init__()
+            self.batch_calls = 0
+
+        def batchUpdate(self, presentationId, body):
+            self.batch_calls += 1
+            reqs = body["requests"]
+            self.log.append(("batch", reqs))
+            if self.batch_calls == 1 and any("createImage" in r for r in reqs):
+                def fail_400():
+                    raise HttpError(
+                        httplib2.Response({"status": 400}),
+                        b'{"error": {"message": "Invalid requests[1].createImage: There was a problem retrieving the image."}}',
+                    )
+                return Req(fail_400)
+            self.slide_ids += [r["createSlide"]["objectId"] for r in reqs if "createSlide" in r]
+            return Req(lambda: {})
+
+    api = ImageFailFirstBatchAPI()
+    draft_with_image = {
+        "title": "Deck With Image",
+        "theme": "modern_light",
+        "slides": [
+            {"title": "Intro", "bullets": [], "layout": "title_bullets", "notes": "Hello", "sources": []},
+            {
+                "title": "Photo Slide",
+                "bullets": ["Point"],
+                "layout": "split_screen",
+                "notes": "Notes",
+                "sources": [],
+                "image": {"url": "https://example.com/unreachable.png"},
+            },
+        ],
+    }
+
+    res = slides.publish_draft(slides.Services(slides=api, drive=FakeDrive()), draft_with_image)
+    batch_reqs_list = [reqs for kind, reqs in api.log if kind == "batch"]
+    # 2 main batchUpdate calls (first failed with createImage, second retried without createImage) + 1 notes batchUpdate
+    assert len(batch_reqs_list) == 3
+    assert any("createImage" in r for r in batch_reqs_list[0])
+    assert not any("createImage" in r for r in batch_reqs_list[1])
+    assert res["url"] == "https://docs.google.com/presentation/d/gid123/edit"
+    assert res["notes_written"] == 2
+    assert res["not_rendered"] == [{"slide": 2, "what": "image", "reason": "image could not be fetched by Google"}]
+
+
+def test_non_image_400_is_not_retried_and_raises_slides_error():
+    class NonImage400API(FakeSlidesAPI):
+        def __init__(self):
+            super().__init__()
+            self.batch_calls = 0
+
+        def batchUpdate(self, presentationId, body):
+            self.batch_calls += 1
+            self.log.append(("batch", body["requests"]))
+            def fail_400():
+                raise HttpError(
+                    httplib2.Response({"status": 400}),
+                    b'{"error": {"message": "Invalid objectId on deleteObject"}}',
+                )
+            return Req(fail_400)
+
+    api = NonImage400API()
+    draft_with_image = {
+        "title": "Deck",
+        "theme": "modern_light",
+        "slides": [
+            {"title": "Photo", "bullets": ["x"], "layout": "split_screen", "image": {"url": "https://example.com/a.png"}}
+        ],
+    }
+
+    with pytest.raises(slides.SlidesError):
+        slides.publish_draft(slides.Services(slides=api, drive=FakeDrive()), draft_with_image)
+    assert api.batch_calls == 1
+
+
+def test_expired_local_asset_token_refreshed_on_gslides_build(app):
+    from services import storage
+    from services.deck import render_gslides
+
+    with app.app_context():
+        app.config["BACKEND_URL"] = "https://api.slidemind.test"
+        expired_tok = storage.generate_signed_asset_token("asset_99", "owner_7", expires_in_seconds=-60)
+        assert storage.verify_signed_asset_token("asset_99", "owner_7", expired_tok) is False
+
+        scene = {
+            "bg": "ffffff",
+            "items": [
+                {
+                    "k": "image",
+                    "x": 1.0,
+                    "y": 1.0,
+                    "w": 4.0,
+                    "h": 3.0,
+                    "src": {"url": f"/api/assets/asset_99/view?token={expired_tok}"},
+                }
+            ],
+        }
+        reqs, _, nr = render_gslides.deck_requests(
+            [scene],
+            backend_url=app.config["BACKEND_URL"],
+            owner_user_id="owner_7",
+        )
+        assert nr == []
+        img_reqs = [r["createImage"] for r in reqs if "createImage" in r]
+        assert len(img_reqs) == 1
+        fresh_url = img_reqs[0]["url"]
+        assert fresh_url.startswith("https://api.slidemind.test/api/assets/asset_99/view?token=")
+        fresh_tok = parse_qs(urlparse(fresh_url).query)["token"][0]
+        assert fresh_tok != expired_tok
+        assert storage.verify_signed_asset_token("asset_99", "owner_7", fresh_tok) is True
+        assert 3600 <= storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS <= 86400

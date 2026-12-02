@@ -140,7 +140,14 @@ def theme_requests(slide_oid: str, text_targets: list[tuple[str, str]], theme: s
     return reqs
 
 
-def slide_requests(index: int, slide: dict, theme: str) -> tuple[list[dict], dict, list[dict]]:
+def slide_requests(
+    index: int,
+    slide: dict,
+    theme: str,
+    include_images: bool = True,
+    backend_url: str = "",
+    owner_user_id: str | None = None,
+) -> tuple[list[dict], dict, list[dict]]:
     """Requests to create one slide with its text.
     slide: {title, bullets: [str], layout}. Returns (requests, ids, not_rendered)."""
     sid, tid, bid = object_id("sl"), object_id("ti"), object_id("bo")
@@ -174,41 +181,46 @@ def slide_requests(index: int, slide: dict, theme: str) -> tuple[list[dict], dic
 
     # Insert image if present in slide specification
     image_meta = slide.get("image") or (slide.get("content") or {}).get("image")
-    if image_meta and isinstance(image_meta, dict) and image_meta.get("url"):
-        img_url = image_meta["url"]
-        EMU = 914400
-        # Prevent image from covering text: constrain body/title placeholder to left half
-        if index == 0:
-            reqs.append({
-                "updatePageElementTransform": {
-                    "objectId": tid,
-                    "transform": {"scaleX": 0.52, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(1.6 * EMU), "unit": "EMU"},
-                    "applyMode": "ABSOLUTE"
-                }
-            })
-            if any(o == bid for _, o in maps):
+    if include_images and image_meta and isinstance(image_meta, dict) and image_meta.get("url"):
+        from services.deck.render_gslides import _resolve_image_url
+
+        img_url = _resolve_image_url(image_meta, backend_url=backend_url, owner_user_id=owner_user_id)
+        if not img_url:
+            not_rendered.append({"what": "image", "reason": "local asset needs a public BACKEND_URL"})
+        else:
+            EMU = 914400
+            # Prevent image from covering text: constrain body/title placeholder to left half
+            if index == 0:
                 reqs.append({
                     "updatePageElementTransform": {
-                        "objectId": bid,
-                        "transform": {"scaleX": 0.52, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(3.8 * EMU), "unit": "EMU"},
+                        "objectId": tid,
+                        "transform": {"scaleX": 0.52, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(1.6 * EMU), "unit": "EMU"},
                         "applyMode": "ABSOLUTE"
                     }
                 })
-        elif any(o == bid for _, o in maps):
-            reqs.append({
-                "updatePageElementTransform": {
-                    "objectId": bid,
-                    "transform": {"scaleX": 0.48, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(1.5 * EMU), "unit": "EMU"},
-                    "applyMode": "ABSOLUTE"
-                }
-            })
+                if any(o == bid for _, o in maps):
+                    reqs.append({
+                        "updatePageElementTransform": {
+                            "objectId": bid,
+                            "transform": {"scaleX": 0.52, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(3.8 * EMU), "unit": "EMU"},
+                            "applyMode": "ABSOLUTE"
+                        }
+                    })
+            elif any(o == bid for _, o in maps):
+                reqs.append({
+                    "updatePageElementTransform": {
+                        "objectId": bid,
+                        "transform": {"scaleX": 0.48, "scaleY": 1.0, "translateX": int(0.8 * EMU), "translateY": int(1.5 * EMU), "unit": "EMU"},
+                        "applyMode": "ABSOLUTE"
+                    }
+                })
 
-        if layout in ("split_screen", "image_gallery"):
-            reqs += image_requests(sid, img_url, left_inch=6.8, top_inch=1.5, width_inch=5.5, height_inch=4.5)
-        elif layout == "full_bleed_hero" or index == 0:
-            reqs += image_requests(sid, img_url, left_inch=7.2, top_inch=1.2, width_inch=5.2, height_inch=4.8)
-        else:
-            reqs += image_requests(sid, img_url, left_inch=7.0, top_inch=1.5, width_inch=5.2, height_inch=4.2)
+            if layout in ("split_screen", "image_gallery"):
+                reqs += image_requests(sid, img_url, left_inch=6.8, top_inch=1.5, width_inch=5.5, height_inch=4.5)
+            elif layout == "full_bleed_hero" or index == 0:
+                reqs += image_requests(sid, img_url, left_inch=7.2, top_inch=1.2, width_inch=5.2, height_inch=4.8)
+            else:
+                reqs += image_requests(sid, img_url, left_inch=7.0, top_inch=1.5, width_inch=5.2, height_inch=4.2)
 
     # Insert native Google Slides table if table data is present
     c_data = slide.get("content") or {}
@@ -329,18 +341,75 @@ def _configured_backend_url() -> str:
     return ""
 
 
-def _build_deck_requests(draft: dict) -> tuple[list[dict], list[dict], list[dict]]:
+def _build_deck_requests(draft: dict, include_images: bool = True) -> tuple[list[dict], list[dict], list[dict]]:
+    backend_url = _configured_backend_url()
+    owner_user_id = draft.get("owner_user_id")
     scenes = draft.get("scenes")
     if scenes:
         from services.deck.render_gslides import deck_requests
-        return deck_requests(scenes, backend_url=_configured_backend_url())
+        return deck_requests(
+            scenes,
+            backend_url=backend_url,
+            owner_user_id=owner_user_id,
+            include_images=include_images,
+        )
     reqs, ids, not_rendered = [], [], []
     for i, slide in enumerate(draft.get("slides") or []):
-        r, oid, nr = slide_requests(i, slide, draft.get("theme", "modern_light"))
+        r, oid, nr = slide_requests(
+            i,
+            slide,
+            draft.get("theme", "modern_light"),
+            include_images=include_images,
+            backend_url=backend_url,
+            owner_user_id=owner_user_id,
+        )
         reqs += r
         ids.append(oid)
         not_rendered += nr
     return reqs, ids, not_rendered
+
+
+def _is_image_400(err: SlidesError) -> bool:
+    cause = err.__cause__
+    if cause is None:
+        return False
+    status = getattr(getattr(cause, "resp", None), "status", None)
+    if status != 400:
+        return False
+    content = getattr(cause, "content", b"")
+    body = content.decode("utf-8", errors="replace") if isinstance(content, (bytes, bytearray)) else str(content or "")
+    msg = f"{cause} {body}".lower()
+    return ("image" in msg) or ("retrieving" in msg)
+
+
+def _execute_deck_batch(svc: Services, pid: str, draft: dict, delete_ids: list[str]) -> tuple[list[dict], list[dict]]:
+    reqs, ids, not_rendered = _build_deck_requests(draft, include_images=True)
+    if delete_ids:
+        reqs += [{"deleteObject": {"objectId": oid}} for oid in delete_ids]
+    try:
+        _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs}))
+    except SlidesError as e:
+        if not _is_image_400(e) or not any("createImage" in r for r in reqs):
+            raise
+        log.warning("Google Slides batchUpdate failed on image fetch (400); retrying without images: %s", e.__cause__)
+        slide_num_by_oid = {o["slide"]: i + 1 for i, o in enumerate(ids) if o.get("slide")}
+        skipped = [
+            {
+                "slide": slide_num_by_oid.get(
+                    r["createImage"].get("elementProperties", {}).get("pageObjectId"), 1
+                ),
+                "what": "image",
+                "reason": "image could not be fetched by Google",
+            }
+            for r in reqs
+            if "createImage" in r
+        ]
+        reqs_no_img, ids, base_not_rendered = _build_deck_requests(draft, include_images=False)
+        if delete_ids:
+            reqs_no_img += [{"deleteObject": {"objectId": oid}} for oid in delete_ids]
+        _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs_no_img}))
+        not_rendered = base_not_rendered + skipped
+    return ids, not_rendered
 
 
 def _write_speaker_notes(svc: Services, pid: str, slides_data: list[dict], slide_ids: list[dict]) -> int:
@@ -367,9 +436,7 @@ def publish_draft(svc: Services, draft: dict) -> dict:
     pid = created["presentationId"]
     default_ids = [s["objectId"] for s in created.get("slides", [])]
 
-    reqs, ids, not_rendered = _build_deck_requests(draft)
-    reqs += [{"deleteObject": {"objectId": d}} for d in default_ids]  # drop the blank starter slide last
-    _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs}))
+    ids, not_rendered = _execute_deck_batch(svc, pid, draft, delete_ids=default_ids)  # drop starter slide last
 
     notes_written = _write_speaker_notes(svc, pid, draft.get("slides") or [], ids)
     return {"presentation_id": pid, "url": presentation_url(pid), "slide_object_ids": [o["slide"] for o in ids],
@@ -382,10 +449,7 @@ def sync_presentation(svc: Services, pid: str, draft: dict) -> dict:
     existing = _execute(svc.slides.presentations().get(presentationId=pid, fields="slides(objectId)"))
     old_ids = [s["objectId"] for s in existing.get("slides", [])]
 
-    reqs, ids, not_rendered = _build_deck_requests(draft)
-    if old_ids:
-        reqs += [{"deleteObject": {"objectId": oid}} for oid in old_ids]
-    _execute(svc.slides.presentations().batchUpdate(presentationId=pid, body={"requests": reqs}))
+    ids, not_rendered = _execute_deck_batch(svc, pid, draft, delete_ids=old_ids)
 
     notes_written = _write_speaker_notes(svc, pid, draft.get("slides") or [], ids)
     return {

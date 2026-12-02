@@ -432,13 +432,16 @@ def test_google_slides_renders_full_composed_scenes_including_diagrams_charts_an
             {"k": "chart", "x": 1.0, "y": 4.0, "w": 6.0, "h": 2.8, "kind": "bar", "labels": ["Q1", "Q2"], "series": [{"name": "S", "values": [10, 25]}], "colors": ["38bdf8"], "fg": "ffffff", "grid": "334155"},
         ],
     }
-    reqs, ids, nr = render_gslides.deck_requests([test_scene], backend_url="https://api.example.com")
+    from services import storage
+    reqs, ids, nr = render_gslides.deck_requests([test_scene], backend_url="https://api.example.com", owner_user_id="u1")
     assert len(ids) == 1
     assert nr == []
     assert any(r.get("createSlide", {}).get("slideLayoutReference", {}).get("predefinedLayout") == "BLANK" for r in reqs)
     created_imgs = [r["createImage"]["url"] for r in reqs if "createImage" in r]
     assert "https://upload.wikimedia.org/solar.jpg" in created_imgs
-    assert "https://api.example.com/api/assets/a1/view?token=abc" in created_imgs
+    local_img_url = next((u for u in created_imgs if u.startswith("https://api.example.com/api/assets/a1/view?token=")), None)
+    assert local_img_url is not None and "token=abc" not in local_img_url
+    assert storage.verify_signed_asset_token("a1", "u1", local_img_url.split("token=", 1)[1]) is True
     assert any("createLine" in r for r in reqs)
     assert any(r.get("insertText", {}).get("text") == "Hello Scene" for r in reqs)
     assert any(r.get("insertText", {}).get("text") == "25" for r in reqs)  # bar value label rendered

@@ -24,6 +24,7 @@ def to_draft(p) -> dict:
     return {
         "title": p.title,
         "theme": (p.settings or {}).get("theme", "modern_light"),
+        "owner_user_id": p.user_id,
         "slides": out,
         "scenes": build_scenes(p),
     }
