@@ -1,0 +1,301 @@
+"""Regression tests for prompt-based presentation editing, composed slide sync, and job cancellation."""
+import os
+
+os.environ["SLIDEMIND_SKIP_AUTOAPP"] = "1"
+
+import pytest
+
+from agents import agent, registry
+from agents.registry import ToolContext
+from app import create_app
+from database import db
+from models import BackgroundJob, Conversation, Message, Presentation, Slide, User
+from services import gemini, jobs
+from services.deck.adapter import build_scenes
+from services.intent_classifier import INTENT_AMBIGUOUS, INTENT_EDIT_PRESENTATION, classify_chat_intent
+from tests.test_phase6 import login
+
+
+@pytest.fixture()
+def app():
+    a = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
+        "DEV_LOGIN_ENABLED": True,
+        "RATELIMIT_ENABLED": False,
+        "GEMINI_API_KEY": "test-key",
+        "JOBS_INLINE": True,
+    })
+    yield a
+    with a.app_context():
+        db.drop_all()
+
+
+def _make_composed_deck(user_id: str) -> Presentation:
+    p = Presentation(
+        user_id=user_id,
+        title="AI Strategy Deck",
+        settings={"theme": "swiss_minimal", "pipeline": "composed-v1", "audience": "business_executives", "language": "English", "facts": []},
+        status="content_ready",
+    )
+    db.session.add(p)
+    db.session.flush()
+    s1 = Slide(
+        presentation_id=p.id,
+        position=1,
+        title="AI Strategy Deck",
+        content={"layout": "composed", "spec": {"kind": "title", "tagline": "Q4 Plan", "blocks": [], "visual_plan": "none"}, "bullets": []},
+        speaker_notes="Welcome.",
+    )
+    s2 = Slide(
+        presentation_id=p.id,
+        position=2,
+        title="Three pillars drive operational efficiency",
+        content={
+            "layout": "composed",
+            "spec": {
+                "kind": "content",
+                "kicker": "Pillars",
+                "blocks": [{
+                    "type": "cards",
+                    "items": [
+                        {"title": "Old Card One", "body": "Initial card body one."},
+                        {"title": "Old Card Two", "body": "Initial card body two."},
+                    ],
+                }],
+                "visual_plan": "cards",
+            },
+            "bullets": [{"text": "Old Card One: Initial card body one.", "source_ids": []}],
+        },
+        speaker_notes="Original notes.",
+    )
+    db.session.add_all([s1, s2])
+    db.session.commit()
+    return p
+
+
+def _scene_texts(scene: dict) -> str:
+    return " ".join(it.get("text", "") for it in (scene or {}).get("items", []) if it.get("k") == "text")
+
+
+def test_get_presentation_tool_returns_composed_blocks(app):
+    with app.app_context():
+        u = User(email="reader@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        ctx = ToolContext(user_id=u.id, presentation_id=p.id)
+        res = registry.execute("get_presentation", {}, ctx)
+        assert res["ok"] is True
+        assert res["slide_count"] == 2
+        assert res["slides"][1]["blocks"][0]["type"] == "cards"
+        assert res["slides"][1]["blocks"][0]["items"][0]["title"] == "Old Card One"
+
+
+def test_edit_existing_slide_replaces_stale_cards_in_scene(app):
+    with app.app_context():
+        u = User(email="editor@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        ctx = ToolContext(user_id=u.id, presentation_id=p.id)
+
+        res = registry.execute(
+            "edit_existing_slide",
+            {
+                "presentation_id": p.id,
+                "slide_number": 2,
+                "title": "Updated revenue focus",
+                "bullets": ["Enterprise sales grew quickly", "Self-serve onboarding cut churn"],
+            },
+            ctx,
+        )
+        assert res["ok"] is True
+        db.session.refresh(p)
+        scenes = build_scenes(p)
+        txt = _scene_texts(scenes[1])
+        assert "Updated revenue focus" in txt
+        assert "Enterprise sales grew quickly" in txt
+        assert "Old Card One" not in txt
+
+
+def test_respec_slide_tool_accepts_user_numbers_and_updates_scene(app, monkeypatch):
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None):
+        return {
+            "slides": [{
+                "n": 2,
+                "kind": "content",
+                "title": "Three pricing tiers cover every buyer segment",
+                "kicker": "Pricing",
+                "visual_plan": "cards",
+                "image_query": "",
+                "notes": "Walk through Starter, Pro, and Enterprise pricing.",
+                "blocks": [{
+                    "type": "stat_row",
+                    "items": [
+                        {"value": "$19", "label": "Starter tier", "note": "Per user monthly"},
+                        {"value": "$49", "label": "Pro tier", "note": "Team analytics"},
+                        {"value": "$199", "label": "Enterprise tier", "note": "Dedicated SSO"},
+                    ],
+                }],
+            }]
+        }
+
+    monkeypatch.setattr(gemini, "generate_json", fake_json)
+    with app.app_context():
+        u = User(email="respec@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        ctx = ToolContext(user_id=u.id, presentation_id=p.id)
+
+        res = registry.execute(
+            "respec_slide",
+            {
+                "presentation_id": p.id,
+                "slide_number": 2,
+                "instructions": "Change slide 2 to pricing tiers: Starter $19, Pro $49, Enterprise $199.",
+            },
+            ctx,
+        )
+        assert res["ok"] is True
+        db.session.refresh(p)
+        scenes = build_scenes(p)
+        txt = _scene_texts(scenes[1])
+        assert "$19" in txt and "$49" in txt and "$199" in txt
+        assert "Old Card One" not in txt
+
+
+def test_add_and_reorder_composed_slides(app):
+    with app.app_context():
+        u = User(email="reorder@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        ctx = ToolContext(user_id=u.id, presentation_id=p.id)
+
+        add_res = registry.execute(
+            "add_slide",
+            {
+                "presentation_id": p.id,
+                "title": "Next steps and launch timeline",
+                "blocks": [{"type": "steps", "items": [{"title": "Approve scope", "body": "Sign off budget"}, {"title": "Ship pilot", "body": "Launch to 10 teams"}]}],
+            },
+            ctx,
+        )
+        assert add_res["ok"] is True and add_res["slide_count"] == 3
+        db.session.refresh(p)
+        assert p.slides[2].content["layout"] == "composed"
+        assert p.slides[2].content["spec"]["blocks"][0]["type"] == "steps"
+
+        re_res = registry.execute("reorder_slides", {"presentation_id": p.id, "from_position": 3, "to_position": 2}, ctx)
+        assert re_res["ok"] is True
+        db.session.refresh(p)
+        assert [s.title for s in sorted(p.slides, key=lambda x: x.position)] == [
+            "AI Strategy Deck",
+            "Next steps and launch timeline",
+            "Three pillars drive operational efficiency",
+        ]
+
+
+def test_intent_classifier_handles_natural_whole_deck_edits():
+    prompts = [
+        "Make it shorter and more executive",
+        "Rewrite the slides for investors",
+        "Add a slide about pricing",
+        "Change the tone to be more persuasive",
+        "Polish the presentation",
+        "Slide 3 is too wordy, shorten it",
+    ]
+    for msg in prompts:
+        res = classify_chat_intent(msg, has_active_presentation=True, active_title="AI Strategy Deck")
+        assert res.intent == INTENT_EDIT_PRESENTATION, f"Expected edit for '{msg}', got {res.intent}"
+
+    amb = classify_chat_intent("Slide 3 is too crowded and wordy.", has_active_presentation=True, active_title="AI Strategy Deck")
+    assert amb.intent == INTENT_AMBIGUOUS
+
+
+def test_chat_confirmation_after_ambiguous_critique_triggers_edit(app, monkeypatch):
+    with app.test_client() as c:
+        h = login(c, "confirm@test.com")
+        with app.app_context():
+            u = User.query.filter_by(email="confirm@test.com").first()
+            p = _make_composed_deck(u.id)
+            pid = p.id
+
+        r1 = c.post("/api/chat", json={"message": "The presentation is too technical.", "presentation_id": pid}, headers=h)
+        assert r1.status_code == 200
+        d1 = r1.get_json()["data"]
+        cid = d1["conversation_id"]
+        assert "explain" in d1["reply"].lower() or "update" in d1["reply"].lower()
+
+        monkeypatch.setattr("routes.conversations.run_agent", lambda *a, **kw: "Updated slides to be simpler.")
+        r2 = c.post("/api/chat", json={"conversation_id": cid, "message": "yes, update it", "presentation_id": pid}, headers=h)
+        assert r2.status_code == 200
+        d2 = r2.get_json()["data"]
+        assert d2.get("kind") == "edit_presentation"
+
+
+def test_cancel_job_endpoint_and_gemini_fallbacks(app):
+    with app.app_context():
+        models = gemini.get_model_candidates()
+        assert all(m.startswith("gemini-2.") for m in models), models
+
+    with app.test_client() as c:
+        h = login(c, "cancel@test.com")
+        with app.app_context():
+            u = User.query.filter_by(email="cancel@test.com").first()
+            j = BackgroundJob(user_id=u.id, kind="edit_presentation", status="running", progress=30, payload={})
+            db.session.add(j)
+            db.session.commit()
+            jid = j.id
+
+        r = c.post("/api/presentation/cancel", json={"job_id": jid}, headers=h)
+        assert r.status_code == 200
+        assert r.get_json()["data"]["status"] == "cancelled"
+        with app.app_context():
+            assert jobs.is_cancelled(jid) is True
+            with pytest.raises(jobs.JobCancelled):
+                jobs._record(jid, "respec_slide", "running")
+
+
+def test_visual_routes_update_composed_spec_and_scene(app):
+    with app.test_client() as c:
+        h = login(c, "vis@test.com")
+        with app.app_context():
+            u = User.query.filter_by(email="vis@test.com").first()
+            p = _make_composed_deck(u.id)
+            pid = p.id
+
+        r_sel = c.post(
+            f"/api/presentation/{pid}/slide/2/visual/select",
+            json={"image": {"url": "https://images.unsplash.com/photo-12345"}},
+            headers=h,
+        )
+        assert r_sel.status_code == 200
+        d_sel = r_sel.get_json()["data"]
+        assert d_sel["content"]["spec"]["visual_plan"] == "photo"
+        assert d_sel["scene"] is not None
+
+        r_diag = c.post(f"/api/presentation/{pid}/slide/2/visual/switch-diagram", headers=h)
+        assert r_diag.status_code == 200
+        d_diag = r_diag.get_json()["data"]
+        assert d_diag["content"]["spec"]["visual_plan"] == "diagram"
+        assert "image" not in d_diag["content"]["spec"]
+
+
+def test_agent_system_prompt_includes_active_slide_outline_and_invalidates_on_update(app):
+    with app.app_context():
+        u = User(email="prompt@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        s1 = agent.build_system_prompt(u.id, p.id)
+        assert "Three pillars drive operational efficiency" in s1
+
+        p.slides[1].title = "Brand new slide two title"
+        from datetime import datetime, timezone
+        p.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+        s2 = agent.build_system_prompt(u.id, p.id)
+        assert "Brand new slide two title" in s2

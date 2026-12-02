@@ -56,6 +56,7 @@ export const api = {
   presentation: (id) => unwrap(client.get(`/api/presentation/${id}`)),
   createPresentation: (body) => unwrap(client.post('/api/presentation/create', body)),
   jobStatus: (jobId) => unwrap(client.get('/api/presentation/status', { params: { job_id: jobId } })),
+  cancelJob: (jobId) => unwrap(client.post('/api/presentation/cancel', { job_id: jobId })),
   publishPresentation: (id) => unwrap(client.post(`/api/presentation/${id}/publish`)),
   setTheme: (id, theme) => unwrap(client.post(`/api/presentation/${id}/theme`, { theme })),
   getIntelligence: (id, params = {}) => unwrap(client.get(`/api/presentation/${id}/intelligence`, { params })),

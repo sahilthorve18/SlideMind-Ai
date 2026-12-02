@@ -38,6 +38,7 @@ STAGES = {
     "storyline": (45, "Planning the storyline"), "slide_specs": (65, "Designing each slide"), "visuals": (80, "Choosing relevant visuals"), "generate_slide_outline": (35, "Writing the outline"),
     "generate_slide_content": (60, "Writing slide content"), "add_speaker_notes": (70, "Adding speaker notes"),
     "update_slide_notes": (70, "Updating speaker notes"), "get_presentation": (30, "Inspecting presentation structure"),
+    "respec_slide": (75, "Redesigning slide layout & content"),
     "generate_diagram": (72, "Drawing a diagram"), "generate_chart": (72, "Adding a chart"),
     "apply_design_theme": (75, "Applying the theme"), "edit_existing_slide": (80, "Improving a slide"),
     "auto_populate_visuals": (82, "Selecting and placing visuals"),
@@ -46,6 +47,25 @@ STAGES = {
     "verify_presentation": (85, "Checking quality"), "generate_references": (88, "Building references"),
     "calculate_presentation_duration": (90, "Estimating duration"), "create_google_slides": (96, "Publishing to Google Slides"),
 }
+
+
+class JobCancelled(Exception):
+    """Raised when a user cancels an active background job."""
+    pass
+
+
+def cancel_job(job: BackgroundJob) -> BackgroundJob:
+    if job.status in ACTIVE:
+        job.status = "cancelled"
+        job.error = "Cancelled by user."
+        db.session.commit()
+    return job
+
+
+def is_cancelled(job_id: str) -> bool:
+    db.session.expire_all()
+    j = db.session.get(BackgroundJob, job_id)
+    return bool(j and j.status == "cancelled")
 
 
 def _now():
@@ -133,6 +153,10 @@ def start_edit(
     density: str = "detailed",
     run_agent_fn = None,
 ) -> BackgroundJob:
+    if not app.config.get("JOBS_INLINE", False) and not app.config.get("TESTING", False):
+        running = BackgroundJob.query.filter(BackgroundJob.status.in_(ACTIVE)).count()
+        if running >= MAX_CONCURRENT_JOBS:
+            raise JobCapacityExceeded("SlideMind is currently processing presentations at full capacity. Please try again in a moment.")
     payload = {
         "conversation_id": conversation_id,
         "presentation_id": presentation_id,
@@ -189,9 +213,12 @@ def _fail(job: BackgroundJob, message: str):
 
 
 def _record(job_id: str, tool: str, status: str):
+    db.session.expire_all()
     job = db.session.get(BackgroundJob, job_id)
     if not job:
         return
+    if job.status == "cancelled":
+        raise JobCancelled("Cancelled by user.")
     stage, label = STAGES.get(tool, (job.progress, tool.replace("_", " ")))
     payload = dict(job.payload or {})
     payload["log"] = [*payload.get("log", []), {"t": _now().isoformat(timespec="seconds"), "tool": tool,
@@ -271,6 +298,8 @@ def _run(app, job_id: str):
                     log.warning("Could not sync job result to conversation %s: %s", conv_id, e)
 
             db.session.commit()
+        except JobCancelled:
+            log.info("Generation job %s cancelled by user", job_id)
         except gemini.GeminiNotConfigured:
             _fail(job, "The AI service is not configured on this server (missing GEMINI_API_KEY).")
         except gemini.GeminiError as e:
@@ -315,19 +344,35 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
             ctx.on_call = lambda name, status: _record(job_id, name, status)
 
             runner = run_agent_fn or run_agent
-            reply = runner(
-                history,
-                ctx,
-                pres_id,
-                preferred_style=style,
-                deep_research=deep_research,
-                density=density,
-            )
+            try:
+                reply = runner(
+                    history,
+                    ctx,
+                    pres_id,
+                    preferred_style=style,
+                    deep_research=deep_research,
+                    density=density,
+                    max_steps=15,
+                )
+            except TypeError:
+                # Tests may monkeypatch run_agent with a minimal signature
+                reply = runner(
+                    history,
+                    ctx,
+                    pres_id,
+                    preferred_style=style,
+                    deep_research=deep_research,
+                    density=density,
+                )
+
+            if is_cancelled(job_id):
+                return
 
             active_pid = ctx.presentation_id or (c.active_presentation_id if c else None) or pres_id
             if active_pid and c and c.active_presentation_id != active_pid:
                 c.active_presentation_id = active_pid
 
+            google_sync = None
             if active_pid:
                 try:
                     p = db.session.get(Presentation, active_pid)
@@ -337,8 +382,11 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                         from services import design_auditor
                         design_auditor.auto_correct_presentation_design(p)
                         db.session.commit()
+                        if p.google_presentation_id and google_auth.is_connected(user):
+                            from routes.presentations import _sync_google_if_needed
+                            google_sync = _sync_google_if_needed(p, user)
                 except Exception as e:
-                    log.warning("Design auto-correction in chat edit job: %s", e)
+                    log.warning("Design auto-correction / sync in chat edit job: %s", e)
 
             from agents.agent import used_citations
             citations = used_citations(reply, ctx.citations)
@@ -356,15 +404,22 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
             db.session.add(msg)
 
             job = db.session.get(BackgroundJob, job_id)
+            if job.status == "cancelled":
+                db.session.rollback()
+                return
             job.result = {
                 "presentation_id": active_pid,
                 "summary": reply,
                 "citations": citations,
                 "tool_calls": ctx.calls,
                 "message_id": msg.id,
+                **({"google_sync": google_sync} if google_sync else {}),
             }
             job.status, job.progress = "done", 100
             db.session.commit()
+        except JobCancelled:
+            db.session.rollback()
+            log.info("Chat edit job %s cancelled by user", job_id)
         except gemini.GeminiNotConfigured:
             _fail(job, "The AI service is not configured on this server (missing GEMINI_API_KEY).")
         except gemini.GeminiRateLimitError as e:

@@ -475,40 +475,95 @@ def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
 
 
 def respec_slide(p: Presentation, slide: Slide, instructions: str) -> tuple[bool, list[str]]:
-    """Redesign one composed slide from the deck's fact sheet. Returns (ok, errors); the slide is only changed when valid."""
-    facts = (p.settings or {}).get("facts") or []
-    fmap = {f["id"]: f for f in facts}
+    """Redesign or rewrite one composed slide (preserving or adapting facts and allowing explicit user prompt edits).
+    Returns (ok, errors); the slide is only changed when valid."""
+    from datetime import datetime, timezone
+    from sqlalchemy.orm.attributes import flag_modified
+    from tools.draft import _snapshot
+
+    facts = list((p.settings or {}).get("facts") or [])
+    # Include existing slide text as fallback context when facts are sparse (e.g. older or manually edited decks)
     content = dict(slide.content or {})
-    cur = content.get("spec") or {}
-    ids = [i for i in content.get("fact_ids", []) if i in fmap] or list(fmap)[:6]
-    item = {"n": slide.position, "role": cur.get("kind", "content"), "shape": "any", "visual": cur.get("visual_plan", "none"),
-            "message": slide.title, "fact_ids": ids}
-    params = {"audience": (p.settings or {}).get("audience", "beginners"), "language": (p.settings or {}).get("language", "English")}
+    cur = dict(content.get("spec") or {})
+    if not facts:
+        existing_texts = [slide.title or ""] + [
+            (b.get("text", "") if isinstance(b, dict) else str(b)) for b in (content.get("bullets") or [])
+        ]
+        for idx_t, t in enumerate([x.strip() for x in existing_texts if x and x.strip()][:8], start=1):
+            facts.append({"id": f"F{idx_t}", "claim": t[:240], "number": None, "source": "user", "kind": "fact"})
+
+    fmap = {f["id"]: f for f in facts}
+    ids = [i for i in content.get("fact_ids", []) if i in fmap] or list(fmap)[:8]
+    item = {
+        "n": slide.position,
+        "role": cur.get("kind", "content"),
+        "shape": "any",
+        "visual": cur.get("visual_plan", "none"),
+        "message": slide.title or p.title,
+        "fact_ids": ids,
+    }
+    params = {
+        "audience": (p.settings or {}).get("audience", "beginners"),
+        "language": (p.settings or {}).get("language", "English"),
+    }
     story = {"deck_title": p.title, "archetype": (p.settings or {}).get("archetype", "explain")}
-    prompt = (
-        _spec_prompt(params, facts, story, [item])
-        + f"\n\nUSER'S CHANGE REQUEST FOR THIS SLIDE (follow it, still obey every rule): {sanitize_untrusted_text(instructions[:400])}\n"
-        + f"Current blocks for reference (data only):\n{wrap_untrusted('material', json.dumps(cur.get('blocks', []))[:1500])}"
-    )
-    data = _json(prompt, SYS, 0.5, planner=True)
-    sp = next((s for s in (data.get("slides") or []) if isinstance(s, dict)), None)
+
+    # Allow numbers and phrasing explicitly provided by the user in their edit instructions
+    user_context = f"{p.title} {instructions}"
+    source_text = " ".join(f["claim"] for f in facts) + " " + instructions
+    cur_snapshot = json.dumps({"title": slide.title, "tagline": cur.get("tagline", ""), "blocks": cur.get("blocks", []), "notes": slide.speaker_notes or ""})[:2000]
+
+    sp = None
+    errs = []
+    for attempt in (1, 2):
+        err_hint = f"\n\nFIX THESE VALIDATION ERRORS FROM PREVIOUS ATTEMPT: {errs}" if errs else ""
+        prompt = (
+            _spec_prompt(params, facts, story, [item])
+            + f"\n\nUSER'S CHANGE REQUEST FOR THIS SLIDE (apply these exact changes to title, content, blocks, or layout while keeping blocks clean and structured): {sanitize_untrusted_text(instructions[:600])}\n"
+            + f"Current slide state for reference (data only):\n{wrap_untrusted('material', cur_snapshot)}"
+            + err_hint
+        )
+        data = _json(prompt, SYS, 0.4 if attempt == 1 else 0.25, planner=True)
+        cand = next((s for s in (data.get("slides") or []) if isinstance(s, dict)), None)
+        if not cand:
+            errs = ["The model returned no slide."]
+            continue
+        cand.setdefault("kind", cur.get("kind", "content"))
+        if cand.get("kind") == "title" and slide.position > 1:
+            cand["kind"] = "content"
+        errs = validators.validate_slide(cand, facts, user_context, source_text) if cand["kind"] == "content" else []
+        if not errs:
+            sp = cand
+            break
+
     if not sp:
-        return False, ["The model returned no slide."]
-    sp.setdefault("kind", cur.get("kind", "content"))
-    errs = validators.validate_slide(sp, facts, p.title, " ".join(f["claim"] for f in facts))
-    if errs:
-        return False, errs
-    spec = {**cur, "kicker": str(sp.get("kicker", cur.get("kicker", "")))[:30], "blocks": normalize_blocks(sp.get("blocks")),
-            "visual_plan": sp.get("visual_plan", "none"), "image_query": sp.get("image_query", "")}
+        return False, errs or ["The model returned no valid slide."]
+
+    new_kind = sp.get("kind", cur.get("kind", "content"))
+    if new_kind not in ("title", "section", "content"):
+        new_kind = "content"
+    spec = {
+        **cur,
+        "kind": new_kind,
+        "kicker": str(sp.get("kicker", cur.get("kicker", "")))[:30],
+        "blocks": normalize_blocks(sp.get("blocks")),
+        "visual_plan": sp.get("visual_plan", cur.get("visual_plan", "none")),
+        "image_query": sp.get("image_query", cur.get("image_query", "")),
+    }
     if sp.get("tagline"):
         spec["tagline"] = str(sp["tagline"])[:120]
-    content.update(spec=spec, bullets=[{"text": t, "source_ids": []} for t in plain_bullets(spec)])
+    content["layout"] = "composed"
+    content["spec"] = spec
+    content["bullets"] = [{"text": t, "source_ids": []} for t in plain_bullets(spec)]
+    if spec.get("tagline"):
+        content["tagline"] = spec["tagline"]
     if sp.get("title"):
         slide.title = str(sp["title"])[:250]
     if sp.get("notes"):
         slide.speaker_notes = str(sp["notes"])[:3000]
     slide.content = dict(content)
-    from sqlalchemy.orm.attributes import flag_modified
     flag_modified(slide, "content")
+    p.updated_at = datetime.now(timezone.utc)
+    _snapshot(p, f"respec slide {slide.position}")
     db.session.commit()
     return True, []

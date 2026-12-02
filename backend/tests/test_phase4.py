@@ -18,9 +18,9 @@ from tests.test_phase3 import fake_embed, make_pdf, upload, login  # reuse helpe
 
 EXPECTED_TOOLS = {
     "search_knowledge_base", "web_research", "extract_document", "generate_slide_outline", "generate_slide_content",
-    "create_google_slides", "add_slide", "delete_slide", "edit_existing_slide", "apply_design_theme", "generate_diagram",
-    "generate_chart", "add_speaker_notes", "verify_presentation", "generate_references", "calculate_presentation_duration",
-    "auto_populate_visuals",
+    "create_google_slides", "add_slide", "delete_slide", "reorder_slides", "edit_existing_slide", "respec_slide",
+    "get_presentation", "apply_design_theme", "generate_diagram", "generate_chart", "add_speaker_notes",
+    "verify_presentation", "generate_references", "calculate_presentation_duration", "auto_populate_visuals",
 }
 
 

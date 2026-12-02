@@ -210,6 +210,22 @@ def chat():
         active_title=active_title,
     )
 
+    # If the previous assistant message asked whether to update the deck and user confirms, route directly to edit
+    if has_active_pres and intent_res.intent in (INTENT_NORMAL_CHAT, INTENT_AMBIGUOUS):
+        low_confirm = text.lower().strip().rstrip(".!?")
+        if re.match(r"^(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|apply|apply it|apply changes|update|update it|make the changes|directly update)\b", low_confirm):
+            prev_assistant = (
+                Message.query.filter_by(conversation_id=c.id, role="assistant")
+                .order_by(Message.created_at.desc())
+                .first()
+            )
+            if prev_assistant and (prev_assistant.meta or {}).get("ambiguous_clarification"):
+                intent_res = classify_chat_intent(
+                    "Apply the requested updates to the presentation",
+                    has_active_presentation=True,
+                    active_title=active_title,
+                )
+
     if intent_res.intent == INTENT_CREATE_PRESENTATION:
         topic = intent_res.topic or text
         slide_count = intent_res.slide_count or 6
@@ -255,17 +271,20 @@ def chat():
         }, 202)
 
     elif intent_res.intent == INTENT_EDIT_PRESENTATION and has_active_pres:
-        job = jobs.start_edit(
-            current_app._get_current_object(),
-            g.user.id,
-            conversation_id=c.id,
-            presentation_id=c.active_presentation_id,
-            message=text,
-            style=style,
-            deep_research=deep_research,
-            density=density,
-            run_agent_fn=run_agent,
-        )
+        try:
+            job = jobs.start_edit(
+                current_app._get_current_object(),
+                g.user.id,
+                conversation_id=c.id,
+                presentation_id=c.active_presentation_id,
+                message=text,
+                style=style,
+                deep_research=deep_research,
+                density=density,
+                run_agent_fn=run_agent,
+            )
+        except jobs.JobCapacityExceeded as e:
+            return fail("engine_busy", str(e), 503)
         reply = (job.result.get("summary") if (job.result and job.status == "done") else "Updating your presentation with requested changes...")
         return ok({
             "conversation_id": c.id,
@@ -285,7 +304,7 @@ def chat():
             conversation_id=c.id,
             role="assistant",
             content=clarification_text,
-            meta={"citations": [], "tool_calls": [], "presentation_id": c.active_presentation_id},
+            meta={"citations": [], "tool_calls": [], "presentation_id": c.active_presentation_id, "ambiguous_clarification": True},
         )
         db.session.add(msg)
         db.session.commit()
@@ -336,6 +355,16 @@ def chat():
                 from services import design_auditor
                 design_auditor.auto_correct_presentation_design(p)
                 db.session.commit()
+                mutating_tools = {
+                    "edit_existing_slide", "respec_slide", "add_slide", "delete_slide", "reorder_slides",
+                    "apply_design_theme", "generate_diagram", "generate_chart", "add_speaker_notes",
+                    "generate_slide_content", "generate_slide_outline", "auto_populate_visuals",
+                }
+                if p.google_presentation_id and google_auth.is_connected(g.user) and any(
+                    tc.get("name") in mutating_tools and tc.get("status") == "success" for tc in ctx.calls
+                ):
+                    from routes.presentations import _sync_google_if_needed
+                    _sync_google_if_needed(p, g.user)
         except Exception as e:
             current_app.logger.warning("Auto design audit in chat: %s", e)
 

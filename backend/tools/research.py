@@ -50,22 +50,33 @@ def web_research(ctx, a):
         raise ToolError("Web research is turned off for this request. Use only the provided documents and your general knowledge, and say so.")
 
     client = gemini._client()
-    from flask import current_app
+    candidates = gemini.get_model_candidates()
+    last_err = None
+    resp = None
+    for model in candidates:
+        def _call():
+            return client.models.generate_content(
+                model=model,
+                contents="Research this and report concrete, dated facts and figures with their sources. "
+                         "Say clearly when something could not be verified.\n\nQuestion: " + a["query"][:500],
+                config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0.2),
+            )
 
-    def _call():
-        return client.models.generate_content(
-            model=gemini.get_model_candidates()[0],
-            contents="Research this and report concrete, dated facts and figures with their sources. "
-                     "Say clearly when something could not be verified.\n\nQuestion: " + a["query"][:500],
-            config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0.2),
-        )
-
-    try:
-        resp = gemini._call_with_retry(_call, max_retries=1, base_delay=1.0)
-    except gemini.GeminiRateLimitError:
-        raise ToolError("Web research is temporarily unavailable due to rate limiting. Please try again in a moment.")
-    except errors.APIError as e:
-        raise ToolError("Web research service returned an error.") from e
+        try:
+            resp = gemini._call_with_retry(_call, max_retries=1, base_delay=1.0)
+            break
+        except gemini.GeminiRateLimitError as e:
+            last_err = e
+            if model != candidates[-1]:
+                continue
+            raise ToolError("Web research is temporarily unavailable due to rate limiting. Please try again in a moment.")
+        except (errors.APIError, gemini.GeminiError) as e:
+            last_err = e
+            if model != candidates[-1]:
+                continue
+            raise ToolError("Web research service returned an error.") from e
+    if resp is None:
+        raise ToolError(str(last_err or "Web research service returned an error."))
     
     summary = (getattr(resp, "text", None) or "").strip()
     if not summary:

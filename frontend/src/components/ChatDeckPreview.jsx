@@ -17,7 +17,6 @@ import SlideView from './SlideView'
 import ExportModal from './ExportModal'
 import { api } from '../services/api'
 import { getDesignSystemById } from '../services/designSystems'
-import { triggerFileDownload } from '../utils/download'
 import { useApp } from '../context/AppContext'
 
 export default function ChatDeckPreview({
@@ -88,23 +87,6 @@ export default function ChatDeckPreview({
   const themeId = data.settings?.theme || 'swiss_minimal'
   const design = getDesignSystemById(themeId)
 
-  const handleDownload = async (fmt) => {
-    setDownloading(true)
-    try {
-      let blob
-      try {
-        blob = await api.downloadPresentation(data.id, fmt)
-      } catch {
-        blob = await api.exportPresentation(data.id, fmt)
-      }
-      triggerFileDownload(blob, data.title, fmt)
-    } catch {
-      // quiet failover
-    } finally {
-      setDownloading(false)
-    }
-  }
-
   return (
     <div className="my-4 rounded-2xl border border-white/[0.14] bg-[#0c0c0e]/95 p-4 md:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl">
       {/* Deck Header */}
@@ -166,6 +148,7 @@ export default function ChatDeckPreview({
       {/* Slide Preview Canvas */}
       <div className="relative mt-3.5 w-full rounded-xl overflow-hidden border border-white/[0.12] shadow-xl group">
         <SlideView
+          key={`${currentSlide?.position}-${data.updated_at || presentationsVersion}`}
           slide={currentSlide}
           themeId={themeId}
           designSystem={design}
