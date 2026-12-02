@@ -190,17 +190,27 @@ def _text_reqs(slide_oid: str, x: float, y: float, w: float, h: float, text: str
     return reqs
 
 
-def _resolve_image_url(src, backend_url: str = "") -> str | None:
+def _resolve_image_url(src, backend_url: str = "", owner_user_id: str | None = None) -> str | None:
     url = src.get("url") or src.get("image_url") if isinstance(src, dict) else (src if isinstance(src, str) else "")
     if not url or not isinstance(url, str):
         return None
     u = url.strip()
-    if u.startswith("/api/assets/"):
+    from services.prompt_safety import extract_asset_id_from_url, is_safe_visual_url
+
+    asset_id = extract_asset_id_from_url(u)
+    if u.startswith("/api/assets/") or asset_id:
         base = (backend_url or "").strip().rstrip("/")
-        if base.startswith("https://") or (base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base):
-            return f"{base}{u}"
-        return None
-    from services.prompt_safety import is_safe_visual_url
+        is_public_base = base.startswith("https://") or (
+            base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base
+        )
+        if not is_public_base or not asset_id or not owner_user_id:
+            return None
+        from services import storage
+
+        # Mint a fresh signed token at request-building time (TTL: storage.GOOGLE_FETCH_TOKEN_TTL_SECONDS = 4h)
+        # so syncs more than 24h after initial upload never fail with 401 from an expired stored token.
+        fresh_path = storage.build_secure_asset_url(asset_id, owner_user_id)
+        return f"{base}{fresh_path}"
     if (u.startswith("https://") or u.startswith("http://")) and is_safe_visual_url(u):
         return u
     return None
@@ -271,7 +281,13 @@ def _chart_reqs(slide_oid: str, p: dict) -> list[dict]:
     return reqs
 
 
-def scene_requests(index: int, scene: dict, backend_url: str = "") -> tuple[list[dict], dict, list[dict]]:
+def scene_requests(
+    index: int,
+    scene: dict,
+    backend_url: str = "",
+    owner_user_id: str | None = None,
+    include_images: bool = True,
+) -> tuple[list[dict], dict, list[dict]]:
     """Build Google Slides API batchUpdate requests for one composed scene dict."""
     sid = _oid("sl")
     reqs = [
@@ -310,7 +326,9 @@ def scene_requests(index: int, scene: dict, backend_url: str = "") -> tuple[list
                 font=item.get("font"), lh=item.get("lh", 1.15),
             )
         elif k == "image":
-            img_url = _resolve_image_url(item.get("src"), backend_url=backend_url)
+            if not include_images:
+                continue
+            img_url = _resolve_image_url(item.get("src"), backend_url=backend_url, owner_user_id=owner_user_id)
             if img_url:
                 reqs.append({
                     "createImage": {
@@ -327,11 +345,18 @@ def scene_requests(index: int, scene: dict, backend_url: str = "") -> tuple[list
     return reqs, {"slide": sid}, not_rendered
 
 
-def deck_requests(scenes: list[dict], backend_url: str = "") -> tuple[list[dict], list[dict], list[dict]]:
+def deck_requests(
+    scenes: list[dict],
+    backend_url: str = "",
+    owner_user_id: str | None = None,
+    include_images: bool = True,
+) -> tuple[list[dict], list[dict], list[dict]]:
     """Build Google Slides API requests for all scenes in a presentation."""
     reqs, ids, not_rendered = [], [], []
     for idx, sc in enumerate(scenes):
-        r, oid, nr = scene_requests(idx, sc, backend_url=backend_url)
+        r, oid, nr = scene_requests(
+            idx, sc, backend_url=backend_url, owner_user_id=owner_user_id, include_images=include_images
+        )
         reqs += r
         ids.append(oid)
         not_rendered += nr
