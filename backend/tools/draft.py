@@ -93,13 +93,59 @@ def _snapshot(p: Presentation, reason: str):
 
 def _slide_view(s: Slide):
     c = s.content or {}
-    return {"slide": s.position, "title": s.title, "layout": c.get("layout"),
-            "bullets": [b["text"] for b in c.get("bullets", [])], "has_notes": bool(s.speaker_notes)}
+    spec = c.get("spec") if isinstance(c.get("spec"), dict) else None
+    out = {
+        "slide": s.position,
+        "title": s.title,
+        "layout": c.get("layout"),
+        "bullets": [b["text"] for b in c.get("bullets", []) if isinstance(b, dict) and b.get("text")],
+        "has_notes": bool(s.speaker_notes),
+    }
+    if spec:
+        out["kind"] = spec.get("kind", "content")
+        out["blocks"] = spec.get("blocks") or []
+    return out
 
 
 def _summary(p: Presentation):
     return {"presentation_id": p.id, "title": p.title, "settings": p.settings,
             "slides": [_slide_view(s) for s in sorted(p.slides, key=lambda s: s.position)]}
+
+
+@tool(
+    "get_presentation",
+    "Inspect the current draft presentation: title, theme, slide count, and every slide's position, title, blocks/bullets, and speaker notes. "
+    "Call this before editing an existing presentation when you need to see what is currently on the slides.",
+    {"presentation_id": {"type": "string", "description": "Presentation id (optional if an active presentation is attached)."}},
+    [],
+)
+def inspect_presentation_tool(ctx, a):
+    p = get_presentation(ctx, a.get("presentation_id"))
+    slides_data = []
+    for s in sorted(p.slides, key=lambda x: x.position):
+        c = s.content or {}
+        spec = c.get("spec") if isinstance(c.get("spec"), dict) else {}
+        slides_data.append({
+            "slide_number": s.position,
+            "title": s.title,
+            "layout": c.get("layout"),
+            "kind": spec.get("kind", "content"),
+            "tagline": spec.get("tagline") or c.get("tagline") or "",
+            "blocks": spec.get("blocks") or [],
+            "bullets": [b.get("text", "") for b in c.get("bullets", []) if isinstance(b, dict)],
+            "has_image": bool(c.get("image") or spec.get("image")),
+            "speaker_notes": s.speaker_notes or "",
+        })
+    return {
+        "presentation_id": p.id,
+        "title": p.title,
+        "theme": (p.settings or {}).get("theme", "modern_light"),
+        "audience": (p.settings or {}).get("audience"),
+        "language": (p.settings or {}).get("language", "English"),
+        "pipeline": (p.settings or {}).get("pipeline"),
+        "slide_count": len(slides_data),
+        "slides": slides_data,
+    }
 
 
 def _citation_meta(ctx, ref):
@@ -336,7 +382,23 @@ def generate_slide_content(ctx, a):
         content.update(bullets=bullets, layout=slide_layout,
                        sources={i: {"text": sources[i]["text"][:500], "citation_ref": sources[i].get("citation_ref"),
                                     **_citation_meta(ctx, sources[i].get("citation_ref"))} for i in used})
+        # Keep composed spec in sync if this slide uses the composed pipeline
+        if isinstance(content.get("spec"), dict):
+            from services.deck.adapter import legacy_blocks, plain_bullets
+            from services.deck.blocks import normalize_blocks
+
+            sp = dict(content["spec"])
+            new_blocks = normalize_blocks(legacy_blocks(content))
+            if new_blocks:
+                sp["blocks"] = new_blocks
+                content["bullets"] = [{"text": t, "source_ids": []} for t in plain_bullets(sp)]
+            if s.speaker_notes:
+                sp["notes"] = s.speaker_notes
+            content["spec"] = sp
+            content["layout"] = "composed"
+        from sqlalchemy.orm.attributes import flag_modified
         s.content = content
+        flag_modified(s, "content")
         written.append(s.position)
     if not written:
         raise ToolError("No slide content was produced for the requested slides.")
@@ -348,9 +410,16 @@ def generate_slide_content(ctx, a):
 
 @tool(
     "add_slide",
-    "Add a slide to a draft presentation at a position (1-based; default end).",
-    {"presentation_id": {"type": "string"}, "title": {"type": "string"},
-     "bullets": {"type": "array", "items": {"type": "string"}}, "position": {"type": "integer"}},
+    "Add a slide to a draft presentation at a position (1-based; default end). Supports structured blocks or bullets.",
+    {
+        "presentation_id": {"type": "string"},
+        "title": {"type": "string"},
+        "bullets": {"type": "array", "items": {"type": "string"}},
+        "blocks": {"type": "array", "items": {"type": "object"}, "description": "Optional composed blocks (cards, steps, stat_row, timeline, comparison_table, callout, quote, etc.)."},
+        "tagline": {"type": "string"},
+        "speaker_notes": {"type": "string"},
+        "position": {"type": "integer"},
+    },
     ["presentation_id", "title"],
 )
 def add_slide(ctx, a):
@@ -361,8 +430,43 @@ def add_slide(ctx, a):
     for s in p.slides:
         if s.position >= pos:
             s.position += 1
-    db.session.add(Slide(presentation_id=p.id, position=pos, title=a["title"][:512],
-                         content={"layout": "title_bullets", "bullets": [{"text": b[:300], "source_ids": []} for b in a.get("bullets", [])[:6]]}))
+    title = str(a["title"])[:512]
+    notes = str(a.get("speaker_notes") or "").strip()[:3000]
+    tagline = str(a.get("tagline") or "").strip()[:120]
+    raw_bullets = [str(b)[:300] for b in (a.get("bullets") or [])[:6] if str(b).strip()]
+    is_composed = (p.settings or {}).get("pipeline") == "composed-v1" or any(
+        isinstance((sl.content or {}).get("spec"), dict) for sl in p.slides
+    )
+    if is_composed or a.get("blocks"):
+        from services.deck.adapter import plain_bullets
+        from services.deck.blocks import normalize_blocks
+
+        blocks = normalize_blocks(a.get("blocks")) if a.get("blocks") else []
+        if not blocks and raw_bullets:
+            blocks = normalize_blocks([{"type": "bullets", "items": raw_bullets}])
+        if not blocks:
+            blocks = [{"type": "callout", "text": title[:170]}]
+        spec = {
+            "kind": "content",
+            "title": title,
+            "tagline": tagline,
+            "notes": notes,
+            "blocks": blocks,
+            "visual_plan": "none",
+        }
+        bullet_texts = raw_bullets or plain_bullets(spec)
+        slide_content = {
+            "layout": "composed",
+            "spec": spec,
+            "tagline": tagline,
+            "bullets": [{"text": b[:300], "source_ids": []} for b in bullet_texts[:6]],
+        }
+    else:
+        slide_content = {
+            "layout": "title_bullets",
+            "bullets": [{"text": b[:300], "source_ids": []} for b in raw_bullets],
+        }
+    db.session.add(Slide(presentation_id=p.id, position=pos, title=title, content=slide_content, speaker_notes=notes or None))
     db.session.flush()
     _renumber(p)
     _commit(p, f"added slide at {pos}")
@@ -373,6 +477,8 @@ def add_slide(ctx, a):
       {"presentation_id": {"type": "string"}, "slide_number": {"type": "integer"}}, ["presentation_id", "slide_number"])
 def delete_slide(ctx, a):
     p = get_presentation(ctx, a["presentation_id"])
+    if len(p.slides) <= 1:
+        raise ToolError("Cannot delete the last remaining slide.")
     s = get_slide(p, a["slide_number"])
     title = s.title
     db.session.delete(s)
@@ -384,35 +490,112 @@ def delete_slide(ctx, a):
 
 
 @tool(
+    "reorder_slides",
+    "Move a slide from one 1-based position to another in a draft presentation.",
+    {"presentation_id": {"type": "string"}, "from_position": {"type": "integer"}, "to_position": {"type": "integer"}},
+    ["presentation_id", "from_position", "to_position"],
+)
+def reorder_slides_tool(ctx, a):
+    p = get_presentation(ctx, a["presentation_id"])
+    slides_list = sorted(p.slides, key=lambda x: x.position)
+    n = len(slides_list)
+    fp, tp = a["from_position"], a["to_position"]
+    if not (1 <= fp <= n and 1 <= tp <= n):
+        raise ToolError(f"Positions must be between 1 and {n}.")
+    if fp != tp:
+        moved = slides_list.pop(fp - 1)
+        slides_list.insert(tp - 1, moved)
+        for i, sl in enumerate(slides_list, start=1):
+            sl.position = i
+        _commit(p, f"reordered slide {fp} to {tp}")
+    return {"presentation_id": p.id, "from_position": fp, "to_position": tp, "slide_count": n, **_sync_note(p)}
+
+
+@tool(
+    "respec_slide",
+    "Rewrite, redesign, shorten, expand, or change the layout/visual structure (cards, steps, timeline, stats, comparison table, matrix, diagram, callout, bullets) of one existing slide based on user instructions.",
+    {
+        "presentation_id": {"type": "string"},
+        "slide_number": {"type": "integer"},
+        "instructions": {"type": "string", "description": "Exact changes requested for this slide (content, tone, length, or target layout like cards/steps/stats/timeline/comparison_table/bullets)."},
+    },
+    ["presentation_id", "slide_number", "instructions"],
+)
+def respec_slide_tool(ctx, a):
+    from services.deck import pipeline
+
+    p = get_presentation(ctx, a["presentation_id"])
+    s = get_slide(p, a["slide_number"])
+    ok_res, errs = pipeline.respec_slide(p, s, a["instructions"])
+    if not ok_res:
+        raise ToolError("Could not update slide: " + "; ".join(errs))
+    return {"slide": _slide_view(s), **_sync_note(p)}
+
+
+@tool(
     "edit_existing_slide",
-    "Edit one slide's title, bullets or layout. Only the named slide changes.",
-    {"presentation_id": {"type": "string"}, "slide_number": {"type": "integer"}, "title": {"type": "string"},
-     "bullets": {"type": "array", "items": {"type": "string"}}, "layout": {"type": "string", "description": "One of: " + ", ".join(LAYOUTS)}},
+    "Directly edit one slide's title, tagline, bullets, blocks, speaker_notes, or layout. For composed slides with cards/steps/stats/tables, prefer respec_slide or pass 'blocks'.",
+    {
+        "presentation_id": {"type": "string"},
+        "slide_number": {"type": "integer"},
+        "title": {"type": "string"},
+        "tagline": {"type": "string"},
+        "speaker_notes": {"type": "string"},
+        "bullets": {"type": "array", "items": {"type": "string"}},
+        "blocks": {"type": "array", "items": {"type": "object"}, "description": "Full replacement list of typed scene blocks (cards, steps, stat_row, timeline, comparison_table, matrix_2x2, callout, quote, headline, bullets)."},
+        "layout": {"type": "string", "description": "One of: " + ", ".join(LAYOUTS)},
+    },
     ["presentation_id", "slide_number"],
 )
 def edit_existing_slide(ctx, a):
     p = get_presentation(ctx, a["presentation_id"])
     s = get_slide(p, a["slide_number"])
-    if not any(k in a for k in ("title", "bullets", "layout")):
-        raise ToolError("Nothing to change: give title, bullets or layout.")
+    if not any(k in a for k in ("title", "tagline", "speaker_notes", "bullets", "blocks", "layout")):
+        raise ToolError("Nothing to change: give title, tagline, speaker_notes, bullets, blocks or layout.")
     content = dict(s.content or {})
     if "title" in a:
-        s.title = a["title"][:512]
+        s.title = str(a["title"])[:512]
+    if "tagline" in a:
+        content["tagline"] = str(a["tagline"]).strip()[:120]
+    if "speaker_notes" in a:
+        s.speaker_notes = str(a["speaker_notes"]).strip()[:4000]
     if "bullets" in a:
-        old = {b["text"]: b.get("source_ids", []) for b in content.get("bullets", [])}
-        content["bullets"] = [{"text": t[:300], "source_ids": old.get(t, [])} for t in a["bullets"][:6]]
+        old = {b.get("text", ""): b.get("source_ids", []) for b in content.get("bullets", []) if isinstance(b, dict)}
+        content["bullets"] = [{"text": str(t)[:300], "source_ids": old.get(t, [])} for t in a["bullets"][:6] if str(t).strip()]
     if "layout" in a:
         if a["layout"] not in LAYOUTS:
             raise ToolError("layout must be one of: " + ", ".join(LAYOUTS))
         content["layout"] = a["layout"]
 
-    # Keep composed deck spec in sync so preview scene and PPTX render updated edits
+    # Keep composed deck spec in sync so preview scene and PPTX/PDF render updated edits
     if "spec" in content and isinstance(content["spec"], dict):
+        from services.deck.adapter import plain_bullets
+        from services.deck.blocks import normalize_blocks
+
         spec = dict(content["spec"])
         if "title" in a:
             spec["title"] = s.title
-        if "bullets" in a:
-            bullet_texts = [t[:130] for t in a["bullets"][:6]]
+        if "tagline" in a:
+            spec["tagline"] = content["tagline"]
+        if "speaker_notes" in a:
+            spec["notes"] = s.speaker_notes
+        if "layout" in a:
+            if a["layout"] in ("section_header", "section_divider", "section_divider_monument"):
+                spec["kind"] = "section"
+            elif a["layout"] in ("full_bleed_hero", "split_hero", "wave_editorial_cover", "minimalist_typographic_cover") and s.position == 1:
+                spec["kind"] = "title"
+            elif spec.get("kind") == "section":
+                spec["kind"] = "content"
+            content["layout"] = "composed"
+        if "blocks" in a:
+            normalized = normalize_blocks(a["blocks"])
+            if not normalized:
+                raise ToolError("Provided 'blocks' had no valid block data.")
+            spec["blocks"] = normalized
+            content["bullets"] = [{"text": t, "source_ids": []} for t in plain_bullets(spec)]
+            content["layout"] = "composed"
+        elif "bullets" in a:
+            bullet_texts = [str(t)[:130] for t in a["bullets"][:6] if str(t).strip()]
             blocks = list(spec.get("blocks") or [])
             updated = False
             for idx, b in enumerate(blocks):
@@ -421,12 +604,12 @@ def edit_existing_slide(ctx, a):
                     updated = True
                     break
             if not updated:
-                blocks.append({"type": "bullets", "items": bullet_texts})
-            try:
-                from services.deck.blocks import normalize_blocks
-                spec["blocks"] = normalize_blocks(blocks)
-            except Exception:
-                spec["blocks"] = blocks
+                # Replace stale text blocks (cards/steps/callout/etc.) rather than leaving outdated content above new bullets
+                preserved = [b for b in blocks if isinstance(b, dict) and b.get("type") in ("chart", "diagram", "image")]
+                preserved.append({"type": "bullets", "items": bullet_texts})
+                blocks = preserved
+            spec["blocks"] = normalize_blocks(blocks) or [{"type": "bullets", "items": bullet_texts}]
+            content["layout"] = "composed"
         content["spec"] = spec
 
     from sqlalchemy.orm.attributes import flag_modified
@@ -451,7 +634,9 @@ def apply_design_theme(ctx, a):
                 raise ToolError("theme must be one of: " + ", ".join(THEMES))
         except Exception:
             raise ToolError("theme must be one of: " + ", ".join(THEMES))
+    from sqlalchemy.orm.attributes import flag_modified
     p.settings = {**(p.settings or {}), "theme": theme}
+    flag_modified(p, "settings")
     _commit(p, f"theme {theme}")
     return {"theme": theme, **_sync_note(p)}
 
@@ -478,16 +663,20 @@ def generate_diagram(ctx, a):
     c_dict = dict(s.content or {})
     c_dict.update({"layout": "diagram", "diagram": {"nodes": nodes[:8], "edges": edges[:12]}})
     if "spec" in c_dict and isinstance(c_dict["spec"], dict):
+        from services.deck.adapter import plain_bullets
+        from services.deck.blocks import normalize_blocks
+
         sp = dict(c_dict["spec"])
         blocks = [b for b in (sp.get("blocks") or []) if isinstance(b, dict) and b.get("type") != "diagram"]
         blocks.insert(0, {"type": "diagram", "nodes": nodes[:8], "edges": edges[:12]})
-        sp["blocks"] = blocks
+        sp["blocks"] = normalize_blocks(blocks) or blocks
         c_dict["spec"] = sp
+        c_dict["bullets"] = [{"text": t, "source_ids": []} for t in plain_bullets(sp)]
     from sqlalchemy.orm.attributes import flag_modified
     s.content = c_dict
     flag_modified(s, "content")
     _commit(p, f"diagram on slide {a['slide_number']}")
-    return {"slide": a["slide_number"], "nodes": len(nodes[:8]), "edges": len(edges[:12])}
+    return {"slide": a["slide_number"], "nodes": len(nodes[:8]), "edges": len(edges[:12]), **_sync_note(p)}
 
 
 @tool(
@@ -516,19 +705,23 @@ def generate_chart(ctx, a):
                   "unit": a.get("unit", ""), "source_ref": a["source_ref"]}
     })
     if "spec" in c_dict and isinstance(c_dict["spec"], dict):
+        from services.deck.adapter import plain_bullets
+        from services.deck.blocks import normalize_blocks
+
         sp = dict(c_dict["spec"])
         blocks = [b for b in (sp.get("blocks") or []) if isinstance(b, dict) and b.get("type") != "chart"]
         blocks.insert(0, {
             "type": "chart", "kind": a["chart_type"], "labels": a["labels"],
-            "series": [{"name": "", "values": a["values"]}], "title": a["title"][:200]
+            "series": [{"name": "", "values": a["values"]}], "title": a["title"][:200], "unit": a.get("unit", "")
         })
-        sp["blocks"] = blocks
+        sp["blocks"] = normalize_blocks(blocks) or blocks
         c_dict["spec"] = sp
+        c_dict["bullets"] = [{"text": t, "source_ids": []} for t in plain_bullets(sp)]
     from sqlalchemy.orm.attributes import flag_modified
     s.content = c_dict
     flag_modified(s, "content")
     _commit(p, f"chart on slide {a['slide_number']}")
-    return {"slide": a["slide_number"], "points": len(a["values"])}
+    return {"slide": a["slide_number"], "points": len(a["values"]), **_sync_note(p)}
 
 
 @tool(

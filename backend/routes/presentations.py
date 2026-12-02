@@ -127,7 +127,7 @@ def regenerate_slide(pid, pos):
     instructions = data.get("instructions", "")
     requested_layout = data.get("layout")
 
-    if (target_slide.content or {}).get("layout") == "composed":
+    if (target_slide.content or {}).get("layout") == "composed" or isinstance((target_slide.content or {}).get("spec"), dict):
         from services.deck import pipeline
         try:
             req_instructions = instructions
@@ -140,7 +140,9 @@ def regenerate_slide(pid, pos):
                     "process_diagram": "steps or diagram layout with connected nodes",
                     "quote_testimonial": "quote or callout layout with a highlighted message",
                     "timeline": "timeline layout with dates and milestone events",
-                    "split_photo": "split screen with high impact photo and key insights",
+                    "split_screen": "split screen with high impact photo (visual_plan='photo') and key insights",
+                    "split_photo": "split screen with high impact photo (visual_plan='photo') and key insights",
+                    "full_bleed_hero": "bold headline hero layout with strong takeaway statement and visual impact",
                 }
                 layout_desc = layout_map.get(requested_layout, requested_layout)
                 prefix = f"Transform this slide into a {layout_desc} layout."
@@ -150,7 +152,9 @@ def regenerate_slide(pid, pos):
             return fail("ai_unavailable", str(e), 502)
         if not done:
             return fail("invalid_slide", "The new version of the slide did not pass the quality checks, so it was left unchanged.", 422, {"problems": errs})
-        sc = _scenes(p)[pos - 1]
+        _sync_google_if_needed(p, g.user)
+        ordered = sorted(p.slides, key=lambda sl: sl.position)
+        sc = next((scene for sl, scene in zip(ordered, _scenes(p)) if sl.position == pos), None)
         return ok({"slide": {"position": pos, "title": target_slide.title, "content": target_slide.content,
                              "speaker_notes": target_slide.speaker_notes, "scene": sc}})
 
@@ -267,18 +271,33 @@ def select_slide_visual(pid, pos):
         if image_data.get(optional_url_key) and not is_safe_visual_url(image_data[optional_url_key]):
             image_data[optional_url_key] = None
 
+    from sqlalchemy.orm.attributes import flag_modified
     content = dict(target_slide.content or {})
     content["image"] = image_data
-    # If currently in text-only layout, elevate to split_screen
-    if content.get("layout") not in ("split_screen", "full_bleed_hero", "image_gallery"):
+    if isinstance(content.get("spec"), dict):
+        spec = dict(content["spec"])
+        spec["image"] = image_data
+        spec["visual_plan"] = "photo"
+        content["spec"] = spec
+        content["layout"] = "composed"
+    elif content.get("layout") not in ("split_screen", "full_bleed_hero", "image_gallery"):
         content["layout"] = "split_screen"
 
     target_slide.content = content
+    flag_modified(target_slide, "content")
+    db.session.add(PresentationVersion(
+        presentation_id=p.id, version_number=len(p.versions) + 1,
+        reason=f"visual select slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
+    ))
     db.session.commit()
+    _sync_google_if_needed(p, g.user)
+    ordered = sorted(p.slides, key=lambda sl: sl.position)
+    sc = next((scene for sl, scene in zip(ordered, _scenes(p)) if sl.position == pos), None)
 
     return ok({
         "position": target_slide.position,
         "content": target_slide.content,
+        "scene": sc,
     })
 
 
@@ -293,18 +312,34 @@ def remove_slide_visual(pid, pos):
     if not target_slide:
         return fail("not_found", f"Slide {pos} not found.", 404)
 
+    from sqlalchemy.orm.attributes import flag_modified
     content = dict(target_slide.content or {})
-    if "image" in content:
-        del content["image"]
-    if content.get("layout") == "split_screen":
+    content.pop("image", None)
+    if isinstance(content.get("spec"), dict):
+        spec = dict(content["spec"])
+        spec.pop("image", None)
+        if spec.get("visual_plan") == "photo":
+            spec["visual_plan"] = "none"
+        content["spec"] = spec
+        content["layout"] = "composed"
+    elif content.get("layout") == "split_screen":
         content["layout"] = "cards_hierarchy"
 
     target_slide.content = content
+    flag_modified(target_slide, "content")
+    db.session.add(PresentationVersion(
+        presentation_id=p.id, version_number=len(p.versions) + 1,
+        reason=f"visual remove slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
+    ))
     db.session.commit()
+    _sync_google_if_needed(p, g.user)
+    ordered = sorted(p.slides, key=lambda sl: sl.position)
+    sc = next((scene for sl, scene in zip(ordered, _scenes(p)) if sl.position == pos), None)
 
     return ok({
         "position": target_slide.position,
         "content": target_slide.content,
+        "scene": sc,
     })
 
 
@@ -319,6 +354,7 @@ def switch_slide_to_diagram(pid, pos):
     if not target_slide:
         return fail("not_found", f"Slide {pos} not found.", 404)
 
+    from sqlalchemy.orm.attributes import flag_modified
     content = dict(target_slide.content or {})
     bullets = content.get("bullets", [])
     bullet_texts = [b.get("text", "") if isinstance(b, dict) else str(b) for b in bullets]
@@ -334,17 +370,36 @@ def switch_slide_to_diagram(pid, pos):
             "description": step_detail[:140],
         })
 
-    content["layout"] = "process_diagram"
+    content.pop("image", None)
     content["process_steps"] = steps
-    if "image" in content:
-        del content["image"]
+    if isinstance(content.get("spec"), dict):
+        from services.deck.blocks import normalize_blocks
+        spec = dict(content["spec"])
+        spec.pop("image", None)
+        spec["visual_plan"] = "diagram"
+        step_items = [{"title": st["title"], "body": st["description"]} for st in steps]
+        if len(step_items) >= 2:
+            spec["blocks"] = normalize_blocks([{"type": "steps", "items": step_items}]) or spec.get("blocks", [])
+        content["spec"] = spec
+        content["layout"] = "composed"
+    else:
+        content["layout"] = "process_diagram"
 
     target_slide.content = content
+    flag_modified(target_slide, "content")
+    db.session.add(PresentationVersion(
+        presentation_id=p.id, version_number=len(p.versions) + 1,
+        reason=f"switch diagram slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
+    ))
     db.session.commit()
+    _sync_google_if_needed(p, g.user)
+    ordered = sorted(p.slides, key=lambda sl: sl.position)
+    sc = next((scene for sl, scene in zip(ordered, _scenes(p)) if sl.position == pos), None)
 
     return ok({
         "position": target_slide.position,
         "content": target_slide.content,
+        "scene": sc,
     })
 
 
@@ -468,6 +523,19 @@ def presentation_status(job_id=None):
     return ok(jobs.job_dict(jobs.reap_if_stale(job)))
 
 
+@bp.post("/presentation/cancel")
+@bp.post("/presentation/jobs/<job_id>/cancel")
+@require_auth
+def cancel_presentation_job(job_id=None):
+    if not job_id:
+        data = request.get_json(silent=True) or {}
+        job_id = data.get("job_id") or request.args.get("job_id", "")
+    job = BackgroundJob.query.filter_by(id=job_id, user_id=g.user.id).first() if job_id else None
+    if not job:
+        return fail("not_found", "Job not found.", 404)
+    return ok(jobs.job_dict(jobs.cancel_job(job)))
+
+
 @bp.get("/presentation/status/stream")
 def presentation_status_stream():
     """Server-Sent Events (SSE) stream for real-time presentation generation progress.
@@ -479,7 +547,11 @@ def presentation_status_stream():
     from utils.http import _serializer, TOKEN_MAX_AGE
 
     auth_header = request.headers.get("Authorization", "")
-    token = auth_header[7:] if auth_header.startswith("Bearer ") else request.args.get("token", "")
+    token = (
+        auth_header[7:].strip()
+        if auth_header.startswith("Bearer ")
+        else (request.cookies.get("sm_token") or request.args.get("token", ""))
+    )
     if not token:
         return fail("unauthorized", "Missing credentials.", 401)
     try:
@@ -499,7 +571,8 @@ def presentation_status_stream():
     def event_stream():
         last_progress = -1
         last_status = None
-        max_loops = 300  # 150 seconds timeout guard
+        last_log_len = -1
+        max_loops = 160  # 80 seconds (safely under Gunicorn's 120s worker timeout)
         loops = 0
         while loops < max_loops:
             loops += 1
@@ -509,12 +582,14 @@ def presentation_status_stream():
                 break
 
             j_dict = jobs.job_dict(jobs.reap_if_stale(current_job))
-            if j_dict["progress"] != last_progress or j_dict["status"] != last_status:
+            log_len = len(j_dict.get("log") or [])
+            if j_dict["progress"] != last_progress or j_dict["status"] != last_status or log_len != last_log_len:
                 last_progress = j_dict["progress"]
                 last_status = j_dict["status"]
+                last_log_len = log_len
                 yield f"data: {json.dumps(j_dict)}\n\n"
 
-            if j_dict["status"] in ("done", "failed"):
+            if j_dict["status"] in ("done", "failed", "cancelled"):
                 break
 
             time.sleep(0.5)
@@ -657,26 +732,33 @@ def edit_presentation():
             content["layout"] = "composed"
             modified = True
         elif "bullets" in data and isinstance(data["bullets"], list):
-            bullets_list = [str(t).strip()[:300] for t in data["bullets"][:10]]
+            bullets_list = [str(t).strip()[:300] for t in data["bullets"][:10] if str(t).strip()]
             old_sources = {b.get("text", ""): b.get("source_ids", []) for b in content.get("bullets", []) if isinstance(b, dict)}
             content["bullets"] = [{"text": t, "source_ids": old_sources.get(t, [])} for t in bullets_list]
             if spec:
+                from services.deck.blocks import normalize_blocks
+
                 blocks = list(spec.get("blocks") or [])
                 updated_bullet_block = False
-                for b in blocks:
+                for i, b in enumerate(blocks):
                     if isinstance(b, dict) and b.get("type") == "bullets":
-                        b["items"] = bullets_list
+                        blocks[i] = {"type": "bullets", "items": bullets_list}
                         updated_bullet_block = True
                         break
                 if not updated_bullet_block:
-                    blocks.append({"type": "bullets", "items": bullets_list})
-                spec["blocks"] = blocks
+                    preserved = [b for b in blocks if isinstance(b, dict) and b.get("type") in ("chart", "diagram", "image")]
+                    if bullets_list:
+                        preserved.append({"type": "bullets", "items": bullets_list})
+                    blocks = preserved
+                spec["blocks"] = normalize_blocks(blocks) or [{"type": "bullets", "items": bullets_list}]
                 content["spec"] = spec
             modified = True
 
         if spec:
             content["spec"] = spec
+        from sqlalchemy.orm.attributes import flag_modified
         s.content = content
+        flag_modified(s, "content")
 
     elif action == "add_slide":
         if len(p.slides) >= 40:

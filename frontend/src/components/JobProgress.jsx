@@ -25,6 +25,10 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
         if (eventSource) eventSource.close()
         return onDone?.(j.result)
       }
+      if (j.status === 'cancelled') {
+        if (eventSource) eventSource.close()
+        return
+      }
       if (j.status === 'failed') {
         if (eventSource) eventSource.close()
         onFailed?.(j.error)
@@ -38,13 +42,13 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
           const j = await api.jobStatus(jobId)
           if (!alive) return
           handleUpdate(j)
-          if (j.status !== 'done' && j.status !== 'failed') {
+          if (j.status !== 'done' && j.status !== 'failed' && j.status !== 'cancelled') {
             pollTimer = setTimeout(poll, 1500)
           }
         } catch (err) {
           if (!alive) return
           failCount++
-          if (err?.status === 404 || failCount > 6) {
+          if (err?.status === 404 || failCount > 10) {
             onFailed?.('Job completed or unavailable.')
             return
           }
@@ -55,10 +59,10 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
       poll()
     }
 
-    // Try Server-Sent Events (SSE) for instantaneous, zero-latency progress updates
+    // Try Server-Sent Events (SSE) for instantaneous progress updates (credentials included for cookie auth)
     if (typeof EventSource !== 'undefined' && token) {
       try {
-        eventSource = new EventSource(streamUrl)
+        eventSource = new EventSource(streamUrl, { withCredentials: true })
         eventSource.onmessage = (e) => {
           try {
             const data = JSON.parse(e.data)

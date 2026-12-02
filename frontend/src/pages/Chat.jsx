@@ -13,31 +13,6 @@ import ErrorBoundary from '../components/ErrorBoundary'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 
-function isLikelyEditIntent(text) {
-  if (!text) return false
-  const low = text.toLowerCase().trim()
-  if (/^(hi+|hey+|hello+|howdy|yo|good\s+(morning|afternoon|evening)|how\s+are\s+you|who\s+are\s+you|what\s+can\s+you\s+do|thanks?|thank\s+you|ok|okay)\b/.test(low)) {
-    return false
-  }
-  if (/^(can\s+you\s+|please\s+)?(explain|summarize|tell\s+me\s+about|walk\s+me\s+through|what\s+is|what\s+are|describe|review)\s+(my|this|the)?\s*(presentation|deck|ppt|slides?)\b/.test(low)) {
-    return false
-  }
-  if (/^what\s+(is|does|are)\s+(on\s+)?slide\s*\d+\b/.test(low) || /^explain\s+slide\s*\d+\b/.test(low) || /^tell\s+me\s+about\s+slide\s*\d+\b/.test(low)) {
-    return false
-  }
-  if (/^(explain|tell\s+me\s+about|what\s+is|how\s+does)\s+(?!.*?\b(presentation|deck|ppt|slides?)\b)/.test(low)) {
-    return false
-  }
-  if (/\b(create|make|generate|build)\s+(a\s+)?(new\s+)?(\d{1,2}\s*[- ]?slides?\s+)?(presentation|deck|ppt|powerpoint)\b/.test(low)) {
-    return false
-  }
-  const hasAddSlide = /\b(add|insert)\s+(a\s+)?(new\s+)?(conclusion|summary|intro|agenda|blank)?\s*slide\b/.test(low)
-  const hasEditVerbs = /\b(change|update|edit|rewrite|modify|replace|swap|fix|adjust|shorten|expand|rephrase|improve|revise|restyle|reorganize|delete|remove)\b/.test(low)
-  const hasTargets = /\b(slide\s*\d+|title|image|photo|visual|bullet|bullets|content|text|notes|theme|style|color|layout)\b/.test(low)
-  const hasDeckEdit = /\b(make\s+(the\s+)?presentation\s+(more\s+)?(professional|concise|modern|executive)|change\s+(the\s+)?theme)\b/.test(low)
-  return hasAddSlide || (hasEditVerbs && hasTargets) || hasDeckEdit
-}
-
 export default function Chat({
   conversationId,
   onConversationChange,
@@ -121,11 +96,13 @@ export default function Chat({
   const abortControllerRef = useRef(null)
 
   const handleStopGeneration = () => {
+    const jobToCancel = activeJobId
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
     }
-    if (activeJobId) {
+    if (jobToCancel) {
+      api.cancelJob(jobToCancel).catch(() => {})
       setActiveJobId?.(null)
     }
     setBusy(false)
@@ -162,8 +139,15 @@ export default function Chat({
     })
   }
 
+  useEffect(() => {
+    if (presentation?.id) {
+      setActivePresentationId?.(presentation.id)
+    }
+  }, [presentation?.id, setActivePresentationId])
+
   const handleNewChat = () => {
     onClearPresentation?.()
+    setActivePresentationId?.(null)
     onConversationChange(null)
     setMessages([])
     setLoadingConversation(false)
@@ -364,10 +348,8 @@ export default function Chat({
     setTimeout(() => scrollToBottom(true), 50)
     abortControllerRef.current = new AbortController()
     try {
-      const activePid = presentation?.id || activePresentationId
-      const isEdit = isLikelyEditIntent(cleanText)
-      const targetPid = isEdit ? activePid : null
-      const res = await api.chat(cleanText, conversationId, targetPid, {
+      const activePid = presentation?.id || activePresentationId || null
+      const res = await api.chat(cleanText, conversationId, activePid, {
         ...options,
         signal: abortControllerRef.current.signal,
       })
@@ -636,6 +618,23 @@ export default function Chat({
                   </div>
                 </div>
               )}
+              {presentation && (
+                <div className="mb-3 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl">
+                  <span className="truncate text-[#C5C0B8]">
+                    Editing presentation: <strong className="text-[#F4E6D3] font-medium">{presentation.title}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearPresentation?.()
+                      setActivePresentationId?.(null)
+                    }}
+                    className="text-[#888A90] hover:text-[#F4E6D3] hover:underline text-[11px] ml-3 transition-colors cursor-pointer shrink-0"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
               <ChatInput
                 onSend={send}
                 onStop={handleStopGeneration}
@@ -765,6 +764,8 @@ export default function Chat({
                               onDone={handleJobDone}
                               onFailed={(err) => {
                                 setActiveJobId?.(null)
+                                setBusy(false)
+                                notifyPresentationsUpdated?.()
                                 setMessages((prev) =>
                                   prev.map((msg) =>
                                     msg.job_id === m.job_id ? { ...msg, generating: false } : msg
@@ -904,7 +905,10 @@ export default function Chat({
                   Context: <strong className="text-white font-medium">{presentation.title}</strong>
                 </span>
                 <button
-                  onClick={onClearPresentation}
+                  onClick={() => {
+                    onClearPresentation?.()
+                    setActivePresentationId?.(null)
+                  }}
                   className="text-white/60 hover:text-white hover:underline text-[11px] ml-3 transition-colors cursor-pointer"
                 >
                   Clear

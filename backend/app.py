@@ -18,9 +18,12 @@ def create_app(overrides: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
     env_name = os.getenv("FLASK_ENV", os.getenv("ENV", app.config.get("ENV", "development"))).lower()
-    app.config["IS_PROD"] = env_name in ("production", "prod")
-    app.config["DEV_LOGIN_ENABLED"] = env_name == "development"
-    app.config["RATELIMIT_STORAGE_URI"] = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+    is_prod = env_name in ("production", "prod")
+    app.config["ENV"] = env_name
+    app.config["IS_PROD"] = is_prod
+    default_dev_login = "false" if is_prod else ("true" if env_name == "development" else str(bool(app.config.get("DEV_LOGIN_ENABLED"))).lower())
+    app.config["DEV_LOGIN_ENABLED"] = os.getenv("DEV_LOGIN_ENABLED", default_dev_login).lower() in ("true", "1")
+    app.config["RATELIMIT_STORAGE_URI"] = os.getenv("REDIS_URL", os.getenv("RATELIMIT_STORAGE_URI", app.config.get("RATELIMIT_STORAGE_URI", "memory://")))
     if overrides:
         app.config.update(overrides)
 

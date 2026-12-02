@@ -94,20 +94,22 @@ CREATION_DIRECT_TOPIC_PATTERN = re.compile(
 # Explicit presentation edit patterns (modifications to slides, layout, theme, content)
 EDIT_IMPERATIVE_VERBS = (
     r"(change|update|edit|rewrite|modify|replace|swap|fix|adjust|shorten|expand|"
-    r"rephrase|reword|improve|revise|enhance|restyle|reorganize|reorder|move|delete|remove|drop|cut)"
+    r"rephrase|reword|improve|revise|enhance|restyle|reorganize|reorder|move|delete|remove|drop|cut|"
+    r"make|translate|convert|turn|simplify|condense|elaborate|polish|tighten|reformat|redesign|add|include|insert)"
 )
 
 EDIT_TARGETS = (
     r"(slide\s*\d+|slides\s*\d+|first\s+slide|last\s+slide|next\s+slide|previous\s+slide|"
-    r"this\s+slide|current\s+slide|title|headline|subtitle|image|photo|picture|graphic|"
-    r"visual|bullet|bullets|bullet\s*points?|speaker\s*notes?|notes|theme|style|color|"
-    r"layout|font|spacing|diagram|chart|header|footer)"
+    r"this\s+slide|current\s+slide|all\s+slides|slides|presentation|deck|ppt|it|"
+    r"title|headline|subtitle|tagline|image|photo|picture|graphic|visual|visuals|"
+    r"bullet|bullets|bullet\s*points?|speaker\s*notes?|notes|theme|style|color|"
+    r"layout|font|spacing|diagram|chart|header|footer|cards?|steps?|timeline|table|matrix|"
+    r"tone|audience|focus|wording|content|text|details|examples|data|metrics|numbers|stats|pricing)"
 )
 
 EDIT_ADD_SLIDE_PATTERN = re.compile(
-    r"\b(add|insert|create|include|append)\s+(a\s+)?(new\s+)?("
-    r"conclusion|summary|intro|introduction|agenda|next\s+steps|closing|final|extra|additional|"
-    r"qa|q&a|timeline|case\s+study|market|pricing|team|overview)?\s*slide\b|"
+    r"\b(add|insert|include|append)\s+(a\s+|an\s+|new\s+|\d+\s+)?"
+    r"(?:[\w&-]+\s+){0,3}slides?(?!\s+(?:deck|decks|presentation|presentations|ppt|ppts|powerpoint))\b|"
     r"\b(add|insert)\s+slide\s*\d*\b",
     re.IGNORECASE,
 )
@@ -115,8 +117,8 @@ EDIT_ADD_SLIDE_PATTERN = re.compile(
 EDIT_ACTION_PATTERN = re.compile(
     rf"\b{EDIT_IMPERATIVE_VERBS}\b.*?\b{EDIT_TARGETS}\b|"
     rf"\b{EDIT_TARGETS}\b.*?\b{EDIT_IMPERATIVE_VERBS}\b|"
-    r"\bmake\s+(the\s+)?presentation\s+(more\s+)?(professional|concise|modern|executive|clean|engaging|dark|light|colorful)\b|"
-    r"\bchange\s+(the\s+)?theme\b|"
+    r"\bmake\s+(the\s+|this\s+)?(presentation|deck|ppt|slides?|it)\s+(more\s+|less\s+)?(professional|concise|short|shorter|brief|detailed|modern|executive|clean|engaging|dark|light|colorful|visual|simple|simpler|technical|persuasive|punchy|clear|clearer|better)\b|"
+    r"\bchange\s+(the\s+)?(theme|tone|style|audience|focus)\b|"
     r"\bapply\s+(the\s+)?(theme|design\s+system)\b",
     re.IGNORECASE,
 )
@@ -213,7 +215,7 @@ def classify_by_rules(text: str, has_active_presentation: bool = False) -> Optio
                 clarification="You don't have an active presentation open to edit. Would you like to create one first?",
             )
 
-    # 6. Check for ambiguous critique / feedback
+    # 6. Check for ambiguous critique / feedback (only when no imperative edit action was requested)
     if AMBIGUOUS_CRITIQUE_PATTERN.search(low) and has_active_presentation:
         return IntentResult(
             INTENT_AMBIGUOUS,

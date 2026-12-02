@@ -11,10 +11,9 @@ from flask import current_app
 log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are SlideMind AI, an assistant that helps people plan, research and build "
+    "You are SlideMind AI, an assistant that helps people plan, research, edit and build "
     "professional presentations. Be concise and practical. Ask a clarifying question when "
-    "audience, slide count or topic is unclear. You cannot yet browse "
-    "the web or create slides in this version; say so plainly if asked instead of pretending."
+    "audience, slide count or topic is unclear, and be honest about any limits or errors."
 )
 
 GROUNDING_RULES = (
@@ -84,16 +83,15 @@ def _client():
 
 
 FALLBACK_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
 ]
 
 
 def get_model_candidates() -> list[str]:
     """Returns a prioritized list of models to try, starting with the user's config."""
-    primary = current_app.config.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+    primary = current_app.config.get("GEMINI_MODEL") or "gemini-2.5-flash"
     candidates = [primary]
     for m in FALLBACK_MODELS:
         if m not in candidates:
