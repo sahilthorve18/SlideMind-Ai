@@ -83,20 +83,34 @@ def _client():
 
 
 FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
     "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
 ]
+
+SAFE_UNAVAILABLE_MSG = "The AI service is temporarily unavailable. Please try again in a moment."
 
 
 def get_model_candidates() -> list[str]:
     """Returns a prioritized list of models to try, starting with the user's config."""
-    primary = current_app.config.get("GEMINI_MODEL") or "gemini-2.5-flash"
+    primary = current_app.config.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     candidates = [primary]
     for m in FALLBACK_MODELS:
         if m not in candidates:
             candidates.append(m)
     return candidates
+
+
+def _is_not_found_error(err: BaseException) -> bool:
+    cur: BaseException | None = err
+    while cur is not None:
+        code = getattr(cur, "code", None) or getattr(cur, "status_code", None)
+        s = str(cur).lower()
+        if code == 404 or "404" in s or "not_found" in s or "not found" in s:
+            return True
+        cur = cur.__cause__
+    return False
 
 
 def _call_with_retry(func, max_retries=1, base_delay=1.0):
@@ -140,13 +154,15 @@ def _call_with_retry(func, max_retries=1, base_delay=1.0):
                     continue
                 else:
                     if code == 429 or '429' in err_str or 'quota' in err_str:
+                        log.warning("Gemini rate limit error (code=%s): %s", code, e)
                         raise GeminiRateLimitError(
                             "The AI service is currently rate-limited. Please wait a moment and try again."
                         ) from e
-                    raise GeminiError(f"AI service temporarily unavailable ({code or '503'}).") from e
+                    log.warning("Gemini transient API error (code=%s): %s", code, e)
+                    raise GeminiError(SAFE_UNAVAILABLE_MSG) from e
             else:
-                log.warning("Gemini API error: %s", e)
-                raise GeminiError(f"Gemini API error: {e}") from e
+                log.warning("Gemini API error (code=%s): %s", code, e)
+                raise GeminiError(SAFE_UNAVAILABLE_MSG) from e
         except GeminiError:
             raise
         except Exception as e:
@@ -171,45 +187,76 @@ def build_contents(history: list[dict]):
     return contents
 
 
+def call_with_model_fallback(call_fn, candidates: list[str] | None = None, caller: str = "gemini"):
+    """Try `call_fn(model)` across candidate models, keeping the first meaningful error.
+
+    Logs full upstream errors internally, emits one clear ERROR summary when all models
+    return 404 NOT_FOUND, and never exposes raw API error text to callers.
+    """
+    from google.genai import errors
+
+    models = candidates if candidates is not None else get_model_candidates()
+    first_err: Exception | None = None
+    errors_by_model: list[tuple[str, BaseException]] = []
+
+    for model in models:
+        try:
+            return call_fn(model)
+        except GeminiNotConfigured:
+            raise
+        except (errors.ClientError, errors.APIError, GeminiError, Exception) as e:
+            raw = e.__cause__ or e
+            log.warning("Model %s failed in %s: %s", model, caller, raw)
+            errors_by_model.append((model, raw))
+            if first_err is None:
+                first_err = e
+
+    if errors_by_model and all(_is_not_found_error(raw) for _, raw in errors_by_model):
+        missing = ", ".join(m for m, _ in errors_by_model)
+        log.error(
+            "All candidate Gemini models returned 404 NOT_FOUND in %s (models not found: %s). "
+            "Check GEMINI_MODEL / PLANNER_MODEL configuration.",
+            caller,
+            missing,
+        )
+    elif errors_by_model:
+        log.error(
+            "All candidate Gemini models failed in %s (%s). First error: %s",
+            caller,
+            ", ".join(m for m, _ in errors_by_model),
+            errors_by_model[0][1],
+        )
+
+    if isinstance(first_err, GeminiRateLimitError):
+        raise first_err
+    if isinstance(first_err, GeminiError):
+        raise first_err
+    raise GeminiError(SAFE_UNAVAILABLE_MSG)
+
+
 def generate_reply(history: list[dict], sources=None, retrieval_failed: bool = False) -> str:
     """Generate the assistant's next reply for the given conversation history."""
-    from google.genai import types, errors
+    from google.genai import types
 
     client = _client()
-    candidates = get_model_candidates()
-    last_err = None
+    sys_prompt = build_system_prompt(sources, retrieval_failed)
+    contents = build_contents(history)
 
-    for model in candidates:
-        try:
-            def _call():
-                return client.models.generate_content(
-                    model=model,
-                    contents=build_contents(history),
-                    config=types.GenerateContentConfig(system_instruction=build_system_prompt(sources, retrieval_failed), temperature=0.6),
-                )
+    def _run(model: str) -> str:
+        def _call():
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=sys_prompt, temperature=0.6),
+            )
 
-            resp = _call_with_retry(_call)
-            text = (getattr(resp, "text", None) or "").strip()
-            if not text:
-                raise GeminiError("The AI service returned an empty response (it may have been filtered).")
-            return text
-        except (errors.ClientError, errors.APIError, GeminiError) as e:
-            if model != candidates[-1]:
-                log.warning("Model %s failed in generate_reply (%s), falling back to next candidate...", model, e)
-                last_err = e
-                continue
-            raise
-        except Exception as e:
-            if model != candidates[-1]:
-                log.warning("Model %s failed with exception (%s), falling back to next candidate...", model, e)
-                last_err = e
-                continue
-            last_err = e
-            break
+        resp = _call_with_retry(_call)
+        text = (getattr(resp, "text", None) or "").strip()
+        if not text:
+            raise GeminiError("The AI service returned an empty response (it may have been filtered).")
+        return text
 
-    if last_err and isinstance(last_err, GeminiRateLimitError):
-        raise last_err
-    raise GeminiError("The AI service could not generate a reply.")
+    return call_with_model_fallback(_run, caller="generate_reply")
 
 
 def _guess_image_mime(data: bytes) -> str:
@@ -229,52 +276,35 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
     import json
     import re
 
-    from google.genai import types, errors
+    from google.genai import types
 
     client = _client()
     candidates = get_model_candidates()
     if model:
         candidates = [model] + [m for m in candidates if m != model]
-    last_err = None
     contents = prompt
     if images:
         parts = [types.Part.from_bytes(data=b, mime_type=_guess_image_mime(b)) for b in images]
         contents = [*parts, prompt]
 
-    for model in candidates:
+    def _run(cand_model: str) -> dict:
+        def _call():
+            return client.models.generate_content(
+                model=cand_model,
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=system, temperature=temperature,
+                                                   response_mime_type="application/json"),
+            )
+
+        resp = _call_with_retry(_call)
+        text = (getattr(resp, "text", None) or "").strip()
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
         try:
-            def _call():
-                return client.models.generate_content(
-                    model=model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(system_instruction=system, temperature=temperature,
-                                                       response_mime_type="application/json"),
-                )
+            data = json.loads(text)
+        except ValueError as e:
+            raise GeminiError("The AI service returned malformed JSON.") from e
+        if not isinstance(data, dict):
+            raise GeminiError("The AI service returned an unexpected JSON shape.")
+        return data
 
-            resp = _call_with_retry(_call)
-            text = (getattr(resp, "text", None) or "").strip()
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-            try:
-                data = json.loads(text)
-            except ValueError as e:
-                raise GeminiError("The AI service returned malformed JSON.") from e
-            if not isinstance(data, dict):
-                raise GeminiError("The AI service returned an unexpected JSON shape.")
-            return data
-        except (errors.ClientError, errors.APIError, GeminiError) as e:
-            if model != candidates[-1]:
-                log.warning("Model %s failed in generate_json (%s), falling back to next candidate...", model, e)
-                last_err = e
-                continue
-            raise
-        except Exception as e:
-            if model != candidates[-1]:
-                log.warning("Model %s failed unexpectedly in generate_json (%s), falling back to next candidate...", model, e)
-                last_err = e
-                continue
-            last_err = e
-            break
-
-    if last_err and isinstance(last_err, GeminiRateLimitError):
-        raise last_err
-    raise GeminiError("The AI service returned an unexpected JSON shape or failed.")
+    return call_with_model_fallback(_run, candidates=candidates, caller="generate_json")

@@ -130,30 +130,14 @@ def run_agent(
 
     def call(cfg):
         """Make a Gemini API call with retry logic and fallback models."""
-        nonlocal current_model
-        last_error = None
-        for m in models:
-            def _call():
-                return client.models.generate_content(model=m, contents=contents, config=cfg)
-            try:
-                resp = gemini._call_with_retry(_call, max_retries=1, base_delay=1.0)
-                current_model = m
-                return resp
-            except (errors.ClientError, gemini.GeminiRateLimitError, gemini.GeminiError) as e:
-                code = getattr(e, 'code', None) or getattr(e, 'status_code', None)
-                err_str = str(e).lower()
-                is_rate_limit = isinstance(e, gemini.GeminiRateLimitError) or code == 429 or '429' in err_str or 'quota' in err_str or 'resource_exhausted' in err_str
-                is_recoverable = is_rate_limit or code in (404, 503) or 'not_found' in err_str or 'unavailable' in err_str
-                if is_recoverable and m != models[-1]:
-                    log.warning("Model %s failed in run_agent (%s), trying fallback candidate...", m, e)
-                    last_error = e
-                    continue
-                raise
-            except Exception as e:
-                last_error = e
-                raise
-        if last_error:
-            raise last_error
+        def _run(m: str):
+            return gemini._call_with_retry(
+                lambda: client.models.generate_content(model=m, contents=contents, config=cfg),
+                max_retries=1,
+                base_delay=1.0,
+            )
+
+        return gemini.call_with_model_fallback(_run, candidates=models, caller="run_agent")
 
     for step in range(max_steps):
         resp = call(config)
