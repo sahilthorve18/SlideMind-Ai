@@ -29,6 +29,129 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
   // Render bespoke 16:9 canvas per design system
   const renderBespokeCanvas = () => {
     switch (tmpl.id) {
+      // 0a. Editorial Luxury: Warm Cream Paper, Italic Terracotta Pill & Arch Window
+      case 'editorial_luxury':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2.5 items-center overflow-hidden bg-[#faf6f0] border border-[#e5d7c6] text-[#143a2f]">
+            <div className="col-span-7 flex flex-col justify-center space-y-1.5">
+              <span className="text-[7px] font-bold tracking-[0.2em] uppercase text-[#c4623c]">
+                BRAND STRATEGY
+              </span>
+              <h4
+                className="text-sm font-semibold leading-[1.08] tracking-tight text-[#143a2f]"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                Design That
+                <br />
+                <span className="inline-block italic bg-[#e6af8b] px-1.5 py-0.5 rounded-full mr-1">
+                  Moves
+                </span>
+                People
+              </h4>
+              <div className="space-y-0.5 text-[7px] text-[#2c3e35] pt-0.5" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                <div>• Crafting stories that resonate emotionally</div>
+                <div>• Purposeful design with calm whitespace</div>
+              </div>
+            </div>
+            <div className="col-span-5 relative h-full flex items-center justify-center">
+              <div className="w-[82%] h-[92%] rounded-t-full overflow-hidden shadow-md bg-gradient-to-b from-[#d9c3a8] via-[#b89a78] to-[#8c6e4e] relative">
+                <div className="absolute inset-x-3 bottom-0 h-[72%] rounded-t-full bg-[#efe4d4]/45 border-t border-white/40" />
+              </div>
+              <span className="absolute bottom-0 right-0 px-2 py-0.5 rounded-full bg-[#c4623c] text-[#fffdf9] text-[6.5px] font-bold tracking-wider shadow">
+                01 / VISION
+              </span>
+            </div>
+          </div>
+        )
+
+      // 0b. Bold Dark Tech: Midnight Navy Mesh, Gradient Headline, Frosted KPIs & Diagonal Frame
+      case 'bold_dark_tech':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3 select-none grid grid-cols-12 gap-2 items-center overflow-hidden bg-[#080d1f] border border-[#23335c]">
+            <div className="pointer-events-none absolute -top-8 -right-6 w-28 h-28 rounded-full bg-gradient-to-br from-[#22f2ff]/40 to-[#a855f7]/40 blur-2xl" />
+            <span
+              className="pointer-events-none absolute top-0 left-2 text-3xl font-extrabold leading-none text-transparent"
+              style={{ WebkitTextStroke: '1px rgba(56,189,248,0.28)', fontFamily: "'Syne', sans-serif" }}
+            >
+              03
+            </span>
+            <div className="col-span-7 relative z-10 space-y-1.5">
+              <h4
+                className="text-xs font-extrabold leading-[1.08] text-white"
+                style={{ fontFamily: "'Syne', sans-serif" }}
+              >
+                Scale Without
+                <br />
+                <span className="bg-gradient-to-r from-[#22f2ff] to-[#a855f7] bg-clip-text text-transparent">
+                  Limits
+                </span>
+              </h4>
+              <div className="grid grid-cols-3 gap-1 pt-0.5">
+                {[
+                  ['3.8x', 'Velocity'],
+                  ['94%', 'Auto'],
+                  ['12s', 'Sync'],
+                ].map(([v, l]) => (
+                  <div
+                    key={v}
+                    className="rounded-md bg-white/[0.06] border border-cyan-400/30 p-1 text-center backdrop-blur-sm"
+                  >
+                    <div className="text-[9px] font-extrabold text-[#22f2ff]">{v}</div>
+                    <div className="text-[6px] text-slate-300">{l}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="col-span-5 relative z-10 h-[88%] flex items-center justify-end">
+              <div
+                className="w-full h-full p-[1.5px] bg-gradient-to-br from-[#22f2ff] to-[#a855f7]"
+                style={{ clipPath: 'polygon(34% 0%, 100% 0%, 100% 76%, 68% 100%, 0% 100%, 0% 24%)' }}
+              >
+                <div
+                  className="w-full h-full bg-gradient-to-br from-[#162344] via-[#1f2950] to-[#0b132b] flex items-center justify-center"
+                  style={{ clipPath: 'polygon(34% 0%, 100% 0%, 100% 76%, 68% 100%, 0% 100%, 0% 24%)' }}
+                >
+                  <div className="w-10 h-6 rounded border border-cyan-300/40 bg-cyan-400/10" />
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+
+      // 0c. Vibrant Retro-Modern: Coral/Cream Split, Fraunces Serif, Script Note, Blob & Polaroid
+      case 'vibrant_retro_modern':
+        return (
+          <div className="relative aspect-video w-full rounded-xl select-none grid grid-cols-2 overflow-hidden border border-[#ebd9c3]">
+            <div className="bg-[#ce5a3c] p-3 flex flex-col justify-center relative">
+              <h4
+                className="text-sm font-black leading-[0.98] text-[#fdf8ec]"
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              >
+                Tell
+                <br />
+                Stories
+                <br />
+                That Stick
+              </h4>
+              <span
+                className="mt-1 text-[10px] text-[#ebb63e] -rotate-6 inline-block"
+                style={{ fontFamily: "'Caveat', cursive" }}
+              >
+                Built for Creators ↗
+              </span>
+            </div>
+            <div className="bg-[#faf5e8] relative flex items-center justify-center p-2">
+              <div className="w-20 h-20 rounded-[44%_56%_58%_42%/46%_42%_58%_54%] bg-gradient-to-br from-[#d98a5f] to-[#7a523c] -translate-x-2 -translate-y-1 shadow-inner" />
+              <div className="absolute right-2.5 bottom-2.5 w-14 bg-white p-1 pb-3 rotate-6 shadow-md">
+                <div className="w-full h-10 bg-gradient-to-tr from-[#3b2f2f] to-[#a87c5c]" />
+                <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-[#e4a832] text-white text-[5.5px] font-extrabold">
+                  ● LIVE
+                </span>
+              </div>
+            </div>
+          </div>
+        )
+
       // 1. Linear Precision: Dark Software IDE Split-Screen
       case 'linear_dark':
         return (
