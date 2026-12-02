@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
+import { assetSrc } from '../utils/assetUrl'
 
 export default function VisualAssetEditor({
   presentationId,
@@ -184,7 +185,7 @@ export default function VisualAssetEditor({
         <div className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60">
           <div className="aspect-video w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
             <img
-              src={currentImage.url}
+              src={assetSrc(currentImage.url)}
               alt={currentImage.alt || 'Slide visual'}
               className="h-full w-full object-cover transition group-hover:scale-105"
             />
@@ -324,7 +325,7 @@ export default function VisualAssetEditor({
                   className="flex gap-2.5 rounded-xl border border-slate-200/90 bg-white p-2 shadow-xs transition hover:border-brand-500 dark:border-slate-800 dark:bg-slate-900"
                 >
                   <img
-                    src={cand.thumb_url || cand.image_url}
+                    src={assetSrc(cand.thumb_url || cand.image_url)}
                     alt={cand.title}
                     className="h-16 w-24 shrink-0 rounded-lg object-cover"
                     onError={(e) => {
@@ -392,7 +393,7 @@ export default function VisualAssetEditor({
                   className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900"
                 >
                   <img
-                    src={asset.secure_url}
+                    src={assetSrc(asset.secure_url)}
                     alt={asset.title}
                     className="h-10 w-14 rounded object-cover"
                   />

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { assetSrc } from '../utils/assetUrl'
 import {
   Bar,
   BarChart,
@@ -272,7 +273,7 @@ export default function SlideView({ slide, theme, themeId, designSystem, first }
                 }}
               >
                 <img
-                  src={c.image.url}
+                  src={assetSrc(c.image.url)}
                   alt={c.image.alt || slide?.title}
                   style={{
                     width: '100%',
@@ -782,7 +783,7 @@ export default function SlideView({ slide, theme, themeId, designSystem, first }
                     {c.image?.url ? (
                       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
                         <img
-                          src={c.image.url}
+                          src={assetSrc(c.image.url)}
                           alt={c.image.alt || slide?.title}
                           style={{
                             width: '100%',
@@ -868,7 +869,7 @@ export default function SlideView({ slide, theme, themeId, designSystem, first }
                   <div style={{ borderRadius: radius, overflow: 'hidden', border: `1px solid ${borderCol}`, position: 'relative', background: cardBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {c.image?.url ? (
                       <img
-                        src={c.image.url}
+                        src={assetSrc(c.image.url)}
                         alt={c.image.alt || slide?.title}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />

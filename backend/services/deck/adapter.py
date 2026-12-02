@@ -47,15 +47,16 @@ def refresh_asset_url_for_preview(url: str, owner_user_id: str | None) -> str:
 
     parts = urlsplit(url)
     kept_query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "token"]
+    from services import storage
     if _asset_owner_allows_refresh(asset_id, owner_user_id):
-        from services import storage
         token = storage.generate_signed_asset_token(
             asset_id,
             owner_user_id,
             expires_in_seconds=storage.ASSET_URL_TTL_SECONDS,
         )
         kept_query.append(("token", token))
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept_query), parts.fragment))
+    rebuilt = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept_query), parts.fragment))
+    return storage.absolute_asset_url(rebuilt)
 
 
 def _refresh_image_ref(val, owner_user_id: str | None):
