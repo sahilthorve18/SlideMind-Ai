@@ -13,7 +13,7 @@ SAFE_SERIF = "Georgia"
 SAFE_MONO = "Consolas"
 
 
-SERIF_NAMES = ("playfair", "georgia", "garamond", "didot", "times", "baskerville", "cormorant", "source serif", "merriweather",
+SERIF_NAMES = ("playfair", "fraunces", "georgia", "garamond", "didot", "times", "baskerville", "cormorant", "source serif", "merriweather",
                "lora", "libre baskerville", "crimson", "spectral", "bodoni", "charter")
 MONO_NAMES = ("mono", "courier", "consolas", "jetbrains", "fira code", "menlo", "sf mono", "space mono", "ibm plex mono")
 
@@ -86,6 +86,9 @@ COMP = {
     "nordic_frost":         Comp("rail", "underline", "rule", "framed", 40, 1.05, "fade", "wipe", True, "plain"),
     "tokyo_neon":           Comp("top", "outline", "dots", "overlay", 46, 1.0, "wipe", "wipe", True, "outline"),
     "california_warmth":    Comp("top", "filled", "block", "framed", 48, 1.1, "push", "fade", True, "solid"),
+    "editorial_luxury":     Comp("top", "filled", "rule", "framed", 48, 1.15, "fade", "fade", True, "plain", True),
+    "bold_dark_tech":       Comp("top", "glass", "dots", "overlay", 50, 1.05, "push", "wipe", True, "outline"),
+    "vibrant_retro_modern": Comp("rail", "accent", "corner", "bleed", 52, 1.1, "push", "fade", False, "solid", True),
     "monochrome_monument":  Comp("band", "outline", "block", "framed", 48, 0.9, "none", "wipe", True, "solid"),
 }
 

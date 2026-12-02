@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { assetSrc } from '../utils/assetUrl'
 import {
   Bar,
@@ -465,8 +466,190 @@ export default function SlideView({ slide, theme, themeId, designSystem, first }
               </div>
             )}
 
+            {/* Style 11: Editorial Luxury Cover (Arch Mask + Italic Highlight Pill + Breathe Motion) */}
+            {style === 'editorial_luxury' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1.18fr 0.82fr', gap: 36, alignItems: 'center', height: '100%' }}>
+                <div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6 }}
+                    style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.22em', color: accentColor, textTransform: 'uppercase', marginBottom: 16, fontFamily: "'DM Sans', sans-serif" }}
+                  >
+                    BRAND STRATEGY
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.7, delay: 0.08 }}
+                    style={{ fontSize: 54, fontWeight: 600, color: titleColor, lineHeight: 1.08, fontFamily: "'Playfair Display', Georgia, serif", marginBottom: 24 }}
+                  >
+                    {(() => {
+                      const words = String(slide?.title || 'Design That Moves People').split(' ')
+                      const mid = Math.max(0, words.length - 2)
+                      return (
+                        <>
+                          {words.slice(0, mid).join(' ')}{' '}
+                          <span style={{ display: 'inline-block', fontStyle: 'italic', background: ds.accentSecondary || '#e6af8b', padding: '2px 18px 6px', borderRadius: 999, marginRight: 8 }}>
+                            {words[mid] || ''}
+                          </span>
+                          {words.slice(mid + 1).join(' ')}
+                        </>
+                      )
+                    })()}
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.7, delay: 0.18 }}
+                    style={{ fontSize: 16, color: bodyColor, lineHeight: 1.55, fontFamily: "'DM Sans', sans-serif", maxWidth: 460 }}
+                  >
+                    {c.purpose || bullets[0]?.text || 'Crafting stories that resonate emotionally and bridge vision with human connection.'}
+                  </motion.div>
+                </div>
+                <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', height: 420 }}>
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.75, delay: 0.14 }}
+                    style={{ width: 310, height: 400, borderRadius: '180px 180px 0 0', overflow: 'hidden', background: 'linear-gradient(180deg, #e7d8c5 0%, #c8ad8d 100%)', boxShadow: '0 20px 44px rgba(20,58,47,0.14)' }}
+                  >
+                    {c.image?.url ? (
+                      <img src={assetSrc(c.image.url)} alt={slide?.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 28 }}>
+                        <div style={{ width: '76%', height: '78%', borderRadius: '140px 140px 0 0', background: 'rgba(250,246,240,0.45)', border: '1px solid rgba(255,255,255,0.5)' }} />
+                      </div>
+                    )}
+                  </motion.div>
+                  <div style={{ position: 'absolute', bottom: -4, right: 6, background: accentColor, color: '#fffdf9', padding: '8px 20px', borderRadius: 999, fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', fontFamily: "'DM Sans', sans-serif" }}>
+                    {ds.sampleStat || '01 / VISION'}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Style 12: Bold Dark Tech Cover (Gradient Headline + Hollow Numeral + Glass KPIs + Diagonal Frame) */}
+            {style === 'bold_dark_tech' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', gap: 32, alignItems: 'center', height: '100%', position: 'relative' }}>
+                <div style={{ position: 'absolute', top: -80, right: -60, width: 380, height: 340, borderRadius: '50%', background: 'linear-gradient(135deg, rgba(34,242,255,0.32), rgba(168,85,247,0.32))', filter: 'blur(60px)', pointerEvents: 'none' }} />
+                <div style={{ position: 'absolute', top: -22, left: -12, fontSize: 120, fontWeight: 800, color: 'transparent', WebkitTextStroke: '1.5px rgba(56,189,248,0.26)', fontFamily: "'Syne', sans-serif", pointerEvents: 'none' }}>
+                  01
+                </div>
+                <div style={{ position: 'relative', zIndex: 2 }}>
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.55 }}
+                    style={{ fontSize: 52, fontWeight: 800, color: '#ffffff', lineHeight: 1.06, fontFamily: "'Syne', sans-serif", marginBottom: 16 }}
+                  >
+                    {(() => {
+                      const words = String(slide?.title || 'Scale Without Limits').split(' ')
+                      const last = words.pop()
+                      return (
+                        <>
+                          {words.join(' ')}
+                          <br />
+                          <span style={{ background: 'linear-gradient(90deg, #22f2ff, #a855f7)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+                            {last}
+                          </span>
+                        </>
+                      )
+                    })()}
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.55, delay: 0.1 }}
+                    style={{ fontSize: 17, color: bodyColor, lineHeight: 1.45, marginBottom: 28, fontFamily: "'Manrope', sans-serif" }}
+                  >
+                    {c.purpose || bullets[0]?.text || 'Unlock exponential potential through AI-driven automation.'}
+                  </motion.div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                    {(ds.sampleKpis || []).slice(0, 3).map((kpi, idx) => (
+                      <motion.div
+                        key={idx}
+                        initial={{ opacity: 0, scale: 0.92 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.45, delay: 0.18 + idx * 0.08 }}
+                        style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(56,189,248,0.35)', borderRadius: 14, padding: '14px 12px', backdropFilter: 'blur(12px)' }}
+                      >
+                        <div style={{ fontSize: 28, fontWeight: 800, color: '#22f2ff', fontFamily: "'Space Grotesk', sans-serif" }}>{kpi.value}</div>
+                        <div style={{ fontSize: 11, color: '#ffffff', marginTop: 4, fontFamily: "'Manrope', sans-serif" }}>{kpi.label}</div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+                <motion.div
+                  initial={{ opacity: 0, x: 28 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.6, delay: 0.15 }}
+                  style={{ position: 'relative', zIndex: 2, width: 320, height: 400, marginLeft: 'auto', padding: 2.5, background: 'linear-gradient(135deg, #22f2ff, #a855f7)', clipPath: 'polygon(34% 0%, 100% 0%, 100% 76%, 68% 100%, 0% 100%, 0% 24%)' }}
+                >
+                  <div style={{ width: '100%', height: '100%', background: 'linear-gradient(160deg, #162344 0%, #0b132b 100%)', clipPath: 'polygon(34% 0%, 100% 0%, 100% 76%, 68% 100%, 0% 100%, 0% 24%)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {c.image?.url ? (
+                      <img src={assetSrc(c.image.url)} alt={slide?.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <Zap size={44} color="#22f2ff" />
+                    )}
+                  </div>
+                </motion.div>
+              </div>
+            )}
+
+            {/* Style 13: Vibrant Retro-Modern Cover (Asymmetric Color Split + Script Note + Blob + Polaroid) */}
+            {style === 'vibrant_retro_modern' && (
+              <div style={{ position: 'absolute', inset: '-44px -56px', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                <div style={{ background: '#ce5a3c', padding: '52px 48px', display: 'flex', flexDirection: 'column', justifyContent: 'center', position: 'relative' }}>
+                  <motion.div
+                    initial={{ opacity: 0, y: 24 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ type: 'spring', stiffness: 220, damping: 18 }}
+                    style={{ fontSize: 64, fontWeight: 900, color: '#fdf8ec', lineHeight: 0.98, fontFamily: "'Fraunces', Georgia, serif" }}
+                  >
+                    {slide?.title || 'Tell Stories That Stick'}
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, rotate: -10 }}
+                    animate={{ opacity: 1, rotate: -6 }}
+                    transition={{ delay: 0.22, duration: 0.5 }}
+                    style={{ marginTop: 22, fontSize: 28, color: '#ebb63e', fontFamily: "'Caveat', cursive", lineHeight: 1.1 }}
+                  >
+                    Built for Creators ↗
+                  </motion.div>
+                </div>
+                <div style={{ background: '#faf5e8', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 200, damping: 18, delay: 0.12 }}
+                    style={{ width: 320, height: 320, borderRadius: '44% 56% 58% 42% / 46% 42% 58% 54%', overflow: 'hidden', background: 'linear-gradient(135deg, #d98a5f 0%, #8c5a3c 100%)', transform: 'translate(-18px, -10px)' }}
+                  >
+                    {c.image?.url && (
+                      <img src={assetSrc(c.image.url)} alt={slide?.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    )}
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 28, rotate: 12 }}
+                    animate={{ opacity: 1, y: 0, rotate: 5 }}
+                    transition={{ type: 'spring', stiffness: 220, damping: 16, delay: 0.28 }}
+                    style={{ position: 'absolute', right: 36, bottom: 44, width: 196, background: '#ffffff', padding: '12px 12px 42px 12px', boxShadow: '0 18px 36px rgba(0,0,0,0.2)' }}
+                  >
+                    <div style={{ position: 'absolute', top: -14, right: -14, background: '#e4a832', color: '#fffdf7', padding: '5px 14px', borderRadius: 999, fontSize: 12, fontWeight: 800, fontFamily: "'DM Sans', sans-serif" }}>
+                      ● LIVE
+                    </div>
+                    <div style={{ width: '100%', height: 164, background: 'linear-gradient(135deg, #4b3832 0%, #be9b7b 100%)', overflow: 'hidden' }}>
+                      {c.image?.url && (
+                        <img src={assetSrc(c.image.url)} alt="Highlight" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
+                    </div>
+                  </motion.div>
+                </div>
+              </div>
+            )}
+
             {/* Default Cover */}
-            {!['swiss', 'brutalist', 'keynote', 'editorial', 'japanese', 'terminal', 'luxury', 'linear', 'fintech', 'pitch'].includes(style) && (
+            {!['swiss', 'brutalist', 'keynote', 'editorial', 'japanese', 'terminal', 'luxury', 'linear', 'fintech', 'pitch', 'editorial_luxury', 'bold_dark_tech', 'vibrant_retro_modern'].includes(style) && (
               <div>
                 <div style={{ width: 80, height: 4, background: accentColor, borderRadius: 2, marginBottom: 24 }} />
                 <div style={{ fontSize: 46, fontWeight: 800, color: titleColor, lineHeight: 1.15, letterSpacing: '-0.02em', maxWidth: 840 }}>
