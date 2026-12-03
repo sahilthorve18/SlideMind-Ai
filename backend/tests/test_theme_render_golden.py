@@ -1,5 +1,6 @@
 """Task 16: Golden render tests across new and existing themes (no AI calls)."""
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -279,3 +280,196 @@ def test_short_three_cards_are_vertically_centered_and_readable(theme_id):
     assert len(body_texts) == 3
     for bt in body_texts:
         assert 16 <= float(bt["size"]) <= 22, f"Body size out of [16, 22]: {bt['size']}"
+
+
+def _make_gradient_shapes_photo(width: int = 800, height: int = 600) -> bytes:
+    """Generate a vivid gradient + geometric shapes test photo (distinct from all 3 theme backgrounds)."""
+    from PIL import ImageDraw
+
+    im = Image.new("RGBA", (width, height), (20, 140, 110, 255))
+    px = im.load()
+    for y in range(height):
+        for x in range(width):
+            r = int(20 + 170 * (x / max(width - 1, 1)))
+            g = int(140 - 70 * (y / max(height - 1, 1)))
+            b = int(120 + 115 * (y / max(height - 1, 1)))
+            px[x, y] = (r, g, b, 255)
+    draw = ImageDraw.Draw(im)
+    draw.ellipse([120, 90, 420, 390], fill=(235, 195, 45, 255), outline=(255, 255, 255, 255), width=6)
+    draw.rectangle([420, 170, 700, 470], fill=(215, 55, 125, 255), outline=(255, 240, 180, 255), width=6)
+    draw.polygon([(260, 480), (500, 120), (680, 500)], outline=(40, 240, 210, 255), width=5)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _hex_to_rgb(h: str) -> tuple[int, int, int]:
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _rgb_dist(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+
+def _expected_transparent_corners(mask_type: str) -> list[str]:
+    if mask_type == "arch":
+        return ["tl", "tr"]
+    if mask_type == "diagonal":
+        return ["tl", "br"]
+    return ["tl", "tr", "bl", "br"]
+
+
+def test_new_themes_real_photo_masks_and_rendered_corners(app, tmp_path):
+    """Task 17e: verify masked RGBA corners, scene original_url, rendered background corners, and save title PNGs."""
+    pytest.importorskip("fitz", reason="PyMuPDF (fitz) is required for PDF-to-PNG golden rendering")
+    pytest.importorskip("reportlab", reason="reportlab is required for PDF rendering")
+    from services import visual_quality_checker
+
+    new_themes = ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern")
+    photo_bytes = _make_gradient_shapes_photo()
+    saved_paths = {}
+
+    with app.app_context():
+        for theme_id in new_themes:
+            t = resolve_theme(theme_id)
+            u = User(email=f"golden_photo_{theme_id}@test.com")
+            db.session.add(u)
+            db.session.flush()
+
+            skey, prov = storage.save_asset_file(u.id, f"photo_{theme_id}.png", photo_bytes, "image/png")
+            orig_asset = VisualAsset(
+                user_id=u.id,
+                filename=f"photo_{theme_id}.png",
+                original_filename=f"photo_{theme_id}.png",
+                file_type="png",
+                mime_type="image/png",
+                size_bytes=len(photo_bytes),
+                content_hash=f"grad_shapes_{theme_id}",
+                storage_key=skey,
+                storage_provider=prov,
+                width=800,
+                height=600,
+                aspect_ratio=1.333,
+                visual_category="general",
+            )
+            db.session.add(orig_asset)
+            db.session.flush()
+            orig_url = storage.absolute_asset_url(storage.build_secure_asset_url(orig_asset.id, u.id))
+            photo_ref = {"url": orig_url, "asset_id": orig_asset.id, "title": "Gradient Shapes Photo", "source": "User Uploads"}
+
+            p = Presentation(user_id=u.id, title=f"{theme_id} Photo Deck", settings={"theme": theme_id})
+            db.session.add(p)
+            db.session.flush()
+
+            title_spec = {
+                "kind": "title",
+                "kicker": "Creative Showcase",
+                "title": "Design That Moves People",
+                "tagline": "Rich masked imagery rendered cleanly across every theme.",
+                "blocks": [],
+            }
+            content_spec = {
+                "kind": "content",
+                "kicker": "Visual Study",
+                "title": "Masked photography preserves clean slide backgrounds",
+                "blocks": [{"type": "bullets", "items": [
+                    "ERCOT added 4.2 GW of utility batteries in 2024.",
+                    "CAISO daytime curtailment fell 19% year over year.",
+                    "Arizona microgrids cut diesel peaker hours by 31%.",
+                ]}],
+            }
+            s_title = Slide(
+                presentation_id=p.id,
+                position=1,
+                title=title_spec["title"],
+                content={"layout": "composed", "spec": title_spec},
+                speaker_notes="Title slide notes.",
+            )
+            s_content = Slide(
+                presentation_id=p.id,
+                position=2,
+                title=content_spec["title"],
+                content={"layout": "composed", "spec": content_spec},
+                speaker_notes="Content slide notes.",
+            )
+            db.session.add_all([s_title, s_content])
+            db.session.commit()
+
+            visuals.attach_image(s_title, photo_ref, flag=True)
+            visuals.attach_image(s_content, photo_ref, flag=True)
+            db.session.commit()
+
+            scenes = adapter.build_scenes(p)
+            assert len(scenes) == 2
+
+            rendered = visual_quality_checker.render_presentation_slides_to_images(p)
+            assert len(rendered) == 2
+
+            # Save rendered title-slide PNG in tmp_path
+            out_png = tmp_path / f"title_{theme_id}.png"
+            out_png.write_bytes(rendered[0]["image_bytes"])
+            saved_paths[theme_id] = str(out_png)
+
+            bg_rgb = _hex_to_rgb(t.bg)
+
+            for slide_idx, (sl, sc, page_info) in enumerate(((s_title, scenes[0], rendered[0]), (s_content, scenes[1], rendered[1])), start=1):
+                img_items = [it for it in sc["items"] if it.get("k") == "image"]
+                assert img_items, f"{theme_id} slide {slide_idx} missing image item in scene"
+                img_it = img_items[0]
+
+                # Scene image points to masked URL and preserves original_url
+                src_obj = img_it.get("src")
+                masked_url = src_obj.get("url") if isinstance(src_obj, dict) else (src_obj or "")
+                assert masked_url and masked_url != orig_url
+                if isinstance(src_obj, dict):
+                    assert src_obj.get("original_url") == orig_url
+                assert sl.content["image"].get("original_url") == orig_url
+                assert sl.content["image"].get("url", "").split("?")[0] == masked_url.split("?")[0]
+                mask_type = sl.content["image"].get("mask")
+                assert mask_type in ("arch", "diagonal", "blob", "polaroid")
+
+                # Verify stored masked RGBA PNG has alpha == 0 at expected corners
+                masked_asset = db.session.get(VisualAsset, sl.content["image"]["asset_id"])
+                assert masked_asset is not None
+                masked_raw = storage.read_asset_file(masked_asset.storage_key, masked_asset.storage_provider)
+                with Image.open(io.BytesIO(masked_raw)) as mim:
+                    assert mim.mode == "RGBA"
+                    mw, mh = mim.size
+                    corner_coords = {
+                        "tl": (2, 2),
+                        "tr": (mw - 3, 2),
+                        "bl": (2, mh - 3),
+                        "br": (mw - 3, mh - 3),
+                    }
+                    for cname in _expected_transparent_corners(mask_type):
+                        cx, cy = corner_coords[cname]
+                        assert mim.getpixel((cx, cy))[3] == 0, f"{theme_id} slide {slide_idx} ({mask_type}) corner {cname} not transparent"
+
+                # Verify rendered slide PNG shows slide background at the masked image's transparent corners
+                with Image.open(io.BytesIO(page_info["image_bytes"])) as rim:
+                    rgb_im = rim.convert("RGB")
+                    rw, rh = rgb_im.size
+                    sw, sh = float(sc.get("w", 13.333)), float(sc.get("h", 7.5))
+                    ix0 = int(round((float(img_it["x"]) / sw) * rw))
+                    iy0 = int(round((float(img_it["y"]) / sh) * rh))
+                    ix1 = int(round(((float(img_it["x"]) + float(img_it["w"])) / sw) * rw))
+                    iy1 = int(round(((float(img_it["y"]) + float(img_it["h"])) / sh) * rh))
+                    # Sample 3px inside the image bounding box at each transparent corner
+                    render_corners = {
+                        "tl": (min(max(ix0 + 3, 0), rw - 1), min(max(iy0 + 3, 0), rh - 1)),
+                        "tr": (min(max(ix1 - 4, 0), rw - 1), min(max(iy0 + 3, 0), rh - 1)),
+                        "bl": (min(max(ix0 + 3, 0), rw - 1), min(max(iy1 - 4, 0), rh - 1)),
+                        "br": (min(max(ix1 - 4, 0), rw - 1), min(max(iy1 - 4, 0), rh - 1)),
+                    }
+                    for cname in _expected_transparent_corners(mask_type):
+                        px_rgb = rgb_im.getpixel(render_corners[cname])
+                        dist = _rgb_dist(px_rgb, bg_rgb)
+                        assert dist <= 32, (
+                            f"{theme_id} slide {slide_idx} ({mask_type}) rendered corner {cname} pixel {px_rgb} "
+                            f"does not match slide bg {bg_rgb} (dist={dist:.1f})"
+                        )
+
+    assert len(saved_paths) == 3
+    for tid, pth in saved_paths.items():
+        assert Path(pth).exists() and Path(pth).stat().st_size > 5000
