@@ -210,18 +210,24 @@ def chat():
         active_title=active_title,
     )
 
-    # If the previous assistant message asked whether to update the deck and user confirms, route directly to edit
+    # If the previous assistant message asked whether to update the deck (or suggested changes) and user confirms, route directly to edit
     if has_active_pres and intent_res.intent in (INTENT_NORMAL_CHAT, INTENT_AMBIGUOUS):
         low_confirm = text.lower().strip().rstrip(".!?")
-        if re.match(r"^(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|apply|apply it|apply changes|update|update it|make the changes|directly update)\b", low_confirm):
+        if re.match(r"^(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|do that|apply|apply it|apply changes|apply those|update|update it|make the changes|make those changes|directly update)\b", low_confirm):
             prev_assistant = (
                 Message.query.filter_by(conversation_id=c.id, role="assistant")
                 .order_by(Message.created_at.desc())
                 .first()
             )
-            if prev_assistant and (prev_assistant.meta or {}).get("ambiguous_clarification"):
+            offered_edit = bool(
+                prev_assistant and (
+                    (prev_assistant.meta or {}).get("ambiguous_clarification")
+                    or re.search(r"\b(would you like me to|want me to|shall i|i can)\b.*?\b(update|apply|change|edit|modify|add|make)\b", prev_assistant.content or "", re.IGNORECASE)
+                )
+            )
+            if offered_edit:
                 intent_res = classify_chat_intent(
-                    "Apply the requested updates to the presentation",
+                    f"Apply the requested updates to the presentation ({text})",
                     has_active_presentation=True,
                     active_title=active_title,
                 )
@@ -243,12 +249,14 @@ def chat():
         docs = Document.query.filter(Document.user_id == g.user.id, Document.status == "indexed", Document.id.in_(doc_ids)).all() if doc_ids else []
         doc_names = [d.filename for d in docs]
 
+        from services.design_systems import resolve_theme_id
+        resolved_theme = resolve_theme_id(style) or "modern_light"
         params = {
             "topic": topic,
             "slide_count": slide_count,
             "duration_minutes": None,
             "audience": "college_students",
-            "theme": style or "modern_light",
+            "theme": resolved_theme,
             "citation_style": "APA",
             "complexity": "intermediate",
             "language": "English",

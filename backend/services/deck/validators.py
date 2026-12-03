@@ -106,7 +106,7 @@ def filter_grounded_facts(facts: list[dict], user_text: str, passages: list[dict
                 if src == "user":
                     if any(n not in user_pool for n in norm_nums):
                         drop_reason = "not in user request"
-                elif src == "W":
+                elif src.upper() in ("W", "WEB"):
                     if any(n not in web_pool for n in norm_nums):
                         drop_reason = "not in web text"
                 elif src in per_passage_pools:

@@ -455,11 +455,12 @@ def r_bullets(c, b, r):
 
 def r_image(c, b, r, style=None):
     x, y, w, h = r
+    w, h = max(w, 0.1), max(h, 0.1)
     t = c.t
-    cap = 0.34 if b.get("caption") else 0
+    cap = 0.34 if b.get("caption") and h > 0.6 else 0
     st = style or t.comp.image_style
     rr = t.radius if st == "framed" else 0
-    c.add({"k": "image", "x": x, "y": y, "w": w, "h": h - cap, "src": b["src"], "alt": b.get("alt", ""), "r": rr,
+    c.add({"k": "image", "x": x, "y": y, "w": w, "h": max(h - cap, 0.1), "src": b["src"], "alt": b.get("alt", ""), "r": rr,
            "line": t.border if st == "framed" else None})
     if cap:
         text(c, x, y + h - cap + 0.04, w, 0.3, b["caption"], 12, t.muted, italic=True)

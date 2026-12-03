@@ -30,7 +30,8 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         if (eventSource) eventSource.close()
         return onCancelled?.(j)
       }
-      if (j.status === 'failed') {
+      if (j.status === 'failed' && !doneRef.current) {
+        doneRef.current = true
         if (eventSource) eventSource.close()
         onFailed?.(j.error)
       }
@@ -49,7 +50,8 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         } catch (err) {
           if (!alive) return
           failCount++
-          if (err?.status === 404 || failCount > 10) {
+          if (err?.status === 404 || failCount > 24) {
+            doneRef.current = true
             onFailed?.('Job completed or unavailable.')
             return
           }

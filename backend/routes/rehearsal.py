@@ -25,7 +25,7 @@ def practice_slide():
     if not 1 <= pos <= len(p.slides):
         return fail("invalid_request", f"slide_position must be between 1 and {len(p.slides)}.")
     s = sorted(p.slides, key=lambda x: x.position)[pos - 1]
-    bullets = [b.get("text", "") for b in ((s.content or {}).get("bullets", []))]
+    bullets = [(b.get("text", "") if isinstance(b, dict) else str(b)) for b in ((s.content or {}).get("bullets") or [])]
     res = rehearsal.analyze_slide_rehearsal(
         slide_title=s.title,
         bullets=bullets,

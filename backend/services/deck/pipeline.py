@@ -79,32 +79,40 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
         pass
 
     def _fetch_kb(query_str):
-        try:
-            if app_obj:
-                with app_obj.app_context():
-                    return registry.execute("search_knowledge_base", {"query": query_str, "k": 6}, ctx)
-            return registry.execute("search_knowledge_base", {"query": query_str, "k": 6}, ctx)
-        except Exception as e:  # noqa: BLE001
-            log.warning("kb search failed (%s): %s", query_str, e)
-            return {"results": []}
+        def _run_kb():
+            try:
+                return registry.execute("search_knowledge_base", {"query": query_str, "k": 6}, ctx)
+            except Exception as e:  # noqa: BLE001
+                log.warning("kb search failed (%s): %s", query_str, e)
+                return {"results": []}
+
+        if app_obj:
+            with app_obj.app_context():
+                try:
+                    return _run_kb()
+                finally:
+                    db.session.remove()
+        return _run_kb()
 
     def _fetch_web():
         if not params.get("use_web_research"):
             return ""
-        try:
-            if app_obj:
-                with app_obj.app_context():
-                    progress("web_research", "running")
-                    r = registry.execute("web_research", {"query": f"{topic}: key facts, figures and dates with sources"}, ctx)
-                    progress("web_research", "success")
-                    return r.get("summary", "")[:6000]
-            progress("web_research", "running")
-            r = registry.execute("web_research", {"query": f"{topic}: key facts, figures and dates with sources"}, ctx)
-            progress("web_research", "success")
-            return r.get("summary", "")[:6000]
-        except (ToolError, Exception) as e:  # noqa: BLE001
-            log.info("web research skipped: %s", e)
-            return ""
+
+        def _run_web():
+            try:
+                r = registry.execute("web_research", {"query": f"{topic}: key facts, figures and dates with sources"}, ctx)
+                return r.get("summary", "")[:6000]
+            except (ToolError, Exception) as e:  # noqa: BLE001
+                log.info("web research skipped: %s", e)
+                return ""
+
+        if app_obj:
+            with app_obj.app_context():
+                try:
+                    return _run_web()
+                finally:
+                    db.session.remove()
+        return _run_web()
 
     queries = (
         topic,
@@ -119,11 +127,16 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
     except Exception:
         pass
 
+    if params.get("use_web_research"):
+        progress("web_research", "running")
+
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1 if is_sqlite else 5)
     web_future = executor.submit(_fetch_web)
     kb_futures = [executor.submit(_fetch_kb, q) for q in queries]
     try:
         web = web_future.result() or ""
+        if params.get("use_web_research"):
+            progress("web_research", "success")
         seen = set()
         for f in kb_futures:
             r = f.result()
@@ -221,13 +234,15 @@ def _spec_prompt(params, facts, story, items, errors_by_n=None):
     fmap = {f["id"]: f for f in facts}
     lines = []
     for s in items:
+        raw_fids = s.get("fact_ids")
+        fids = raw_fids if isinstance(raw_fids, list) else []
         fl = "\n".join(
             f"   {i}: {sanitize_untrusted_text(fmap[i]['claim'])}"
-            + (f" [number: {fmap[i]['number']}]" if fmap[i]["number"] else "")
-            for i in s.get("fact_ids", []) if i in fmap
+            + (f" [number: {fmap[i]['number']}]" if fmap[i].get("number") else "")
+            for i in fids if i in fmap
         )
         err = f"\n   FIX THESE PROBLEMS FROM THE LAST ATTEMPT: {errors_by_n[s['n']]}" if errors_by_n and s["n"] in errors_by_n else ""
-        lines.append(f"SLIDE {s['n']} role={s.get('role')} shape={s.get('shape')} visual={s.get('visual')}\n   message: {sanitize_untrusted_text(s['message'])}\n   facts:\n{fl}{err}")
+        lines.append(f"SLIDE {s['n']} role={s.get('role')} shape={s.get('shape')} visual={s.get('visual')}\n   message: {sanitize_untrusted_text(str(s.get('message') or ''))}\n   facts:\n{fl}{err}")
     return (
         f"Write the slide specs for the deck '{sanitize_prompt_label(story['deck_title'])}' ({story['archetype']}). Audience: {AUDIENCE_HINT.get(params['audience'], params['audience'])}. "
         f"Language: {params['language']}.\n\n" + "\n\n".join(lines) + "\n\n" + BLOCK_DOC + "\n\n"
@@ -265,19 +280,27 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
         except Exception:
             pass
 
+        chunk_errors = []
+
         def _fetch_spec_chunk(chunk):
             def _run_chunk():
                 if check_cancel:
                     check_cancel()
                 try:
                     return _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
+                except (gemini.GeminiNotConfigured, gemini.GeminiRateLimitError):
+                    raise
                 except Exception as e:
                     log.warning("Parallel spec generation chunk failed: %s", e)
+                    chunk_errors.append(e)
                     return {"slides": []}
 
             if app_obj:
                 with app_obj.app_context():
-                    return _run_chunk()
+                    try:
+                        return _run_chunk()
+                    finally:
+                        db.session.remove()
             return _run_chunk()
 
         pool = ThreadPoolExecutor(max_workers=min(len(chunks), 4))
@@ -296,6 +319,10 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
                 f.cancel()
             pool.shutdown(wait=False, cancel_futures=True)
             raise
+        if not specs and chunk_errors:
+            if isinstance(chunk_errors[0], gemini.GeminiError):
+                raise chunk_errors[0]
+            raise ToolError("Slide content generation failed. Please try again.")
     user_text = params["topic"]
     source_text = " ".join(f["claim"] for f in facts)
     for attempt in (1, 2):
@@ -328,7 +355,8 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
         if errs:
             warnings.append(f"Slide {s['n']} used a simplified layout: {errs[0]}")
             sp = _fallback(sp, s, fmap)
-        sp["fact_ids"] = [i for i in s.get("fact_ids", []) if i in fmap]
+        raw_ids = s.get("fact_ids")
+        sp["fact_ids"] = [i for i in (raw_ids if isinstance(raw_ids, list) else []) if i in fmap]
         specs[s["n"]] = sp
     # variety check (warning only)
     prev = None
@@ -341,9 +369,11 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
 
 
 def _fallback(sp, story_item, fmap):
-    claims = [fmap[i]["claim"] for i in story_item.get("fact_ids", []) if i in fmap and len(fmap[i]["claim"]) <= 130][:4]
-    blocks = [{"type": "bullets", "items": claims}] if claims else [{"type": "callout", "text": story_item["message"][:170]}]
-    return {**sp, "kind": "content", "title": (sp.get("title") or story_item["message"])[:95], "blocks": blocks, "visual_plan": "none"}
+    raw_ids = story_item.get("fact_ids")
+    fids = raw_ids if isinstance(raw_ids, list) else []
+    claims = [fmap[i]["claim"] for i in fids if i in fmap and len(fmap[i]["claim"]) <= 130][:4]
+    blocks = [{"type": "bullets", "items": claims}] if claims else [{"type": "callout", "text": str(story_item.get("message") or "")[:170]}]
+    return {**sp, "kind": "content", "title": str(sp.get("title") or story_item.get("message") or "")[:95], "blocks": blocks, "visual_plan": "none"}
 
 
 # ------------------------------------------------------------------ 5. persist + visuals
@@ -365,13 +395,15 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
             spec["tagline"] = spec["tagline"] or story["tagline"]
         used = {}
         has_unverified_general = False
-        for fid in sp.get("fact_ids", []):
+        raw_fids = sp.get("fact_ids")
+        fact_ids_list = raw_fids if isinstance(raw_fids, list) else []
+        for fid in fact_ids_list:
             f = next((x for x in facts if x["id"] == fid), None)
             if f:
                 meta = {}
                 if f["source"] in pass_by_id:
                     meta = {"source_type": "document", "filename": pass_by_id[f["source"]]["source"], "citation_ref": pass_by_id[f["source"]]["ref"]}
-                elif f["source"] == "W":
+                elif str(f["source"]).upper() in ("W", "WEB"):
                     meta = {"source_type": "web"}
                 elif f.get("unverified"):
                     meta = {"source_type": "general_unverified"}
@@ -379,7 +411,7 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
                 used[fid] = {"text": f["claim"], **meta}
         bl = plain_bullets(spec)
         title = str(sp.get("title") or "").strip()[:250]
-        content = {"layout": "composed", "spec": spec, "fact_ids": sp.get("fact_ids", []), "sources": used,
+        content = {"layout": "composed", "spec": spec, "fact_ids": fact_ids_list, "sources": used,
                    "bullets": [{"text": t, "source_ids": list(used)[:2]} for t in bl], "tagline": spec["tagline"]}
         notes_text = str(sp.get("notes") or "").strip()
         if has_unverified_general:
@@ -453,7 +485,10 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
             used_snapshot = set(used)
         if app:
             with app.app_context():
-                img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
+                try:
+                    img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
+                finally:
+                    db.session.remove()
         else:
             img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
         return (slide, img, msg)

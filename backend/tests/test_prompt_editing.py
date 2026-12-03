@@ -595,3 +595,93 @@ def test_chat_edit_end_to_end_persists_changes(app, monkeypatch):
         s2 = Slide.query.filter_by(presentation_id=pid, position=2).first()
         assert s2.title == "Focused automation lifts throughput"
         assert s2.content["spec"]["title"] == "Focused automation lifts throughput"
+
+
+def test_generate_json_extracts_embedded_object_from_prose(app, monkeypatch):
+    from types import SimpleNamespace
+
+    class ProseWrappedModels:
+        def generate_content(self, model, contents, config=None):
+            return SimpleNamespace(
+                text='Sure, here is the JSON:\n{"title": "Clean Extraction", "ok": true}\nLet me know if you need more!'
+            )
+
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=ProseWrappedModels()))
+    with app.app_context():
+        res = gemini.generate_json("Return JSON")
+    assert res == {"title": "Clean Extraction", "ok": True}
+
+
+def test_pipeline_tolerates_null_fact_ids_and_resolves_display_theme(app, monkeypatch):
+    from services.deck import pipeline
+    from services.design_systems import resolve_theme_id
+
+    assert resolve_theme_id("Futuristic AI Neon") == "futuristic_ai"
+    assert resolve_theme_id("Swiss Minimal / Bauhaus") == "swiss_bauhaus"
+    assert resolve_theme_id("Linear Precision") == "linear_dark"
+    assert resolve_theme_id("neon") is None
+
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None):
+        if "Extract the atomic facts" in prompt:
+            return {"facts": [{"id": "F1", "claim": "Solar power capacity grew steadily.", "number": None, "source": "general", "kind": "fact"}], "gaps": []}
+        if "Return JSON: {\"deck_title\"" in prompt:
+            return {
+                "deck_title": "Clean Solar Future",
+                "tagline": "Solar growth momentum",
+                "archetype": "explain",
+                "slides": [
+                    {"n": 1, "role": "title", "message": "Clean Solar Future", "shape": "idea", "fact_ids": None, "visual": "none"},
+                    {"n": 2, "role": "content", "message": "Solar capacity continues steady multi-region growth", "shape": "cards", "fact_ids": ["F1"], "visual": "none"},
+                    {"n": 3, "role": "closing", "message": "Solar adoption accelerates across regional grids", "shape": "idea", "fact_ids": None, "visual": "none"},
+                ],
+            }
+        return {
+            "slides": [
+                {"n": 1, "kind": "title", "title": "Clean Solar Future", "kicker": "Energy", "tagline": "Solar growth", "blocks": [], "visual_plan": "none", "image_query": "", "notes": "Intro."},
+                {"n": 2, "kind": "content", "title": "Solar capacity continues steady multi-region growth", "kicker": "Growth", "tagline": "", "blocks": [{"type": "callout", "text": "Solar power capacity grew steadily."}], "visual_plan": "none", "image_query": "", "notes": "Details."},
+                {"n": 3, "kind": "content", "title": "Solar adoption accelerates across regional grids", "kicker": "Next", "tagline": "", "blocks": [{"type": "callout", "text": "Grid integration enables clean scaling."}], "visual_plan": "none", "image_query": "", "notes": "Closing."},
+            ]
+        }
+
+    monkeypatch.setattr(gemini, "generate_json", fake_json)
+    monkeypatch.setattr("services.deck.visuals.pick_image", lambda *a, **k: None)
+    monkeypatch.setattr("services.visual_quality_checker.run_render_and_critique_repair", lambda *a, **k: [])
+
+    with app.app_context():
+        u = User(email="nullfids@test.com")
+        db.session.add(u)
+        db.session.commit()
+        ctx = ToolContext(user_id=u.id)
+        p, _ = pipeline.generate_deck(
+            ctx,
+            {
+                "topic": "Solar energy growth",
+                "slide_count": 3,
+                "audience": "business_executives",
+                "language": "English",
+                "theme": "linear_dark",
+                "citation_style": "APA",
+                "complexity": "intermediate",
+                "use_web_research": False,
+                "publish": False,
+                "document_ids": [],
+            },
+            lambda *_: None,
+        )
+        assert p.title == "Clean Solar Future"
+        assert len(p.slides) == 3
+
+        # Display theme names work in apply_design_theme while unknown names still fail
+        res_ok = registry.execute("apply_design_theme", {"presentation_id": p.id, "theme": "Linear Precision"}, ctx)
+        assert res_ok["ok"] is True and res_ok["theme"] == "linear_dark"
+        res_bad = registry.execute("apply_design_theme", {"presentation_id": p.id, "theme": "neon"}, ctx)
+        assert res_bad["ok"] is False
+
+        # Uncommitted ORM changes stay intact when checking job cancellation
+        j = BackgroundJob(user_id=u.id, kind="generate_presentation", status="running", progress=10, payload={})
+        db.session.add(j)
+        db.session.commit()
+        s2 = Slide.query.filter_by(presentation_id=p.id, position=2).first()
+        s2.title = "Uncommitted In-Memory Edit"
+        assert jobs.is_cancelled(j.id) is False
+        assert s2.title == "Uncommitted In-Memory Edit"

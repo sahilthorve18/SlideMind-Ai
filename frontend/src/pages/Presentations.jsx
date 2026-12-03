@@ -30,7 +30,7 @@ export default function Presentations({ onEditInChat }) {
   const jobFromUrl = searchParams.get('job')
   const viewParam = searchParams.get('view')
   const mode = viewParam === 'audience' ? 'audience' : jobFromUrl ? 'job' : presentationId === 'new' ? 'new' : presentationId ? 'workspace' : 'list'
-  const { user, toast, activeJobId, presentationsVersion, openAuthModal } = useApp()
+  const { user, toast, activeJobId, setActiveJobId, setActivePresentationId, notifyPresentationsUpdated, presentationsVersion, openAuthModal } = useApp()
   const [rows, setRows] = useState(null)
   const [search, setSearch] = useState('')
   const selectedTheme = mode === 'new' ? location.state?.theme || null : null
@@ -75,7 +75,10 @@ export default function Presentations({ onEditInChat }) {
           initialTheme={selectedTheme}
           initialTopic={selectedTopic}
           onCancel={() => navigate('/presentations')}
-          onStarted={(j) => navigate(`/presentations/new?job=${j.job_id}`)}
+          onStarted={(j) => {
+            if (j?.job_id) setActiveJobId?.(j.job_id)
+            navigate(`/presentations/new?job=${j.job_id}`)
+          }}
         />
       </div>
     )
@@ -85,8 +88,22 @@ export default function Presentations({ onEditInChat }) {
       <div className="h-full overflow-y-auto">
         <JobProgress
           jobId={jobFromUrl}
-          onRetry={() => navigate('/presentations/new')}
-          onDone={(r) => navigate(`/presentations/${r.presentation_id}`)}
+          onRetry={() => {
+            setActiveJobId?.(null)
+            navigate('/presentations/new')
+          }}
+          onCancelled={() => {
+            setActiveJobId?.(null)
+          }}
+          onFailed={() => {
+            setActiveJobId?.(null)
+          }}
+          onDone={(r) => {
+            setActiveJobId?.(null)
+            notifyPresentationsUpdated?.()
+            if (r?.presentation_id) setActivePresentationId?.(r.presentation_id)
+            navigate(`/presentations/${r.presentation_id}`)
+          }}
         />
       </div>
     )

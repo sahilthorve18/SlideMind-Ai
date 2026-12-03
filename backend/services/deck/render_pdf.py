@@ -115,8 +115,8 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                     continue
                 from reportlab.lib.utils import ImageReader
                 data, iw, ih = conv
-                x, y, w, h = p["x"] * PT, H - (p["y"] + p["h"]) * PT, p["w"] * PT, p["h"] * PT
-                sc_ = max(w / iw, h / ih)
+                x, y, w, h = p["x"] * PT, H - (p["y"] + p["h"]) * PT, max(p["w"] * PT, 1.0), max(p["h"] * PT, 1.0)
+                sc_ = max(w / max(iw, 1), h / max(ih, 1))
                 dw, dh = iw * sc_, ih * sc_
                 c.saveState()
                 pth = c.beginPath()

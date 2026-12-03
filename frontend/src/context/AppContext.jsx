@@ -184,7 +184,7 @@ export function AppProvider({ children }) {
     if (savedJobId && token) {
       api.jobStatus(savedJobId)
         .then((j) => {
-          if (!j || j.status === 'done' || j.status === 'failed') {
+          if (!j || j.status === 'done' || j.status === 'failed' || j.status === 'cancelled') {
             setActiveJobId(null)
           }
         })

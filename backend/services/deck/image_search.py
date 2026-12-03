@@ -321,7 +321,7 @@ def generate_ai_visual(
 
     try:
         from services import storage
-        data = storage.get_or_cache_remote_image(url, timeout=25)
+        data = storage.get_or_cache_remote_image(url, timeout=12)
         if not data or len(data) < 3000:
             return None
 

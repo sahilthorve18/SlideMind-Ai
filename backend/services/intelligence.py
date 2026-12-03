@@ -123,7 +123,7 @@ def analyze_presentation(p: Presentation, target_duration: int | None = None, au
             has_explicit_notes = True
         else:
             # Estimate from slide elements: title (10w) + bullets words + visual dwell (15s for chart/diagram)
-            bullet_words = sum(len(b.get("text", "").split()) for b in bullets)
+            bullet_words = sum(len((b.get("text", "") if isinstance(b, dict) else str(b)).split()) for b in (bullets or []))
             title_words = len((s.title or "").split())
             base_seconds = round(((title_words + bullet_words) / WPM) * 60)
             visual_bonus = 20 if layout in ("chart", "diagram", "two_column") else 10
@@ -254,8 +254,8 @@ def analyze_presentation(p: Presentation, target_duration: int | None = None, au
                 "suggestion": "Consolidate into key takeaways or split into a follow-up slide.",
             })
 
-        for b in bullets:
-            b_text = b.get("text", "")
+        for b in (bullets or []):
+            b_text = b.get("text", "") if isinstance(b, dict) else str(b)
             b_words = len(b_text.split())
             total_bullet_words += b_words
             readability_scores.append(_calc_readability(b_text))
@@ -416,7 +416,7 @@ def analyze_presentation(p: Presentation, target_duration: int | None = None, au
     # 5. Audience Alignment & Tone Analysis
     audience_score = 100
     profile = AUDIENCE_PROFILES.get(target_audience, AUDIENCE_PROFILES["college_students"])
-    all_slide_text = " ".join([f"{s.title} " + " ".join(b.get("text", "") for b in (s.content or {}).get("bullets", [])) for s in slides]).lower()
+    all_slide_text = " ".join([f"{s.title} " + " ".join((b.get("text", "") if isinstance(b, dict) else str(b)) for b in ((s.content or {}).get("bullets") or [])) for s in slides]).lower()
 
     # Check key vocabulary presence for the target audience
     key_terms = profile["key_terms"]
@@ -665,8 +665,8 @@ def auto_fix_presentation(p: Presentation, action_type: str, slide_position: int
                 continue
             if not (s.speaker_notes or "").strip():
                 content = s.content or {}
-                bullets = content.get("bullets", [])
-                bullet_texts = [b.get("text", "") for b in bullets if b.get("text")]
+                bullets = content.get("bullets") or []
+                bullet_texts = [(b.get("text", "") if isinstance(b, dict) else str(b)) for b in bullets if (b.get("text") if isinstance(b, dict) else str(b).strip())]
                 title = s.title or f"Slide {s.position}"
                 if bullet_texts:
                     takeaways = ". ".join(bullet_texts)

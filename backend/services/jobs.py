@@ -72,9 +72,11 @@ def cancel_job(job: BackgroundJob) -> BackgroundJob:
 
 
 def is_cancelled(job_id: str) -> bool:
-    db.session.expire_all()
-    j = db.session.get(BackgroundJob, job_id)
-    return bool(j and j.status == "cancelled")
+    import sqlalchemy as sa
+    status = db.session.execute(
+        sa.select(BackgroundJob.status).where(BackgroundJob.id == job_id)
+    ).scalar_one_or_none()
+    return status == "cancelled"
 
 
 def raise_if_cancelled(job_id: str) -> None:

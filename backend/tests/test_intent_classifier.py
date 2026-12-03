@@ -148,3 +148,28 @@ def test_widened_natural_edit_phrases_route_to_edit():
         assert res is not None and res.intent == INTENT_EDIT_PRESENTATION, (
             f"Expected edit_presentation for {prompt!r}, got {res}"
         )
+
+
+def test_singular_slide_translation_and_mode_edits():
+    from services.intent_classifier import classify_by_rules
+
+    slide_and_lang_edits = [
+        "make a pricing slide",
+        "create a slide about unit economics",
+        "generate another slide for timeline",
+        "translate to Hindi",
+        "use dark mode",
+        "fix the spelling errors",
+    ]
+    for prompt in slide_and_lang_edits:
+        res_active = classify_by_rules(prompt, has_active_presentation=True)
+        assert res_active is not None and res_active.intent == INTENT_EDIT_PRESENTATION, (
+            f"Expected edit_presentation (active) for {prompt!r}, got {res_active}"
+        )
+
+    # Singular slide creation with NO active presentation must clarify "no active presentation", never create a full new deck
+    for prompt in ("make a pricing slide", "create a slide about unit economics"):
+        res_none = classify_by_rules(prompt, has_active_presentation=False)
+        assert res_none is not None and res_none.intent == INTENT_AMBIGUOUS, (
+            f"Expected ambiguous (no deck) for {prompt!r}, got {res_none}"
+        )

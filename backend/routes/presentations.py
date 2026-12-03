@@ -21,11 +21,25 @@ def _own(pid):
 
 def _scenes(p):
     """Positioned drawing primitives for the preview (same scene the PPTX/PDF writers use)."""
+    ordered = sorted(p.slides, key=lambda s: s.position)
+    if not ordered:
+        return []
     try:
-        from services.deck.adapter import build_scenes
-        return build_scenes(p)
+        from services.deck.adapter import slide_spec
+        from services.deck.solver import build_scene
+
+        theme = (p.settings or {}).get("theme", "swiss_minimal")
+        total = len(ordered)
+        out = []
+        for i, s in enumerate(ordered):
+            try:
+                out.append(build_scene(slide_spec(s, i, total, owner_user_id=p.user_id), theme, i, total, p.title or ""))
+            except Exception as exc:  # noqa: BLE001 - one bad slide must not break the whole preview
+                logging.getLogger(__name__).warning("Scene build failed for presentation %s slide %s: %s", p.id, s.position, exc)
+                out.append(None)
+        return out
     except Exception:  # noqa: BLE001 - the preview must never break the page
-        return [None] * len(p.slides)
+        return [None] * len(ordered)
 
 
 def _preview_content(s, p):
