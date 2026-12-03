@@ -196,3 +196,38 @@ def test_vibrant_retro_modern_title_without_image_has_no_placeholder_card():
         if it.get("k") == "text" and float(it.get("y", 0)) >= 6.7 and "5 slides" in str(it.get("text", "")).lower()
     ]
     assert footer_slide_count and float(footer_slide_count[0]["size"]) <= 13
+
+
+def test_section_slides_are_distinct_across_three_new_themes():
+    from services.deck.solver import build_scene
+
+    spec = {
+        "kind": "section",
+        "kicker": "Executive Clarity",
+        "title": "Regional Capacity Milestones",
+        "tagline": "Three grid deployments shipping ahead of schedule in 2026.",
+        "blocks": [],
+    }
+    themes = ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern")
+    bg_fills = {}
+    item_kinds = {}
+
+    for tid in themes:
+        sc = build_scene(spec, tid, idx=1, total=5, deck_title="Grid Deck")
+        assert_no_text_overlap(sc)
+        bg_rects = [it for it in sc["items"] if it.get("k") == "rect" and float(it.get("w", 0)) >= 13.0]
+        assert bg_rects, f"{tid} missing full-bleed background rect"
+        bg_fills[tid] = bg_rects[0].get("fill")
+        item_kinds[tid] = {it.get("k") for it in sc["items"]}
+
+        # Kicker rule (Task 13): small label <= 14pt, never the big number
+        kicker_items = [it for it in sc["items"] if it.get("k") == "text" and "EXECUTIVE CLARITY" in str(it.get("text", "")).upper()]
+        assert kicker_items and float(kicker_items[0]["size"]) <= 14
+        num_items = [it for it in sc["items"] if it.get("k") == "text" and str(it.get("text", "")).strip() == "02"]
+        assert num_items and float(num_items[0]["size"]) >= 48
+
+    # All 3 themes must have distinct background colours and distinct item kind sets
+    assert len(set(bg_fills.values())) == 3, f"Section backgrounds should differ: {bg_fills}"
+    assert "line" in item_kinds["editorial_luxury"]
+    assert "ellipse" in item_kinds["bold_dark_tech"]
+    assert len({frozenset(v) for v in item_kinds.values()}) == 3, f"Item kind sets should differ: {item_kinds}"
