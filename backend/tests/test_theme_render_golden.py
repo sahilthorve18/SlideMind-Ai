@@ -169,3 +169,30 @@ def test_theme_golden_scenes_and_png_renders(app, theme_id):
                 assert any(lo < hi for lo, hi in extrema), f"{theme_id} slide {page_info['slide_number']} rendered blank"
         with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
             assert len(doc) == 5
+
+
+def test_vibrant_retro_modern_title_without_image_has_no_placeholder_card():
+    from services.deck.solver import build_scene
+
+    spec = {
+        "kind": "title",
+        "kicker": "Creator Story",
+        "title": "Tell Stories That Stick",
+        "tagline": "Expressive visual systems built for modern presenters.",
+        "blocks": [],
+    }
+    sc = build_scene(spec, "vibrant_retro_modern", idx=0, total=5, deck_title="Creator Deck")
+    assert_no_text_overlap(sc)
+
+    hero_texts = [it for it in sc["items"] if it.get("k") == "text" and float(it.get("y", 0)) < 6.5]
+    assert not any("slides" in str(it.get("text", "")).lower() for it in hero_texts), (
+        f"Unexpected 'slides' placeholder text in hero panel: {hero_texts}"
+    )
+    title_items = [it for it in hero_texts if "Tell Stories" in str(it.get("text", ""))]
+    assert title_items and float(title_items[0]["w"]) >= 9.0, "Expected full-width title when no photo is present"
+
+    footer_slide_count = [
+        it for it in sc["items"]
+        if it.get("k") == "text" and float(it.get("y", 0)) >= 6.7 and "5 slides" in str(it.get("text", "")).lower()
+    ]
+    assert footer_slide_count and float(footer_slide_count[0]["size"]) <= 13
