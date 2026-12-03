@@ -44,14 +44,140 @@ def judge(image_jpeg: bytes, message: str, topic: str) -> dict:
         return {"score": 0, "reason": "relevance check unavailable"}
 
 
-def attach_image(slide, image: dict, flag: bool = True) -> dict:
+def theme_mask_for_slide(theme_name: str | None, slide_kind: str = "content", slide_pos: int = 1) -> str | None:
+    """Return the creative image mask for a theme/slide combination, or None for unmasked rectangular framing."""
+    tid = str(theme_name or "").strip().lower()
+    if tid == "editorial_luxury":
+        return "arch"
+    if tid == "bold_dark_tech":
+        return "diagonal"
+    if tid == "vibrant_retro_modern":
+        if int(slide_pos or 1) >= 2 and slide_kind not in ("title", "section") and int(slide_pos) % 2 == 0:
+            return "polaroid"
+        return "blob"
+    return None
+
+
+def _strip_mask_fields(image: dict) -> dict:
+    """Return the clean unmasked image dict, restoring original_url if present."""
+    clean = {k: v for k, v in dict(image or {}).items() if k not in ("mask", "masked_url", "asset_id", "width", "height")}
+    if clean.get("original_url"):
+        clean["url"] = clean.pop("original_url")
+    return clean
+
+
+def _store_masked_asset(masked_png: bytes, owner_user_id: str, mask_type: str, title: str = "") -> dict | None:
+    """Persist a masked RGBA PNG as a VisualAsset with a signed /api/assets/... URL."""
+    import hashlib
+    import os
+    from flask import has_app_context
+    if not has_app_context() or not owner_user_id or not masked_png:
+        return None
+    try:
+        from PIL import Image
+        from database import db
+        from models import VisualAsset
+        from services import storage
+
+        with Image.open(io.BytesIO(masked_png)) as im:
+            mw, mh = im.size
+
+        content_hash = hashlib.sha256(masked_png).hexdigest()
+        existing = VisualAsset.query.filter_by(user_id=owner_user_id, content_hash=content_hash).first()
+        if existing:
+            signed = storage.absolute_asset_url(storage.build_secure_asset_url(existing.id, owner_user_id))
+            return {"url": signed, "asset_id": existing.id, "width": existing.width or mw, "height": existing.height or mh}
+
+        safe_name = f"masked_{mask_type}_{content_hash[:10]}.png"
+        storage_key, provider = storage.save_asset_file(
+            user_id=owner_user_id,
+            original_filename=safe_name,
+            data=masked_png,
+            content_type="image/png",
+        )
+        asset = VisualAsset(
+            user_id=owner_user_id,
+            filename=os.path.basename(storage_key),
+            original_filename=safe_name,
+            file_type="png",
+            mime_type="image/png",
+            size_bytes=len(masked_png),
+            content_hash=content_hash,
+            storage_key=storage_key,
+            storage_provider=provider,
+            width=mw,
+            height=mh,
+            aspect_ratio=round(mw / max(mh, 1), 3),
+            title=(title or f"Masked {mask_type} image")[:255],
+            tags=["masked", mask_type],
+            visual_category=f"masked_{mask_type}",
+        )
+        db.session.add(asset)
+        db.session.flush()
+        signed = storage.absolute_asset_url(storage.build_secure_asset_url(asset.id, owner_user_id))
+        return {"url": signed, "asset_id": asset.id, "width": mw, "height": mh}
+    except Exception as e:  # noqa: BLE001
+        log.warning("Failed storing masked %s asset: %s", mask_type, e)
+        return None
+
+
+def _apply_theme_mask(orig_image: dict, mask_type: str | None, owner_user_id: str | None, cache: dict | None = None) -> dict:
+    """Return unmasked image when mask_type is None, otherwise mask and persist as VisualAsset."""
+    if not mask_type:
+        return dict(orig_image)
+    orig_url = orig_image.get("url") or ""
+    cached = (cache or {}).get(mask_type)
+    if isinstance(cached, dict) and cached.get("url") and cached.get("original_url") == orig_url:
+        return dict(cached)
+    if not owner_user_id or not orig_url:
+        return dict(orig_image)
+    try:
+        from services.deck import image_masks, images
+        raw = images.image_bytes(orig_image, owner_user_id=owner_user_id)
+        if not raw:
+            return dict(orig_image)
+        masked_png = image_masks.apply_mask_bytes(raw, mask_type)
+        stored = _store_masked_asset(masked_png, owner_user_id, mask_type, title=orig_image.get("title") or "")
+        if not stored:
+            return dict(orig_image)
+        out = dict(orig_image)
+        out["original_url"] = orig_url
+        out["mask"] = mask_type
+        out["url"] = stored["url"]
+        out["asset_id"] = stored["asset_id"]
+        out["width"] = stored["width"]
+        out["height"] = stored["height"]
+        return out
+    except Exception as e:  # noqa: BLE001
+        log.warning("Image mask '%s' skipped: %s", mask_type, e)
+        return dict(orig_image)
+
+
+def attach_image(slide, image: dict, flag: bool = True, theme: str | None = None, owner_user_id: str | None = None) -> dict:
     """Write image to BOTH slide.content['image'] and content['spec']['image'] (for composed slides),
-    set visual_plan='photo' and layout='composed', and call flag_modified."""
+    preserving the unmasked original in original_image and applying any creative theme mask as a VisualAsset."""
     c = dict(slide.content or {})
-    c["image"] = image
-    if isinstance(c.get("spec"), dict):
-        spec = dict(c["spec"])
-        spec["image"] = image
+    orig_image = _strip_mask_fields(image)
+    c["original_image"] = dict(orig_image)
+
+    pres = getattr(slide, "presentation", None)
+    eff_theme = theme or ((getattr(pres, "settings", None) or {}).get("theme") if pres else None)
+    eff_uid = owner_user_id or (getattr(pres, "user_id", None) if pres else None)
+
+    spec_in = c.get("spec") if isinstance(c.get("spec"), dict) else None
+    slide_kind = (spec_in or {}).get("kind") or ("title" if getattr(slide, "position", 1) == 1 else "content")
+    mask_type = theme_mask_for_slide(eff_theme, slide_kind, getattr(slide, "position", 1))
+    cache = c.get("masked_images") if isinstance(c.get("masked_images"), dict) else {}
+    final_image = _apply_theme_mask(orig_image, mask_type, eff_uid, cache=cache)
+    if mask_type and final_image.get("mask") == mask_type:
+        cache = {**cache, mask_type: final_image}
+        c["masked_images"] = cache
+
+    c["image"] = final_image
+    if spec_in is not None:
+        spec = dict(spec_in)
+        spec["image"] = final_image
+        spec["original_image"] = dict(orig_image)
         spec["visual_plan"] = "photo"
         c["spec"] = spec
         c["layout"] = "composed"
@@ -62,6 +188,18 @@ def attach_image(slide, image: dict, flag: bool = True) -> dict:
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(slide, "content")
     return c
+
+
+def remask_presentation_images(presentation, flag: bool = True) -> None:
+    """Re-apply the presentation's active theme mask (or restore clean originals) across all image slides."""
+    theme = (getattr(presentation, "settings", None) or {}).get("theme")
+    uid = getattr(presentation, "user_id", None)
+    for slide in sorted(getattr(presentation, "slides", []) or [], key=lambda s: getattr(s, "position", 0)):
+        c = dict(slide.content or {})
+        spec = c.get("spec") if isinstance(c.get("spec"), dict) else {}
+        orig = c.get("original_image") or spec.get("original_image") or c.get("image") or spec.get("image")
+        if isinstance(orig, dict) and orig.get("url"):
+            attach_image(slide, orig, flag=flag, theme=theme, owner_user_id=uid)
 
 
 def pick_image(message: str, query: str, topic: str, used_urls: set, user_id: str | None) -> dict | None:

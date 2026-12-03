@@ -79,9 +79,15 @@ def refresh_content_asset_urls(content: dict | None, owner_user_id: str | None) 
     out = copy.deepcopy(content)
     if out.get("image") is not None:
         out["image"] = _refresh_image_ref(out["image"], owner_user_id)
+    if out.get("original_image") is not None:
+        out["original_image"] = _refresh_image_ref(out["original_image"], owner_user_id)
+    if isinstance(out.get("masked_images"), dict):
+        out["masked_images"] = {k: _refresh_image_ref(v, owner_user_id) for k, v in out["masked_images"].items()}
     if isinstance(out.get("spec"), dict):
         if out["spec"].get("image") is not None:
             out["spec"]["image"] = _refresh_image_ref(out["spec"]["image"], owner_user_id)
+        if out["spec"].get("original_image") is not None:
+            out["spec"]["original_image"] = _refresh_image_ref(out["spec"]["original_image"], owner_user_id)
         if isinstance(out["spec"].get("blocks"), list):
             for b in out["spec"]["blocks"]:
                 if isinstance(b, dict) and b.get("type") == "image" and b.get("src") is not None:

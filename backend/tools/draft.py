@@ -640,6 +640,8 @@ def apply_design_theme(ctx, a):
     from sqlalchemy.orm.attributes import flag_modified
     p.settings = {**(p.settings or {}), "theme": theme}
     flag_modified(p, "settings")
+    from services.deck import visuals
+    visuals.remask_presentation_images(p, flag=True)
     _commit(p, f"theme {theme}")
     return {"theme": theme, **_sync_note(p)}
 
@@ -823,11 +825,12 @@ def auto_populate_visuals(ctx, a):
     used_urls: set[str] = set()
     for sl in ordered:
         c_sl = sl.content or {}
-        if isinstance(c_sl.get("image"), dict) and c_sl["image"].get("url"):
-            used_urls.add(c_sl["image"]["url"])
         sp_sl = c_sl.get("spec") if isinstance(c_sl.get("spec"), dict) else {}
-        if isinstance(sp_sl.get("image"), dict) and sp_sl["image"].get("url"):
-            used_urls.add(sp_sl["image"]["url"])
+        for img_cand in (c_sl.get("image"), c_sl.get("original_image"), sp_sl.get("image"), sp_sl.get("original_image")):
+            if isinstance(img_cand, dict):
+                for u_key in ("url", "original_url"):
+                    if img_cand.get(u_key):
+                        used_urls.add(img_cand[u_key])
 
     enriched = 0
     slide_results = []

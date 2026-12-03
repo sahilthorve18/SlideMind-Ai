@@ -975,6 +975,9 @@ def restore_presentation_version(pid, vid):
             content=copy.deepcopy(sl.get("content") or {}),
             speaker_notes=sl.get("notes") if sl.get("notes") is not None else sl.get("speaker_notes"),
         ))
+    db.session.flush()
+    from services.deck import visuals
+    visuals.remask_presentation_images(p, flag=True)
     db.session.commit()
     db.session.refresh(p)
     sync_result = _sync_google_if_needed(p, g.user)
