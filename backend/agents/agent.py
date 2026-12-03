@@ -19,6 +19,19 @@ log = logging.getLogger(__name__)
 
 MAX_STEPS = 10
 
+MUTATING_EDIT_TOOLS = frozenset({
+    "edit_existing_slide",
+    "respec_slide",
+    "add_slide",
+    "delete_slide",
+    "reorder_slides",
+    "apply_design_theme",
+    "auto_populate_visuals",
+    "generate_diagram",
+    "generate_chart",
+    "add_speaker_notes",
+})
+
 AGENT_PROMPT = """You are SlideMind AI, an autonomous assistant that researches, art-directs and builds visually stunning, modern 2026-style presentations.
 
 Conversational Behavior & Greetings:
@@ -116,21 +129,45 @@ def run_agent(
     deep_research: bool = False,
     density: str = "detailed",
     max_steps: int = MAX_STEPS,
+    require_edit_action: bool = False,
 ) -> str:
     """Returns the final assistant text. ctx.citations / ctx.calls are filled as a side effect."""
     from google.genai import errors, types
 
     client = gemini._client()
-    models = gemini.get_model_candidates()
-    current_model = models[0]
+    models = list(gemini.get_model_candidates())
+    if active_presentation_id or require_edit_action:
+        planner_model = current_app.config.get("PLANNER_MODEL") if current_app else None
+        if planner_model:
+            models = [planner_model] + [m for m in models if m != planner_model]
     system = build_system_prompt(ctx.user_id, active_presentation_id, preferred_style, deep_research, density=density)
-    config = types.GenerateContentConfig(
-        system_instruction=system,
-        temperature=0.4,
-        tools=[types.Tool(function_declarations=registry.declarations())],
-        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),  # we run the loop and the logging
-    )
+    tool_declarations = [types.Tool(function_declarations=registry.declarations())]
     contents = gemini.build_contents(history)
+
+    def _build_config(force_tool: bool = False):
+        cfg_kwargs = {
+            "system_instruction": system,
+            "temperature": 0.4,
+            "tools": tool_declarations,
+            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),  # we run the loop and the logging
+        }
+        if force_tool and hasattr(types, "ToolConfig") and hasattr(types, "FunctionCallingConfig"):
+            cfg_kwargs["tool_config"] = types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(mode="ANY")
+            )
+        return types.GenerateContentConfig(**cfg_kwargs)
+
+    def _has_succeeded_edit() -> bool:
+        return any(
+            isinstance(c, dict) and c.get("name") in MUTATING_EDIT_TOOLS and c.get("status") == "success"
+            for c in (ctx.calls or [])
+        )
+
+    def _has_attempted_edit() -> bool:
+        return any(
+            isinstance(c, dict) and c.get("name") in MUTATING_EDIT_TOOLS
+            for c in (ctx.calls or [])
+        )
 
     def call(cfg):
         """Make a Gemini API call with retry logic and fallback models."""
@@ -143,11 +180,39 @@ def run_agent(
 
         return gemini.call_with_model_fallback(_run, candidates=models, caller="run_agent")
 
+    force_tool_next = bool(require_edit_action)
+    nudges = 0
     for step in range(max_steps):
-        resp = call(config)
+        step_config = _build_config(force_tool=force_tool_next and not _has_succeeded_edit())
+        force_tool_next = False
+        resp = call(step_config)
         fcalls = list(getattr(resp, "function_calls", None) or [])
         if not fcalls:
             text = (getattr(resp, "text", None) or "").strip()
+            if require_edit_action and not _has_succeeded_edit() and nudges < 2 and step < max_steps - 1:
+                nudges += 1
+                if text:
+                    contents.append(types.Content(role="model", parts=[types.Part.from_text(text=text)]))
+                attempted = _has_attempted_edit()
+                nudge_msg = (
+                    "The previous editing tool call failed and no changes were applied to the presentation yet. "
+                    "Call the appropriate editing tool with corrected arguments (e.g. edit_existing_slide, "
+                    "respec_slide, add_slide, delete_slide, reorder_slides, apply_design_theme, "
+                    "auto_populate_visuals, generate_chart, generate_diagram, or add_speaker_notes), "
+                    "or if the requested edit is impossible explain the exact error without claiming changes succeeded."
+                    if attempted
+                    else
+                    "You have NOT applied any changes to the presentation yet (no presentation editing tool was called). "
+                    "Do NOT answer with suggestions or claim you updated slides. Call an editing tool now "
+                    "(edit_existing_slide, respec_slide, add_slide, delete_slide, reorder_slides, apply_design_theme, "
+                    "auto_populate_visuals, generate_chart, generate_diagram, or add_speaker_notes) to actually modify the deck."
+                )
+                contents.append(types.Content(role="user", parts=[types.Part.from_text(text=nudge_msg)]))
+                if not attempted:
+                    force_tool_next = True
+                continue
+            if require_edit_action and not _has_attempted_edit():
+                raise gemini.GeminiError("Could not apply changes to the presentation automatically. Please specify which slide or change you want.")
             if not text:
                 raise gemini.GeminiError("The AI service returned an empty response (it may have been filtered).")
             return text
@@ -161,7 +226,7 @@ def run_agent(
 
     # Step budget exhausted: ask for a final answer with tools disabled so we still reply honestly.
     contents.append(types.Content(role="user", parts=[types.Part.from_text(
-        text="Stop calling tools now. Summarise what you completed, what is still unfinished, and what the user should do next.")]))
+        text="Stop calling tools now. Summarise only tool changes that actually succeeded, what failed or is still unfinished, and what the user should do next.")]))
     resp = call(types.GenerateContentConfig(system_instruction=system, temperature=0.4))
     text = (getattr(resp, "text", None) or "").strip()
     if not text:

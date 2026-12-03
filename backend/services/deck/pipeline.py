@@ -569,10 +569,10 @@ def respec_slide(p: Presentation, slide: Slide, instructions: str) -> tuple[bool
     }
     story = {"deck_title": p.title, "archetype": (p.settings or {}).get("archetype", "explain")}
 
-    # Allow numbers and phrasing explicitly provided by the user in their edit instructions
-    user_context = f"{p.title} {instructions}"
-    source_text = " ".join(f["claim"] for f in facts) + " " + instructions
     cur_snapshot = json.dumps({"title": slide.title, "tagline": cur.get("tagline", ""), "blocks": cur.get("blocks", []), "notes": slide.speaker_notes or ""})[:2000]
+    # Allow numbers and phrasing already present on this slide as well as user edit instructions
+    user_context = f"{p.title} {instructions} {cur_snapshot}"
+    source_text = " ".join(f["claim"] for f in facts) + " " + instructions + " " + cur_snapshot
 
     sp = None
     errs = []
@@ -620,6 +620,7 @@ def respec_slide(p: Presentation, slide: Slide, instructions: str) -> tuple[bool
         content["tagline"] = spec["tagline"]
     if sp.get("title"):
         slide.title = str(sp["title"])[:250]
+    spec["title"] = slide.title
     if sp.get("notes"):
         slide.speaker_notes = str(sp["notes"])[:3000]
     slide.content = dict(content)

@@ -120,16 +120,19 @@ DECK_SPECIFIC_TARGET_PATTERN = re.compile(
 EDIT_IMPERATIVE_VERBS = (
     r"(change|update|edit|rewrite|modify|replace|swap|fix|adjust|shorten|expand|"
     r"rephrase|reword|improve|revise|enhance|restyle|reorganize|reorder|move|delete|remove|drop|cut|"
-    r"make|translate|convert|turn|simplify|condense|elaborate|polish|tighten|reformat|redesign|add|include|insert)"
+    r"make|translate|convert|turn|simplify|condense|elaborate|polish|tighten|reformat|redesign|add|include|insert|"
+    r"put|use|apply|set|switch|redo|rework|regenerate|recreate|focus|highlight|emphasize|emphasise|"
+    r"rename|retitle|trim|split|merge|combine|compare|keep|append|mention|cover)"
 )
 
 EDIT_TARGETS = (
     r"(slide\s*\d+|slides\s*\d+|first\s+slide|last\s+slide|next\s+slide|previous\s+slide|"
     r"this\s+slide|current\s+slide|all\s+slides|slides|presentation|deck|ppt|it|"
-    r"title|headline|subtitle|tagline|image|photo|picture|graphic|visual|visuals|"
-    r"bullet|bullets|bullet\s*points?|speaker\s*notes?|notes|theme|style|color|"
-    r"layout|font|spacing|diagram|chart|header|footer|cards?|steps?|timeline|table|matrix|"
-    r"tone|audience|focus|wording|content|text|details|examples|data|metrics|numbers|stats|pricing)"
+    r"titles?|headlines?|subtitle|taglines?|images?|photos?|pictures?|graphics?|visuals?|"
+    r"bullet\s*points?|bullets?|points?|speaker\s*notes?|notes|themes?|styles?|colors?|colours?|palette|background|"
+    r"layouts?|fonts?|spacing|diagrams?|charts?|headers?|footers?|cards?|steps?|timeline|tables?|matrix|"
+    r"tone|audience|focus|wording|content|text|details?|examples?|data|metrics?|numbers?|stats?|figures?|pricing|"
+    r"comparison|summary|conclusion|intro|introduction|agenda|overview|headings?|sections?|language|design|formatting)"
 )
 
 EDIT_ADD_SLIDE_PATTERN = re.compile(
@@ -142,8 +145,8 @@ EDIT_ADD_SLIDE_PATTERN = re.compile(
 EDIT_ACTION_PATTERN = re.compile(
     rf"\b{EDIT_IMPERATIVE_VERBS}\b.*?\b{EDIT_TARGETS}\b|"
     rf"\b{EDIT_TARGETS}\b.*?\b{EDIT_IMPERATIVE_VERBS}\b|"
-    r"\bmake\s+(the\s+|this\s+)?(presentation|deck|ppt|slides?|it)\s+(more\s+|less\s+)?(professional|concise|short|shorter|brief|detailed|modern|executive|clean|engaging|dark|light|colorful|visual|simple|simpler|technical|persuasive|punchy|clear|clearer|better)\b|"
-    r"\bchange\s+(the\s+)?(theme|tone|style|audience|focus)\b|"
+    r"\bmake\s+(the\s+|this\s+)?(presentation|deck|ppt|slides?|it)\s+(more\s+|less\s+)?(professional|concise|short|shorter|brief|detailed|modern|executive|clean|engaging|dark|light|colorful|visual|simple|simpler|technical|persuasive|punchy|clear|clearer|better|minimal|bold|academic|formal|casual|friendly|creative|vibrant|compact)\b|"
+    r"\b(change|switch|set|use|apply)\s+(the\s+)?(theme|tone|style|audience|focus|colors?|colours?|palette|background|layout|font|language)\b|"
     r"\bapply\s+(the\s+)?(theme|design\s+system)\b",
     re.IGNORECASE,
 )
