@@ -188,3 +188,98 @@ def test_theme_masking_lifecycle_scene_and_exporters(app):
         s1_sw = Slide.query.filter_by(presentation_id=p.id, position=1).first()
         assert s1_sw.content["image"]["url"] == orig_url
         assert "mask" not in s1_sw.content["image"]
+
+
+def test_masked_asset_excluded_from_library_and_quota_but_loads_via_signed_url_and_cleans_up(app):
+    """Task 17d: masked_* derived assets are hidden from /api/assets & quota, serve via signed URL, and clean up."""
+    from routes.assets import user_asset_quota_bytes
+    from services.deck import visuals
+    from services import storage
+    from utils.http import _serializer
+
+    with app.app_context():
+        u = User(email="mask_cleanup@test.com")
+        db.session.add(u)
+        db.session.flush()
+
+        # Upload 1 normal user photo
+        buf = io.BytesIO(); Image.new('RGB', (400, 300), (190, 90, 60)).save(buf, format='PNG'); raw_png = buf.getvalue()
+        skey, prov = storage.save_asset_file(u.id, "user_photo.png", raw_png, "image/png")
+        orig_asset = VisualAsset(
+            user_id=u.id,
+            filename="user_photo.png",
+            original_filename="user_photo.png",
+            file_type="png",
+            mime_type="image/png",
+            size_bytes=len(raw_png),
+            content_hash="orig_mask_cleanup_hash",
+            storage_key=skey,
+            storage_provider=prov,
+            width=400,
+            height=300,
+            aspect_ratio=1.333,
+            visual_category="general",
+        )
+        db.session.add(orig_asset)
+        db.session.flush()
+        orig_url = storage.absolute_asset_url(storage.build_secure_asset_url(orig_asset.id, u.id))
+
+        p = Presentation(user_id=u.id, title="Cleanup Deck", settings={"theme": "editorial_luxury"})
+        db.session.add(p)
+        db.session.flush()
+        sl = Slide(
+            presentation_id=p.id,
+            position=1,
+            title="Hero",
+            content={"layout": "composed", "spec": {"kind": "title", "title": "Hero", "blocks": []}},
+        )
+        db.session.add(sl)
+        db.session.commit()
+
+        visuals.attach_image(sl, {"url": orig_url, "asset_id": orig_asset.id, "title": "Hero"}, flag=True)
+        db.session.commit()
+
+        masked_asset_id = sl.content["image"]["asset_id"]
+        masked_url = sl.content["image"]["url"]
+        assert masked_asset_id != orig_asset.id
+        masked_row = db.session.get(VisualAsset, masked_asset_id)
+        assert masked_row is not None and masked_row.visual_category == "masked_arch"
+
+        # 1. Quota excludes derived masked asset
+        assert user_asset_quota_bytes(u.id) == len(raw_png)
+
+        # 2. GET /api/assets excludes derived masked asset
+        client = app.test_client()
+        auth_h = {"Authorization": f"Bearer {_serializer().dumps({'uid': u.id})}"}
+        r_list = client.get("/api/assets", headers=auth_h)
+        assert r_list.status_code == 200
+        listed_ids = [item["id"] for item in r_list.get_json()["data"]]
+        assert orig_asset.id in listed_ids
+        assert masked_asset_id not in listed_ids
+
+        # 3. Signed asset URL still loads the masked PNG cleanly (even without Bearer header)
+        rel_signed = masked_url.split("/api/assets/", 1)[1]
+        r_view = client.get(f"/api/assets/{rel_signed}")
+        assert r_view.status_code == 200
+        assert r_view.mimetype == "image/png"
+        assert r_view.data.startswith(b"\x89PNG")
+
+        # 4. Switching theme to swiss_minimal makes the arch mask obsolete and deletes it
+        p.settings = {**(p.settings or {}), "theme": "swiss_minimal"}
+        visuals.remask_presentation_images(p, flag=True)
+        db.session.commit()
+        assert db.session.get(VisualAsset, masked_asset_id) is None
+        assert db.session.get(VisualAsset, orig_asset.id) is not None
+
+        # 5. Deleting presentation cleans up derived assets
+        p.settings = {**(p.settings or {}), "theme": "bold_dark_tech"}
+        visuals.remask_presentation_images(p, flag=True)
+        db.session.commit()
+        diag_id = sl.content["image"]["asset_id"]
+        assert db.session.get(VisualAsset, diag_id) is not None
+        deleted = visuals.cleanup_presentation_derived_assets(p)
+        db.session.delete(p)
+        db.session.commit()
+        assert deleted == 1
+        assert db.session.get(VisualAsset, diag_id) is None
+        assert db.session.get(VisualAsset, orig_asset.id) is not None
