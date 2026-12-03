@@ -860,6 +860,8 @@ def edit_presentation():
         if not pos or not isinstance(pos, int) or not 1 <= pos <= len(p.slides):
             return fail("invalid_request", f"slide_position must be between 1 and {len(p.slides)}.")
         target = sorted(p.slides, key=lambda x: x.position)[pos - 1]
+        from services.deck import visuals as _deck_visuals
+        _deck_visuals.cleanup_slide_derived_assets(target)
         db.session.delete(target)
         db.session.flush()
         db.session.refresh(p)

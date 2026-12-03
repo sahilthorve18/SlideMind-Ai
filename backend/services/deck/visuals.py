@@ -190,16 +190,117 @@ def attach_image(slide, image: dict, flag: bool = True, theme: str | None = None
     return c
 
 
+
+def _slide_asset_ids(slide) -> set[str]:
+    """Extract all asset_ids referenced by a slide (active image, spec image, and masked_images cache)."""
+    ids: set[str] = set()
+    c = slide.content if isinstance(getattr(slide, "content", None), dict) else {}
+    for img in (c.get("image"), (c.get("spec") or {}).get("image") if isinstance(c.get("spec"), dict) else None):
+        if isinstance(img, dict) and img.get("asset_id"):
+            ids.add(str(img["asset_id"]))
+    cache = c.get("masked_images")
+    if isinstance(cache, dict):
+        for entry in cache.values():
+            if isinstance(entry, dict) and entry.get("asset_id"):
+                ids.add(str(entry["asset_id"]))
+    return ids
+
+
+def delete_unused_derived_assets(
+    user_id: str | None,
+    candidate_ids: set[str],
+    exclude_slide_ids: set[str] | None = None,
+    exclude_presentation_id: str | None = None,
+) -> int:
+    """Delete derived (visual_category='masked_*') VisualAssets that are no longer referenced by any slide."""
+    if not user_id or not candidate_ids:
+        return 0
+    try:
+        from database import db
+        from models import Presentation, Slide, VisualAsset
+        from services import storage
+
+        excl_slides = set(exclude_slide_ids or ())
+        # Collect still-referenced asset IDs across the user's remaining slides
+        referenced: set[str] = set()
+        q = (
+            Slide.query.join(Presentation, Slide.presentation_id == Presentation.id)
+            .filter(Presentation.user_id == user_id)
+        )
+        if exclude_presentation_id:
+            q = q.filter(Presentation.id != exclude_presentation_id)
+        for sl in q.all():
+            if sl.id in excl_slides:
+                continue
+            referenced |= _slide_asset_ids(sl)
+
+        deleted = 0
+        for aid in list(candidate_ids):
+            if aid in referenced:
+                continue
+            asset = VisualAsset.query.filter_by(id=aid, user_id=user_id).first()
+            if not asset:
+                continue
+            cat = (asset.visual_category or "").lower()
+            if not cat.startswith("masked_"):
+                continue
+            try:
+                storage.delete_asset_file(asset.storage_key, asset.storage_provider)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Failed deleting derived asset file %s: %s", aid, e)
+            db.session.delete(asset)
+            deleted += 1
+        if deleted:
+            db.session.flush()
+        return deleted
+    except Exception as e:  # noqa: BLE001
+        log.warning("Derived asset cleanup failed: %s", e)
+        return 0
+
+
+def cleanup_slide_derived_assets(slide) -> int:
+    """Delete any derived masked_* assets owned solely by this slide."""
+    pres = getattr(slide, "presentation", None)
+    uid = getattr(pres, "user_id", None) if pres else None
+    return delete_unused_derived_assets(uid, _slide_asset_ids(slide), exclude_slide_ids={slide.id})
+
+
+def cleanup_presentation_derived_assets(presentation) -> int:
+    """Delete any derived masked_* assets owned solely by slides in this presentation."""
+    uid = getattr(presentation, "user_id", None)
+    cands: set[str] = set()
+    for sl in getattr(presentation, "slides", []) or []:
+        cands |= _slide_asset_ids(sl)
+    return delete_unused_derived_assets(uid, cands, exclude_presentation_id=presentation.id)
+
+
 def remask_presentation_images(presentation, flag: bool = True) -> None:
-    """Re-apply the presentation's active theme mask (or restore clean originals) across all image slides."""
+    """Re-apply the presentation's active theme mask (or restore clean originals) across all image slides,
+    and delete any derived masked_* assets made obsolete by the theme change."""
     theme = (getattr(presentation, "settings", None) or {}).get("theme")
     uid = getattr(presentation, "user_id", None)
-    for slide in sorted(getattr(presentation, "slides", []) or [], key=lambda s: getattr(s, "position", 0)):
+    old_ids: set[str] = set()
+    slides_list = sorted(getattr(presentation, "slides", []) or [], key=lambda s: getattr(s, "position", 0))
+    for slide in slides_list:
+        old_ids |= _slide_asset_ids(slide)
         c = dict(slide.content or {})
         spec = c.get("spec") if isinstance(c.get("spec"), dict) else {}
         orig = c.get("original_image") or spec.get("original_image") or c.get("image") or spec.get("image")
         if isinstance(orig, dict) and orig.get("url"):
+            # Clear obsolete mask cache entries before re-attaching under the new theme
+            slide_kind = (spec or {}).get("kind") or ("title" if getattr(slide, "position", 1) == 1 else "content")
+            new_mask = theme_mask_for_slide(theme, slide_kind, getattr(slide, "position", 1))
+            cache = c.get("masked_images")
+            if isinstance(cache, dict):
+                kept = {k: v for k, v in cache.items() if new_mask and k == new_mask}
+                if kept:
+                    c["masked_images"] = kept
+                else:
+                    c.pop("masked_images", None)
+                slide.content = c
             attach_image(slide, orig, flag=flag, theme=theme, owner_user_id=uid)
+    if old_ids and uid:
+        delete_unused_derived_assets(uid, old_ids)
 
 
 def pick_image(message: str, query: str, topic: str, used_urls: set, user_id: str | None) -> dict | None:

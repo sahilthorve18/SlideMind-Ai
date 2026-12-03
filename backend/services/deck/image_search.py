@@ -367,7 +367,10 @@ def retrieve_image_candidates(
             from models import VisualAsset
             from services import storage
 
-            user_assets = VisualAsset.query.filter_by(user_id=user_id).all()
+            from sqlalchemy import or_
+            user_assets = VisualAsset.query.filter_by(user_id=user_id).filter(
+                or_(VisualAsset.visual_category.is_(None), ~VisualAsset.visual_category.like('masked_%'))
+            ).all()
             query_tokens = set(" ".join(brief.search_keywords + brief.key_concepts).lower().split())
 
             for ua in user_assets:

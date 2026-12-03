@@ -483,6 +483,8 @@ def delete_slide(ctx, a):
         raise ToolError("Cannot delete the last remaining slide.")
     s = get_slide(p, a["slide_number"])
     title = s.title
+    from services.deck import visuals as _deck_visuals
+    _deck_visuals.cleanup_slide_derived_assets(s)
     db.session.delete(s)
     db.session.flush()
     p.slides.remove(s) if s in p.slides else None

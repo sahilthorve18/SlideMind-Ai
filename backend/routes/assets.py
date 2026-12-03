@@ -26,6 +26,35 @@ ALLOWED_IMAGE_TYPES = {
 }
 
 
+DERIVED_CATEGORY_PREFIX = "masked_"
+
+
+def is_derived_asset(asset: VisualAsset) -> bool:
+    """Derived assets (e.g. theme-masked PNGs) use visual_category='masked_*' with no schema migration."""
+    cat = (getattr(asset, "visual_category", None) or "").lower()
+    return cat.startswith(DERIVED_CATEGORY_PREFIX)
+
+
+def _non_derived_filter():
+    from sqlalchemy import or_
+    return or_(
+        VisualAsset.visual_category.is_(None),
+        ~VisualAsset.visual_category.like(f"{DERIVED_CATEGORY_PREFIX}%"),
+    )
+
+
+def user_asset_quota_bytes(user_id: str) -> int:
+    """Total storage bytes counted against a user's visual-asset quota (excludes derived masked_* assets)."""
+    from sqlalchemy import func
+    total = (
+        db.session.query(func.coalesce(func.sum(VisualAsset.size_bytes), 0))
+        .filter(VisualAsset.user_id == user_id)
+        .filter(_non_derived_filter())
+        .scalar()
+    )
+    return int(total or 0)
+
+
 def _asset_dict(a: VisualAsset) -> Dict[str, Any]:
     secure_url = storage.absolute_asset_url(storage.build_secure_asset_url(a.id, a.user_id))
     return {
@@ -144,10 +173,12 @@ def upload_asset():
 @bp.get("")
 @require_auth
 def list_assets():
-    """Lists all visual assets uploaded by the authenticated user."""
+    """Lists user-uploaded visual assets, excluding internal derived (masked_*) assets."""
     category = request.args.get("category")
-    q = VisualAsset.query.filter_by(user_id=g.user.id)
+    q = VisualAsset.query.filter_by(user_id=g.user.id).filter(_non_derived_filter())
     if category:
+        if category.lower().startswith(DERIVED_CATEGORY_PREFIX):
+            return ok([])
         q = q.filter_by(visual_category=category)
     assets = q.order_by(VisualAsset.created_at.desc()).all()
     return ok([_asset_dict(a) for a in assets])
