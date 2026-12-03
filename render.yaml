@@ -35,6 +35,20 @@ services:
         sync: false
       - key: FRONTEND_ORIGINS
         sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: UNSPLASH_ACCESS_KEY
+        sync: false
+      - key: PEXELS_API_KEY
+        sync: false
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        value: us-east-1
+      - key: GCS_BUCKET
+        sync: false
 
 databases:
   - name: slidemind-db

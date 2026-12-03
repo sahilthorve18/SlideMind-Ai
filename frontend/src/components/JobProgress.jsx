@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { api } from '../services/api'
 
-export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) {
+export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled, onRetry }) {
   const [job, setJob] = useState(null)
   const [netError, setNetError] = useState(false)
   const doneRef = useRef(false)
@@ -25,9 +25,10 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
         if (eventSource) eventSource.close()
         return onDone?.(j.result)
       }
-      if (j.status === 'cancelled') {
+      if (j.status === 'cancelled' && !doneRef.current) {
+        doneRef.current = true
         if (eventSource) eventSource.close()
-        return
+        return onCancelled?.(j)
       }
       if (j.status === 'failed') {
         if (eventSource) eventSource.close()
@@ -95,17 +96,20 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
   }, [jobId])
 
   const failed = job?.status === 'failed'
+  const cancelled = job?.status === 'cancelled'
   const isEdit = (job?.kind || kind) === 'edit_presentation'
   return (
     <div className="mx-auto w-full max-w-xl space-y-4 p-4">
       <h2 className="text-xl font-semibold text-[#F4E6D3]">
         {failed
           ? (isEdit ? 'Failed to apply changes' : 'Generation failed')
-          : (isEdit ? 'Updating your presentation' : 'Generating your presentation')}
+          : cancelled
+            ? (isEdit ? 'Editing cancelled' : 'Generation cancelled')
+            : (isEdit ? 'Updating your presentation' : 'Generating your presentation')}
       </h2>
       <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
         <div
-          className={`h-full transition-all duration-500 ${failed ? 'bg-red-500' : 'bg-[#F28C28]'}`}
+          className={`h-full transition-all duration-500 ${failed ? 'bg-red-500' : cancelled ? 'bg-amber-500' : 'bg-[#F28C28]'}`}
           style={{ width: `${job?.progress ?? (isEdit ? 15 : 2)}%` }}
         />
       </div>
@@ -127,13 +131,29 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onRetry }) 
             )}
           </li>
         ))}
-        {!failed && job && (
+        {!failed && !cancelled && job && (
           <li className="flex items-center gap-2 text-[#F28C28]">
             <Loader2 size={14} className="animate-spin shrink-0" />
             <span>{isEdit ? 'Applying edits to slides…' : 'Working…'}</span>
           </li>
         )}
       </ul>
+      {cancelled && (
+        <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-400" />
+            <span>{job?.result?.summary || job?.error || 'Cancelled by user.'}</span>
+          </div>
+          {onRetry && (
+            <button
+              onClick={onRetry}
+              className="rounded-lg bg-[#F28C28] px-3 py-1.5 text-[#101114] text-xs font-semibold cursor-pointer hover:bg-[#F28C28]/90 transition"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
       {failed && (
         <div className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
           <div className="flex items-start gap-2">

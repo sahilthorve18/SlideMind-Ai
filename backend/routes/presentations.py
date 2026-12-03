@@ -34,6 +34,14 @@ def _preview_content(s, p):
     return refresh_content_asset_urls(s.content, p.user_id)
 
 
+def _record_version(p: Presentation, reason: str, ensure_baseline: bool = False):
+    """Record a full PresentationVersion snapshot (title, settings, and all slides)."""
+    from tools.draft import _snapshot
+    if ensure_baseline and not p.versions:
+        _snapshot(p, "initial state")
+    _snapshot(p, reason)
+
+
 @bp.get("/presentation/<pid>")
 @require_auth
 def get_presentation(pid):
@@ -279,10 +287,7 @@ def select_slide_visual(pid, pos):
 
     from services.deck import visuals
     visuals.attach_image(target_slide, image_data, flag=True)
-    db.session.add(PresentationVersion(
-        presentation_id=p.id, version_number=len(p.versions) + 1,
-        reason=f"visual select slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
-    ))
+    _record_version(p, f"visual select slide {pos}")
     db.session.commit()
     _sync_google_if_needed(p, g.user)
     ordered = sorted(p.slides, key=lambda sl: sl.position)
@@ -321,10 +326,7 @@ def remove_slide_visual(pid, pos):
 
     target_slide.content = content
     flag_modified(target_slide, "content")
-    db.session.add(PresentationVersion(
-        presentation_id=p.id, version_number=len(p.versions) + 1,
-        reason=f"visual remove slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
-    ))
+    _record_version(p, f"visual remove slide {pos}")
     db.session.commit()
     _sync_google_if_needed(p, g.user)
     ordered = sorted(p.slides, key=lambda sl: sl.position)
@@ -381,10 +383,7 @@ def switch_slide_to_diagram(pid, pos):
 
     target_slide.content = content
     flag_modified(target_slide, "content")
-    db.session.add(PresentationVersion(
-        presentation_id=p.id, version_number=len(p.versions) + 1,
-        reason=f"switch diagram slide {pos}", snapshot={"title": p.title, "slides": len(p.slides)}
-    ))
+    _record_version(p, f"switch diagram slide {pos}")
     db.session.commit()
     _sync_google_if_needed(p, g.user)
     ordered = sorted(p.slides, key=lambda sl: sl.position)
@@ -730,10 +729,15 @@ def edit_presentation():
             modified = True
 
         if "blocks" in data and isinstance(data["blocks"], list):
+            from services.deck.adapter import plain_bullets
             from services.deck.blocks import normalize_blocks
-            spec["blocks"] = normalize_blocks(data["blocks"])
+            norm_blocks = normalize_blocks(data["blocks"])
+            spec["blocks"] = norm_blocks
             content["spec"] = spec
             content["layout"] = "composed"
+            pb = plain_bullets(spec)
+            if pb:
+                content["bullets"] = [{"text": t, "source_ids": []} for t in pb]
             modified = True
         elif "bullets" in data and isinstance(data["bullets"], list):
             bullets_list = [str(t).strip()[:300] for t in data["bullets"][:10] if str(t).strip()]
@@ -861,10 +865,7 @@ def edit_presentation():
         return fail("invalid_request", f"Unknown action '{action}'.")
 
     if modified:
-        n = len(p.versions) + 1
-        db.session.add(PresentationVersion(
-            presentation_id=p.id, version_number=n, reason=f"edit: {action}",
-            snapshot={"title": p.title, "slides": len(p.slides)}))
+        _record_version(p, f"edit: {action}")
         db.session.commit()
 
     sync_result = _sync_google_if_needed(p, g.user) if should_sync else {"synced": False}
@@ -894,5 +895,83 @@ def sync_presentation(pid):
     if not sync_result.get("synced"):
         return fail("sync_failed", sync_result.get("error", "Google sync failed."), 502)
     return ok({"presentation_id": p.id, "google_url": p.google_url, "sync": sync_result})
+
+
+@bp.get("/presentation/<pid>/versions")
+@require_auth
+def list_presentation_versions(pid):
+    """List saved snapshots for undo/version restore."""
+    p = _own(pid)
+    if not p:
+        return fail("not_found", "Presentation not found.", 404)
+    versions = (
+        PresentationVersion.query.filter_by(presentation_id=p.id)
+        .order_by(PresentationVersion.version_number.desc())
+        .limit(30)
+        .all()
+    )
+    items = []
+    for v in versions:
+        snap = v.snapshot if isinstance(v.snapshot, dict) else {}
+        slides_snap = snap.get("slides")
+        items.append({
+            "id": v.id,
+            "version_number": v.version_number,
+            "reason": v.reason or "saved revision",
+            "title": snap.get("title") or p.title,
+            "slide_count": len(slides_snap) if isinstance(slides_snap, list) else (slides_snap if isinstance(slides_snap, int) else len(p.slides)),
+            "restorable": isinstance(slides_snap, list),
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        })
+    return ok({"versions": items})
+
+
+@bp.post("/presentation/<pid>/versions/<vid>/restore")
+@require_auth
+def restore_presentation_version(pid, vid):
+    """Restore a presentation to a previous full snapshot."""
+    import copy
+    from datetime import datetime, timezone
+
+    p = _own(pid)
+    if not p:
+        return fail("not_found", "Presentation not found.", 404)
+    v = PresentationVersion.query.filter_by(id=vid, presentation_id=p.id).first()
+    if not v:
+        return fail("not_found", "Version not found.", 404)
+    snap = v.snapshot if isinstance(v.snapshot, dict) else {}
+    slides_snap = snap.get("slides")
+    if not isinstance(slides_snap, list):
+        return fail("invalid_request", "This revision only recorded metadata and cannot be restored.", 400)
+
+    _record_version(p, f"before restore to v{v.version_number}")
+    if snap.get("title"):
+        p.title = str(snap["title"])[:255]
+    if isinstance(snap.get("settings"), dict):
+        p.settings = copy.deepcopy(snap["settings"])
+    p.updated_at = datetime.now(timezone.utc)
+
+    Slide.query.filter_by(presentation_id=p.id).delete()
+    db.session.flush()
+    for i, sl in enumerate(sorted(slides_snap, key=lambda x: x.get("position", 0)), start=1):
+        db.session.add(Slide(
+            presentation_id=p.id,
+            position=i,
+            title=str(sl.get("title") or f"Slide {i}")[:512],
+            content=copy.deepcopy(sl.get("content") or {}),
+            speaker_notes=sl.get("notes") if sl.get("notes") is not None else sl.get("speaker_notes"),
+        ))
+    db.session.commit()
+    db.session.refresh(p)
+    sync_result = _sync_google_if_needed(p, g.user)
+    return ok({
+        "presentation_id": p.id,
+        "title": p.title,
+        "slide_count": len(p.slides),
+        "slides": [{"position": s.position, "title": s.title, "content": _preview_content(s, p), "speaker_notes": s.speaker_notes, "scene": sc}
+                   for s, sc in zip(sorted(p.slides, key=lambda s: s.position), _scenes(p))],
+        "google_url": p.google_url,
+        "google_sync": sync_result,
+    })
 
 
