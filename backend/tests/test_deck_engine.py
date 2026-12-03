@@ -493,3 +493,57 @@ def test_google_slides_renders_full_composed_scenes_including_diagrams_charts_an
         assert sync_r.get_json()["data"]["google_sync"]["synced"] is True
         last_sync_batch = next(entry[1] for entry in reversed(api.log) if entry[0] == "batch" and any("createSlide" in r for r in entry[1]))
         assert any(r.get("insertText", {}).get("text") == "Updated Scene Sync Title" for r in last_sync_batch)
+
+
+def test_section_kicker_no_overlap_and_small_kickers():
+    """Task 13: section slide phrase kickers become small labels above title; numeric/short kickers stay big."""
+    from services.deck.solver import build_scene
+    from services.deck.validators import assert_no_text_overlap
+
+    spec = {
+        "kind": "section",
+        "kicker": "Executive Clarity",
+        "title": "Global Expansion Priorities",
+        "tagline": "Scaling regional teams while preserving unit economics.",
+    }
+    sc = build_scene(spec, "editorial_luxury", idx=1, total=8, deck_title="Growth Plan")
+    assert_no_text_overlap(sc)
+
+    texts = [p for p in sc["items"] if p.get("k") == "text"]
+    big = [p for p in texts if p.get("text") == "02"]
+    kicker_it = [p for p in texts if p.get("text") == "EXECUTIVE CLARITY"]
+    title_it = [p for p in texts if "Global Expansion" in p.get("text", "")]
+    assert len(big) == 1 and big[0]["size"] >= 72
+    assert len(kicker_it) == 1 and kicker_it[0]["size"] <= 14
+    assert len(title_it) == 1 and kicker_it[0]["y"] < title_it[0]["y"]
+
+    # Short or purely numeric kickers are used as the big section number
+    for short_k in ("03", "Q2", "2026"):
+        sc_short = build_scene(
+            {"kind": "section", "kicker": short_k, "title": "Quarterly Milestone", "tagline": "Key deliverables ahead."},
+            "bold_dark_tech",
+            idx=2,
+            total=6,
+            deck_title="Plan",
+        )
+        assert_no_text_overlap(sc_short)
+        big_short = [p for p in sc_short["items"] if p.get("k") == "text" and p.get("text") == short_k]
+        assert len(big_short) == 1 and big_short[0]["size"] >= 72
+
+    # Across all placement styles (top, center, rail, band), kickers stay small label text without overlap
+    for theme in ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern", "monochrome_monument"):
+        for kind in ("title", "section", "content"):
+            s = {
+                "kind": kind,
+                "kicker": "Executive Clarity Focus",
+                "title": "Strategic Capital Allocation Framework",
+                "tagline": "Balancing growth velocity against operating margin discipline.",
+                "blocks": [{"type": "cards", "items": [
+                    {"title": "R&D Focus", "body": "18% of FY26 revenue goes to core AI infra."},
+                    {"title": "EMEA Launch", "body": "Berlin and Paris hubs open in Q3 2026."},
+                ]}] if kind == "content" else [],
+            }
+            scene = build_scene(s, theme, idx=0, total=5, deck_title="Annual Strategy")
+            assert_no_text_overlap(scene)
+            k_items = [p for p in scene["items"] if p.get("k") == "text" and "EXECUTIVE CLARITY FOCUS" in p.get("text", "").upper()]
+            assert k_items and all(it["size"] <= 14 for it in k_items), f"{theme}/{kind}: kicker size too big: {k_items}"
