@@ -427,28 +427,41 @@ def r_cards(c, b, r):
     max_chh = (h - gap * (rows - 1)) / rows
     pad = 0.22
     inner_w = max(cw - 2 * pad, 1.0)
-    plans = []
-    for it in items:
-        t_room = min(1.25, max(max_chh - 2 * pad - (0.85 if it["body"] else 0.32), 0.45))
-        t_sz, t_lines, _ = F.fit(it["title"], inner_w, t_room, 24, 18, True, t.title_serif)
-        t_used = F.height_in(len(t_lines), t_sz)
-        b_used = 0.0
-        b_sz = 18.0
-        if it["body"]:
-            b_room = max(max_chh - 2 * pad - 0.38 - max(t_used, 0.32), 0.45)
-            # Expand body font up to 24pt (minimum 16pt) when vertical space is plentiful
-            b_sz, b_lines, _ = F.fit(it["body"], inner_w, b_room, 24, 16, False, font_kind(t.font_body))
-            b_used = F.height_in(len(b_lines), b_sz)
-        content_h = 0.32 + max(t_used, 0.32) + (0.14 + b_used if it["body"] else 0.0)
-        plans.append((t_used, b_sz, b_used, content_h))
+    def _measure_cards(body_max_cap: float):
+        out = []
+        for it in items:
+            t_room = min(1.25, max(max_chh - 2 * pad - (0.85 if it["body"] else 0.32), 0.45))
+            t_sz, t_lines, _ = F.fit(it["title"], inner_w, t_room, 24, 18, True, t.title_serif)
+            t_used = F.height_in(len(t_lines), t_sz)
+            b_used = 0.0
+            b_sz = 18.0
+            if it["body"]:
+                b_room = max(max_chh - 2 * pad - 0.38 - max(t_used, 0.32), 0.45)
+                b_sz, b_lines, _ = F.fit(it["body"], inner_w, b_room, body_max_cap, 16, False, font_kind(t.font_body))
+                b_used = F.height_in(len(b_lines), b_sz)
+            content_h = 0.32 + max(t_used, 0.32) + (0.14 + b_used if it["body"] else 0.0)
+            out.append((t_used, b_sz, b_used, content_h))
+        return out
 
+    # Baseline pass (16pt–18pt body); if cards use <60% of content height, enlarge body by up to +4pt (max 22pt) and center vertically
+    plans = _measure_cards(18.0)
     natural_h = max(p[3] + 2 * pad + 0.16 for p in plans)
     chh = min(max_chh, max(natural_h, min(max_chh, 1.65)))
-    oy = y + max(0.0, (h - (chh * rows + gap * (rows - 1))) / 2)
+    group_h = chh * rows + gap * (rows - 1)
+    is_sparse = group_h < 0.60 * h
+    if is_sparse:
+        base_b = min((p[1] for p in plans), default=18.0)
+        boosted_cap = min(22.0, max(16.0, base_b + 4.0))
+        plans = _measure_cards(boosted_cap)
+        natural_h = max(p[3] + 2 * pad + 0.16 for p in plans)
+        chh = min(max_chh, max(natural_h, min(max_chh, 1.65)))
+        group_h = chh * rows + gap * (rows - 1)
+
+    oy = y + max(0.0, (h - group_h) / 2) if (is_sparse or group_h < h) else y
     for i, it in enumerate(items):
         cx, cy = x + (i % cols) * (cw + gap), oy + (i // cols) * (chh + gap)
         tc, mc, pad = card(c, cx, cy, cw, chh)
-        _, b_max_sz, _, content_h = plans[i]
+        _, b_fit_sz, _, content_h = plans[i]
         # Center content vertically inside card when leftover vertical space exists
         leftover = max(0.0, chh - 2 * pad - content_h)
         top_y = cy + pad + leftover * 0.45
@@ -459,7 +472,8 @@ def r_cards(c, b, r):
         if it["body"]:
             body_top = top_y + 0.34 + max(used, 0.32) + 0.08
             body_h = max(chh - (body_top - cy) - pad, 0.40)
-            fit_text(c, cx + pad, body_top, cw - 2 * pad, body_h, it["body"], max(int(b_max_sz), 22), 16, mc)
+            body_cap = min(22, max(16, int(round(b_fit_sz))))
+            fit_text(c, cx + pad, body_top, cw - 2 * pad, body_h, it["body"], body_cap, 16, mc)
 
 
 def r_callout(c, b, r):

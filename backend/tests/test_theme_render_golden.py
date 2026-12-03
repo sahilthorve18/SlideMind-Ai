@@ -231,3 +231,51 @@ def test_section_slides_are_distinct_across_three_new_themes():
     assert "line" in item_kinds["editorial_luxury"]
     assert "ellipse" in item_kinds["bold_dark_tech"]
     assert len({frozenset(v) for v in item_kinds.values()}) == 3, f"Item kind sets should differ: {item_kinds}"
+
+
+@pytest.mark.parametrize("theme_id", ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern"))
+def test_short_three_cards_are_vertically_centered_and_readable(theme_id):
+    from services.deck.solver import Ctx, _frame, build_scene
+
+    spec = {
+        "kind": "content",
+        "kicker": "Grid Impact",
+        "title": "Utility storage costs fell sharply across three grids",
+        "blocks": [{"type": "cards", "items": [
+            {"title": "ERCOT", "body": "Added 4.2 GW in 2024."},
+            {"title": "CAISO", "body": "Curtailment fell 19% YoY."},
+            {"title": "Arizona", "body": "Cut diesel peakers 31%."},
+        ]}],
+    }
+    t = resolve_theme(theme_id)
+    probe = Ctx(t=t, idx=2, total=5, deck_title="Grid Deck")
+    _, content_y, _, content_h = _frame(probe, spec["title"], "", spec["kicker"])
+    content_center = content_y + content_h / 2.0
+
+    sc = build_scene(spec, theme_id, idx=2, total=5, deck_title="Grid Deck")
+    assert_no_text_overlap(sc)
+
+    # Locate the 3 card body/title text items (inside content area)
+    card_rects = [
+        it for it in sc["items"]
+        if it.get("k") == "rect"
+        and float(it.get("y", 0)) >= content_y - 0.05
+        and float(it.get("y", 0)) + float(it.get("h", 0)) <= content_y + content_h + 0.05
+        and float(it.get("h", 0)) >= 0.85
+        and float(it.get("w", 0)) >= 2.5
+    ]
+    assert len(card_rects) >= 3, f"Expected 3 card rects for {theme_id}, found {len(card_rects)}"
+    top_y = min(float(it["y"]) for it in card_rects)
+    bot_y = max(float(it["y"]) + float(it["h"]) for it in card_rects)
+    group_center = (top_y + bot_y) / 2.0
+    assert abs(group_center - content_center) <= 0.10 * content_h, (
+        f"{theme_id} card group center {group_center:.2f} not within 10% of content center {content_center:.2f} (h={content_h:.2f})"
+    )
+
+    body_texts = [
+        it for it in sc["items"]
+        if it.get("k") == "text" and any(k in str(it.get("text", "")) for k in ("4.2 GW", "19%", "31%"))
+    ]
+    assert len(body_texts) == 3
+    for bt in body_texts:
+        assert 16 <= float(bt["size"]) <= 22, f"Body size out of [16, 22]: {bt['size']}"
