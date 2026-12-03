@@ -161,3 +161,53 @@ def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: s
                         errors.append(f"chart value {v:g} is not in the fact sheet")
                         break
     return errors
+
+
+def _text_bbox(item: dict) -> tuple[float, float, float, float]:
+    """Effective bounding box (x0, y0, x1, y1 in inches) covering both box bounds and wrapped glyph spill."""
+    from . import fit as F
+    from .tokens import font_kind
+
+    x = float(item.get("x", 0.0))
+    y = float(item.get("y", 0.0))
+    w = max(float(item.get("w", 0.0)), 0.0)
+    h = max(float(item.get("h", 0.0)), 0.0)
+    txt = str(item.get("text") or "")
+    size = float(item.get("size", 14) or 14)
+    bold = bool(item.get("bold", False))
+    serif = font_kind(item.get("font") or "")
+    lines = F.wrap(txt, max(w, 0.05), size, bold, serif)
+    rendered_h = F.height_in(len(lines), size)
+    max_line_w = max((F.text_width_in(ln, size, bold, serif) for ln in lines), default=0.0)
+
+    x1 = x + max(w, max_line_w)
+    valign = item.get("valign", "t")
+    if valign == "m":
+        extra = max(0.0, (rendered_h - h) / 2.0)
+        y0, y1 = y - extra, y + h + extra
+    elif valign == "b":
+        y0, y1 = min(y, y + h - rendered_h), y + h
+    else:
+        y0, y1 = y, max(y + h, y + rendered_h)
+    return x, y0, x1, y1
+
+
+def assert_no_text_overlap(scene: dict, eps: float = 0.015) -> None:
+    """Assert that no two non-empty text primitives in `scene` overlap by more than `eps` inches."""
+    texts = [
+        p for p in (scene.get("items") or [])
+        if p.get("k") == "text" and str(p.get("text") or "").strip()
+    ]
+    boxes = [(_text_bbox(p), p) for p in texts]
+    for i in range(len(boxes)):
+        (ax0, ay0, ax1, ay1), a = boxes[i]
+        for j in range(i + 1, len(boxes)):
+            (bx0, by0, bx1, by1), b = boxes[j]
+            ox = min(ax1, bx1) - max(ax0, bx0)
+            oy = min(ay1, by1) - max(ay0, by0)
+            if ox > eps and oy > eps:
+                raise AssertionError(
+                    f"Overlapping text items ({ox:.3f}x{oy:.3f} in): "
+                    f"{a.get('text')!r} [{ax0:.2f},{ay0:.2f}..{ax1:.2f},{ay1:.2f}] vs "
+                    f"{b.get('text')!r} [{bx0:.2f},{by0:.2f}..{bx1:.2f},{by1:.2f}]"
+                )

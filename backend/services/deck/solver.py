@@ -56,14 +56,15 @@ def fit_text(c, x, y, w, h, s, max_size, min_size, color, bold=False, italic=Fal
         return 0.0
     font = font or c.t.font_body
     serif = font_kind(font) if serif is None else serif
-    size, lines, over = F.fit(s, w, h, max_size, min_size, bold, serif)
+    display_s = str(s).upper() if upper else str(s)
+    size, lines, over = F.fit(display_s, w, h, max_size, min_size, bold, serif)
     if over:
-        s2 = F.truncate_to_fit(s, w, h, size, bold, serif)
-        c.warnings.append(f"text truncated at minimum size: {s[:40]}")
-        s = s2
-        lines = F.wrap(s, w, size, bold, serif)
+        display_s = F.truncate_to_fit(display_s, w, h, size, bold, serif)
+        c.warnings.append(f"text truncated at minimum size: {str(s)[:40]}")
+        lines = F.wrap(display_s, w, size, bold, serif)
     used = F.height_in(len(lines), size)
-    text(c, x, y, w, h, s, size, color, bold, italic, align, valign, font, upper)
+    box_h = min(h, used + 0.04) if valign == "t" else h
+    text(c, x, y, w, box_h, display_s, size, color, bold, italic, align, valign, font, upper=False)
     return used
 
 
@@ -363,10 +364,13 @@ def r_matrix(c, b, r):
         if q["body"]:
             top = qy + pad + max(used, 0.35) + 0.08
             fit_text(c, qx + pad, top, qw - 2 * pad, qh - (top - qy) - pad, q["body"], 18, 14, mc)
-    if b["x_label"]:
-        text(c, x + lab, y + h - 0.32, w - lab, 0.3, b["x_label"] + "  →", 12, t.muted, align="c", upper=True)
-    if b["y_label"]:
-        text(c, x, y + h - lab - 0.1, h, 0.3, "↑  " + b["y_label"], 12, t.muted, upper=True)
+    if b["x_label"] and b["y_label"]:
+        fit_text(c, x, y + h - 0.34, w * 0.44, 0.32, "↑  " + b["y_label"], 12, 10, t.muted, upper=True)
+        fit_text(c, x + w * 0.48, y + h - 0.34, w * 0.52, 0.32, b["x_label"] + "  →", 12, 10, t.muted, align="r", upper=True)
+    elif b["x_label"]:
+        fit_text(c, x + lab, y + h - 0.34, w - lab, 0.32, b["x_label"] + "  →", 12, 10, t.muted, align="c", upper=True)
+    elif b["y_label"]:
+        fit_text(c, x + lab, y + h - 0.34, w - lab, 0.32, "↑  " + b["y_label"], 12, 10, t.muted, upper=True)
 
 
 def r_chart(c, b, r):
@@ -571,14 +575,17 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
         rw = 4.3
         _ornament(c, t.comp.ornament if t.comp.ornament != "rule" else "none", 0, 0)
         if kicker:
-            text(c, m, 0.8, rw, 0.3, kicker, 12, t.accent, True, upper=t.comp.uppercase_kicker)
-        used = fit_text(c, m, 1.2, rw, 3.4, title, min(t.comp.title_max, 38), 28, t.title, True, font=t.font_title)
-        yy = 1.2 + used + 0.25
+            k_used = fit_text(c, m, 0.72, rw, 0.42, kicker, 12, 10, t.accent, True, upper=t.comp.uppercase_kicker)
+            t_top = 0.72 + k_used + 0.12
+        else:
+            t_top = 1.2
+        used = fit_text(c, m, t_top, rw, max(1.8, 4.4 - t_top), title, min(t.comp.title_max, 38), 28, t.title, True, font=t.font_title)
+        yy = t_top + used + 0.25
         if t.comp.ornament == "rule":
             rect(c, m, yy, 1.0, 0.07, fill=t.accent)
             yy += 0.3
-        if tagline:
-            fit_text(c, m, yy, rw, 2.0, tagline, 18, 16, t.muted)
+        if tagline and H - 0.75 - yy > 0.45:
+            fit_text(c, m, yy, rw, H - 0.75 - yy, tagline, 18, 15, t.muted)
         _footer(c)
         return (m + rw + 0.5, 0.8, W - (m + rw + 0.5) - m, H - 1.7)
     if place == "band":
@@ -587,9 +594,11 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
         band_col = t.on_accent if t.comp.card_style in ("filled", "accent") or not t.dark else t.title
         if t.comp.ornament == "stripe":
             rect(c, 0, bh, W, 0.06, fill=t.accent2)
-        fit_text(c, m, 0.2, W - 2 * m - 1.2, bh - 0.4, title, min(t.comp.title_max, 38), 32, band_col, True, font=t.font_title, valign="m")
+        kw = 2.6 if kicker else 0.0
+        title_w = W - 2 * m - (kw + 0.3 if kicker else 0.0)
+        fit_text(c, m, 0.2, title_w, bh - 0.4, title, min(t.comp.title_max, 38), 28, band_col, True, font=t.font_title, valign="m")
         if kicker:
-            text(c, W - m - 2.2, 0.3, 2.2, 0.3, kicker, 12, band_col, True, align="r", upper=True)
+            fit_text(c, W - m - kw, 0.25, kw, bh - 0.5, kicker, 12, 10, band_col, True, align="r", upper=t.comp.uppercase_kicker)
         _footer(c)
         return (m, bh + 0.45, W - 2 * m, H - bh - 1.2)
 
@@ -604,19 +613,24 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
 
     al = "c" if place == "center" and not side_bleed else "l"
     _ornament(c, t.comp.ornament, tx, 0.55)
-    ky = 0.5
+    ky = 0.48
     if kicker:
-        text(c, tx + (0.4 if t.comp.ornament == "block" else 0), ky, tw, 0.3, kicker, 12, t.accent, True, align=al, upper=t.comp.uppercase_kicker)
-    used = fit_text(c, tx, 0.85, tw, 1.1, title, t.comp.title_max, 32, t.title, True, align=al, font=t.font_title)
-    yy = 0.85 + used + 0.08
+        k_off = 0.4 if (t.comp.ornament == "block" and al == "l") else 0.0
+        k_used = fit_text(c, tx + k_off, ky, max(tw - k_off, 1.0), 0.42, kicker, 12, 10, t.accent, True, align=al,
+                          upper=t.comp.uppercase_kicker)
+        title_y = max(0.85, ky + k_used + 0.08)
+    else:
+        title_y = 0.85
+    used = fit_text(c, tx, title_y, tw, 1.1, title, t.comp.title_max, 32, t.title, True, align=al, font=t.font_title)
+    yy = title_y + used + 0.08
     if t.comp.ornament == "rule":
         rect(c, tx if al == "l" else (W - 1.2) / 2, yy + 0.06, 1.2, 0.07, fill=t.accent)
         yy += 0.22
     if tagline and used < 0.95:
-        text(c, tx, yy + 0.02, tw, 0.4, tagline, 16, t.muted, align=al)
-        yy += 0.42
+        t_used = fit_text(c, tx, yy + 0.02, tw, 0.42, tagline, 16, 13, t.muted, align=al)
+        yy += t_used + 0.06
     _footer(c)
-    top = max(yy + 0.3, 2.0)
+    top = max(yy + 0.28, 2.0)
     return (m, top, W - 2 * m, H - top - 0.75)
 
 
@@ -639,7 +653,7 @@ def _title_slide(c, spec, img):
         al = "c" if place == "center" else "l"
         x0, ww = (1.2, W - 2.4) if al == "c" else (0.9, 8.6)
         if kicker:
-            text(c, x0, 2.0, ww, 0.3, kicker, 14, t.accent if not light else "FFFFFF", True, align=al, upper=True)
+            fit_text(c, x0, 1.85, ww, 0.42, kicker, 12, 10, t.accent if not light else "FFFFFF", True, align=al, upper=True)
         used = fit_text(c, x0, 2.4, ww, 2.4, title, max(t.comp.title_max, 54), 40, tcol, True, align=al, font=t.font_title, valign="m")
         rect(c, x0 if al == "l" else (W - 1.4) / 2, 4.95, 1.4, 0.08, fill=t.accent)
         if tag:
@@ -648,7 +662,7 @@ def _title_slide(c, spec, img):
     if place == "rail":
         rect(c, 0, 0, 0.2, H, fill=t.accent)
         if kicker:
-            text(c, 1.0, 1.5, 7, 0.3, kicker, 14, t.accent, True, upper=True)
+            fit_text(c, 1.0, 1.4, 6.8, 0.4, kicker, 12, 10, t.accent, True, upper=True)
         fit_text(c, 1.0, 1.9, 6.8, 3.0, title, max(t.comp.title_max, 50), 40, tcol, True, font=t.font_title, valign="m")
         if tag:
             fit_text(c, 1.0, 5.1, 6.4, 1.4, tag, 22, 18, mcol)
@@ -658,7 +672,7 @@ def _title_slide(c, spec, img):
         pw = 4.4
         rect(c, 0, 0, pw, H, fill=t.accent)
         if kicker:
-            text(c, 0.6, 0.7, pw - 1.0, 0.8, kicker, 18, t.on_accent, True, upper=True)
+            fit_text(c, 0.6, 0.7, pw - 1.0, 0.6, kicker, 12, 10, t.on_accent, True, upper=True)
         text(c, 0.6, H - 1.3, pw - 1, 0.6, f"{c.total} slides", 14, t.on_accent)
         tw = W - pw - (5.2 if img else 1.6)
         fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 38, tcol, True, font=t.font_title, valign="m")
@@ -669,7 +683,7 @@ def _title_slide(c, spec, img):
         return
     # top: big title, framed hero at right
     if kicker:
-        text(c, 0.9, 0.9, 7, 0.3, kicker, 14, t.accent, True, upper=True)
+        fit_text(c, 0.9, 0.85, 7.0, 0.38, kicker, 12, 10, t.accent, True, upper=True)
     fit_text(c, 0.9, 1.3, 7.2, 3.0, title, max(t.comp.title_max, 50), 40, tcol, True, font=t.font_title, valign="m")
     rect(c, 0.9, 4.5, 1.2, 0.08, fill=t.accent)
     if tag:
@@ -695,12 +709,21 @@ def _section_slide(c, spec, img=None):
     t = c.t
     rect(c, 0, 0, W, H, fill=t.accent if not t.dark else t.card)
     col = t.on_accent if not t.dark else t.title
-    num = spec.get("kicker") or f"{c.idx + 1:02d}"
-    tw = W - (9.8 if img else 3.0)
-    text(c, 0.9, 1.6, 6, 2.0, num, 120, col, True, font=t.font_title)
-    fit_text(c, 0.9, 3.9, tw, 1.8, spec["title"], 48, 34, col, True, font=t.font_title)
+    kcol = t.accent if t.dark and t.accent != t.card else col
+    raw_kicker = str(spec.get("kicker") or "").strip()
+    is_short_num = bool(raw_kicker) and (len(raw_kicker) <= 3 or raw_kicker.isdigit())
+    num = raw_kicker if is_short_num else f"{c.idx + 1:02d}"
+    small_kicker = "" if is_short_num else raw_kicker
+    tw = W - (6.0 if img else 3.0)
+    fit_text(c, 0.9, 1.15 if small_kicker else 1.5, tw, 2.05, num, 120, 48, col, True, font=t.font_title)
+    if small_kicker:
+        fit_text(c, 0.9, 3.35, tw, 0.38, small_kicker, 12, 10, kcol, True, upper=True)
+    title_y = 3.85
+    used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, col, True, font=t.font_title)
     if spec.get("tagline"):
-        fit_text(c, 0.9, 5.7, tw, 0.9, spec["tagline"], 22, 18, col)
+        tag_y = max(5.75, title_y + used + 0.20)
+        if H - 0.5 - tag_y > 0.35:
+            fit_text(c, 0.9, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, col)
     if img:
         _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
 
