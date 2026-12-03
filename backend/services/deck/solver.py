@@ -457,15 +457,36 @@ def r_bullets(c, b, r):
         fit_text(c, x + 0.4, yy, w - 0.4, each - 0.05, s, 24, 18, t.title, valign="m")
 
 
+def _is_masked_img(src) -> bool:
+    return isinstance(src, dict) and bool(src.get("mask"))
+
+
+def _add_image(c, src, x, y, w, h, framed=False, alt=""):
+    t = c.t
+    masked = _is_masked_img(src)
+    p = {
+        "k": "image",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "src": src,
+        "alt": alt or (src.get("alt", "") if isinstance(src, dict) else ""),
+        "r": 0 if masked else (t.radius if framed else 0),
+        "line": None if masked else (t.border if framed else None),
+    }
+    if masked:
+        p["fit"] = "contain"
+    c.add(p)
+
+
 def r_image(c, b, r, style=None):
     x, y, w, h = r
     w, h = max(w, 0.1), max(h, 0.1)
     t = c.t
     cap = 0.34 if b.get("caption") and h > 0.6 else 0
     st = style or t.comp.image_style
-    rr = t.radius if st == "framed" else 0
-    c.add({"k": "image", "x": x, "y": y, "w": w, "h": max(h - cap, 0.1), "src": b["src"], "alt": b.get("alt", ""), "r": rr,
-           "line": t.border if st == "framed" else None})
+    _add_image(c, b["src"], x, y, w, max(h - cap, 0.1), framed=(st == "framed"), alt=b.get("alt", ""))
     if cap:
         text(c, x, y + h - cap + 0.04, w, 0.3, b["caption"], 12, t.muted, italic=True)
 
@@ -634,20 +655,174 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
     return (m, top, W - 2 * m, H - top - 0.75)
 
 
+_PILL_STOPWORDS = {
+    "a", "an", "the", "and", "or", "but", "of", "in", "on", "to", "for", "with",
+    "that", "this", "by", "from", "as", "is", "are", "how", "why", "what", "into",
+}
+
+
+def _pick_emphasis_word(words: list[str]) -> int:
+    """Choose the index of one emphasised word in `words` for editorial highlight styling."""
+    if len(words) <= 1:
+        return 0
+    candidates = []
+    for idx, tok in enumerate(words):
+        clean = "".join(ch for ch in tok if ch.isalpha())
+        if len(clean) >= 3 and clean.lower() not in _PILL_STOPWORDS:
+            candidates.append((1 if idx > 0 else 0, min(len(clean), 10), -abs(idx - len(words) // 2), idx))
+    if candidates:
+        candidates.sort(reverse=True)
+        return candidates[0][3]
+    return min(1, len(words) - 1)
+
+
+def _editorial_title_with_pill(c, tx, ty, tw, th, title: str, tcol: str, max_sz: float, min_sz: float):
+    """Render an Editorial Luxury title with an italic terracotta highlight pill behind one emphasised word."""
+    t = c.t
+    words = str(title or "").split()
+    if not words:
+        return
+    serif = font_kind(t.font_title)
+    emp_idx = _pick_emphasis_word(words)
+    px = 0.12
+    gap_x = 0.06
+
+    # Pick font size where lines wrap cleanly and leave horizontal room for the highlight pill + segment gaps
+    size = float(max_sz)
+    lines: list[str] = []
+    while size >= min_sz:
+        lines = F.wrap(title, max(tw - 0.50, 1.0), size, True, serif)
+        line_h = F.height_in(1, size, spacing=1.2)
+        step_y = line_h + 0.04
+        tot_h = len(lines) * step_y - 0.04
+        if tot_h <= th + 1e-6:
+            # Verify the emphasized line fits horizontally with pill padding
+            cursor = 0
+            fits_pill = True
+            for ln in lines:
+                lw_list = ln.split()
+                if cursor <= emp_idx < cursor + len(lw_list):
+                    li_local = emp_idx - cursor
+                    before = " ".join(lw_list[:li_local])
+                    emp_tok = lw_list[li_local]
+                    after = " ".join(lw_list[li_local + 1:])
+                    bw = F.text_width_in(before, size, True, serif) if before else 0.0
+                    ew = F.text_width_in(emp_tok, size, True, serif)
+                    aw = F.text_width_in(after, size, True, serif) if after else 0.0
+                    row_w = (bw + gap_x if before else 0.0) + (ew + 2 * px) + (gap_x + aw if after else 0.0)
+                    if row_w > tw + 1e-6:
+                        fits_pill = False
+                    break
+                cursor += len(lw_list)
+            if fits_pill:
+                break
+        size -= 1.0
+    else:
+        size = float(min_sz)
+        lines = F.wrap(title, max(tw - 0.50, 1.0), size, True, serif)
+
+    line_h = F.height_in(1, size, spacing=1.2)
+    step_y = line_h + 0.04
+    tot_h = len(lines) * step_y - 0.04
+    start_y = ty + max(0.0, (th - tot_h) / 2.0)
+
+    cursor = 0
+    for li, ln in enumerate(lines):
+        ly = start_y + li * step_y
+        lw_list = ln.split()
+        has_emp = cursor <= emp_idx < cursor + len(lw_list)
+        if not has_emp:
+            text(c, tx, ly, tw, line_h, ln, size, tcol, bold=True, align="l", font=t.font_title)
+        else:
+            local_i = emp_idx - cursor
+            before = " ".join(lw_list[:local_i])
+            emp_tok = lw_list[local_i]
+            after = " ".join(lw_list[local_i + 1:])
+            bw = F.text_width_in(before, size, True, serif) if before else 0.0
+            ew = F.text_width_in(emp_tok, size, True, serif)
+            aw = F.text_width_in(after, size, True, serif) if after else 0.0
+            pill_w = ew + 2 * px
+            pill_h = line_h * 0.92
+            cx = tx
+            if before:
+                bw_box = bw + 0.01
+                text(c, cx, ly, bw_box, line_h, before, size, tcol, bold=True, align="l", font=t.font_title)
+                cx += bw_box + gap_x
+            pill_y = ly + (line_h - pill_h) * 0.22
+            rect(c, cx, pill_y, pill_w, pill_h, fill=t.accent2, radius=pill_h * 0.48)
+            text(c, cx + 0.02, ly, pill_w - 0.04, line_h, emp_tok, size, t.title, bold=True, italic=True, align="c", font=t.font_title)
+            cx += pill_w + gap_x
+            if after:
+                aw_box = max(min(tx + tw - cx, aw + 0.12), aw + 0.01)
+                text(c, cx, ly, aw_box, line_h, after, size, tcol, bold=True, align="l", font=t.font_title)
+        cursor += len(lw_list)
+
+
 def _title_slide(c, spec, img):
     t = c.t
     place = t.comp.title_place
     title, tag, kicker = spec["title"], spec.get("tagline", ""), spec.get("kicker", "")
     rect(c, 0, 0, W, H, fill=t.bg)
+
+    if t.id == "editorial_luxury":
+        if img:
+            if kicker:
+                fit_text(c, 0.9, 1.05, 7.0, 0.38, kicker, 12, 10, t.accent, True, upper=True)
+            _editorial_title_with_pill(c, 0.9, 1.55, 7.1, 2.85, title, t.title, max(t.comp.title_max, 48), 32)
+            rect(c, 0.9, 4.60, 1.2, 0.07, fill=t.accent)
+            if tag:
+                fit_text(c, 0.9, 4.90, 7.0, 1.55, tag, 22, 16, t.muted)
+            _add_image(c, img, 8.45, 0.75, 4.10, H - 1.5, framed=True)
+        else:
+            # Clean typographic title slide: NO placeholder circles
+            rect(c, 1.0, 1.05, 1.4, 0.07, fill=t.accent)
+            if kicker:
+                fit_text(c, 1.0, 1.30, 11.2, 0.40, kicker, 12, 10, t.accent, True, upper=True)
+            _editorial_title_with_pill(c, 1.0, 1.80, 11.2, 2.95, title, t.title, max(t.comp.title_max, 52), 34)
+            rect(c, 1.0, 4.95, 1.4, 0.06, fill=t.accent2)
+            if tag:
+                fit_text(c, 1.0, 5.25, 10.6, 1.35, tag, 22, 18, t.muted)
+        return
+
+    if t.id == "bold_dark_tech":
+        tw = 7.1 if img else 10.8
+        if kicker:
+            fit_text(c, 0.9, 1.05, tw, 0.38, kicker, 12, 10, t.accent, True, upper=True)
+        fit_text(c, 0.9, 1.55, tw, 2.85, title, max(t.comp.title_max, 50), 36, t.title, True, font=t.font_title, valign="m")
+        rect(c, 0.9, 4.62, 0.85, 0.08, fill=t.accent)
+        rect(c, 1.80, 4.62, 0.55, 0.08, fill=t.accent2)
+        if tag:
+            fit_text(c, 0.9, 4.92, tw, 1.50, tag, 22, 16, t.muted)
+        if img:
+            _add_image(c, img, 8.45, 0.75, 4.10, H - 1.5, framed=True)
+        return
+
+    if t.id == "vibrant_retro_modern":
+        split_x = 6.15
+        rect(c, 0, 0, split_x, H, fill=t.accent)
+        if kicker:
+            fit_text(c, 0.85, 1.15, split_x - 1.5, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
+        fit_text(c, 0.85, 1.65, split_x - 1.4, 3.05, title, max(t.comp.title_max, 50), 34, t.on_accent, True, font=t.font_title, valign="m")
+        rect(c, 0.85, 4.85, 1.1, 0.07, fill=t.accent2)
+        if tag:
+            fit_text(c, 0.85, 5.15, split_x - 1.4, 1.45, tag, 20, 16, t.on_accent)
+        if img:
+            _add_image(c, img, split_x + 0.55, 0.80, W - split_x - 1.10, H - 1.60, framed=True)
+        else:
+            rect(c, split_x + 1.2, 2.2, 4.8, 3.0, fill=t.card, line=t.border, lw=1.2, radius=t.radius)
+            rect(c, split_x + 1.2, 2.2, 4.8, 0.14, fill=t.accent2)
+            text(c, split_x + 1.5, 3.3, 4.2, 0.6, f"{c.total} slides", 24, t.title, True, align="c", font=t.font_title)
+        return
+
     light = None
     if img and t.comp.image_style == "overlay":
-        c.add({"k": "image", "x": 0, "y": 0, "w": W, "h": H, "src": img, "alt": "", "r": 0, "line": None})
+        _add_image(c, img, 0, 0, W, H, framed=False)
         rect(c, 0, 0, W, H, fill="0B0B0F", alpha=0.62)
         light = "FFFFFF"
     tcol, mcol = (light, "D8D8DE") if light else (t.title, t.muted)
     if place == "center" or light:
         if img and not light:
-            c.add({"k": "image", "x": 0, "y": 0, "w": W, "h": H, "src": img, "alt": "", "r": 0, "line": None})
+            _add_image(c, img, 0, 0, W, H, framed=False)
             rect(c, 0, 0, W, H, fill="0B0B0F", alpha=0.62)
             tcol, mcol, light = "FFFFFF", "D8D8DE", "FFFFFF"
         al = "c" if place == "center" else "l"
@@ -695,8 +870,9 @@ def _hero_panel(c, img, r, framed=False):
     x, y, w, h = r
     t = c.t
     if img:
-        c.add({"k": "image", "x": x, "y": y, "w": w, "h": h, "src": img, "alt": "", "r": t.radius if framed else 0,
-               "line": t.border if framed else None})
+        _add_image(c, img, x, y, w, h, framed=framed)
+        return
+    if t.id == "editorial_luxury":
         return
     # No relevant photo: a purely geometric composition from the theme's own colours (not a fake image)
     rect(c, x, y, w, h, fill=t.accent, radius=t.radius if framed else 0)

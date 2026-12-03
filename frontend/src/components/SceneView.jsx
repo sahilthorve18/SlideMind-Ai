@@ -99,7 +99,7 @@ function Item({ p }) {
           alt={p.alt || ''}
           style={{
             ...base,
-            objectFit: 'cover',
+            objectFit: p.fit || 'cover',
             borderRadius: (p.r || 0) * PX,
             border: p.line ? `1px solid #${p.line}` : 'none',
           }}

@@ -114,14 +114,21 @@ def _draw(shapes, p, ids, owner_user_id: str | None = None):
             return  # no fallback image: leave the area empty, the layout still stands
         data, iw, ih = conv
         x, y, w, h = p["x"], p["y"], p["w"], p["h"]
-        pic = shapes.add_picture(io.BytesIO(data), Inches(x), Inches(y), Inches(w), Inches(h))
-        ar_box, ar_img = w / h, iw / ih
-        if ar_img > ar_box:
-            cut = (1 - ar_box / ar_img) / 2
-            pic.crop_left = pic.crop_right = cut
+        if p.get("fit") == "contain":
+            sc_ = min(w / max(iw, 1), h / max(ih, 1))
+            dw, dh = iw * sc_, ih * sc_
+            nx = x + (w - dw) / 2
+            ny = y + (h - dh) / 2
+            pic = shapes.add_picture(io.BytesIO(data), Inches(nx), Inches(ny), Inches(dw), Inches(dh))
         else:
-            cut = (1 - ar_img / ar_box) / 2
-            pic.crop_top = pic.crop_bottom = cut
+            pic = shapes.add_picture(io.BytesIO(data), Inches(x), Inches(y), Inches(w), Inches(h))
+            ar_box, ar_img = w / h, iw / ih
+            if ar_img > ar_box:
+                cut = (1 - ar_box / ar_img) / 2
+                pic.crop_left = pic.crop_right = cut
+            else:
+                cut = (1 - ar_img / ar_box) / 2
+                pic.crop_top = pic.crop_bottom = cut
         if p.get("r", 0) > 0.001:
             pic.auto_shape_type = MSO_SHAPE.ROUNDED_RECTANGLE
             av = pic._element.spPr.find(qn("a:prstGeom")).find(qn("a:avLst"))

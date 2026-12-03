@@ -15,8 +15,15 @@ BASE = {("Calibri", False): "Helvetica", ("Calibri", True): "Helvetica-Bold", ("
 
 def _font(name, bold, italic):
     f = BASE.get((name, bool(bold)), "Helvetica-Bold" if bold else "Helvetica")
-    if italic and not bold:
-        f = {"Helvetica": "Helvetica-Oblique", "Times-Roman": "Times-Italic", "Courier": "Courier-Oblique"}.get(f, f)
+    if italic:
+        f = {
+            "Helvetica": "Helvetica-Oblique",
+            "Helvetica-Bold": "Helvetica-BoldOblique",
+            "Times-Roman": "Times-Italic",
+            "Times-Bold": "Times-BoldItalic",
+            "Courier": "Courier-Oblique",
+            "Courier-Bold": "Courier-BoldOblique",
+        }.get(f, f)
     return f
 
 
@@ -116,16 +123,23 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                 from reportlab.lib.utils import ImageReader
                 data, iw, ih = conv
                 x, y, w, h = p["x"] * PT, H - (p["y"] + p["h"]) * PT, max(p["w"] * PT, 1.0), max(p["h"] * PT, 1.0)
-                sc_ = max(w / max(iw, 1), h / max(ih, 1))
-                dw, dh = iw * sc_, ih * sc_
                 c.saveState()
-                pth = c.beginPath()
-                if p.get("r", 0) > 0.001:
-                    pth.roundRect(x, y, w, h, min(p["r"] * PT, min(w, h) / 2))
+                if p.get("fit") == "contain":
+                    sc_ = min(w / max(iw, 1), h / max(ih, 1))
+                    dw, dh = iw * sc_, ih * sc_
+                    dx = x + (w - dw) / 2
+                    dy = y + (h - dh) / 2
+                    c.drawImage(ImageReader(io.BytesIO(data)), dx, dy, dw, dh, mask="auto")
                 else:
-                    pth.rect(x, y, w, h)
-                c.clipPath(pth, stroke=0, fill=0)
-                c.drawImage(ImageReader(io.BytesIO(data)), x - (dw - w) / 2, y - (dh - h) / 2, dw, dh)
+                    sc_ = max(w / max(iw, 1), h / max(ih, 1))
+                    dw, dh = iw * sc_, ih * sc_
+                    pth = c.beginPath()
+                    if p.get("r", 0) > 0.001:
+                        pth.roundRect(x, y, w, h, min(p["r"] * PT, min(w, h) / 2))
+                    else:
+                        pth.rect(x, y, w, h)
+                    c.clipPath(pth, stroke=0, fill=0)
+                    c.drawImage(ImageReader(io.BytesIO(data)), x - (dw - w) / 2, y - (dh - h) / 2, dw, dh, mask="auto")
                 c.restoreState()
             elif k == "chart":
                 _chart(c, p, H)

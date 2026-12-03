@@ -444,9 +444,11 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
     # Pre-collect any existing image URLs to enforce zero duplicate images across slides
     for s in slides:
         c = s.content or {}
-        img = c.get("image")
-        if isinstance(img, dict) and img.get("url"):
-            used.add(img["url"])
+        for img_cand in (c.get("image"), c.get("original_image")):
+            if isinstance(img_cand, dict):
+                for u_key in ("url", "original_url"):
+                    if img_cand.get(u_key):
+                        used.add(img_cand[u_key])
 
     targets = []
     for s in slides:

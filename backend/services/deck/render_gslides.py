@@ -332,13 +332,23 @@ def scene_requests(
         elif k == "image":
             if not include_images:
                 continue
-            img_url = _resolve_image_url(item.get("src"), backend_url=backend_url, owner_user_id=owner_user_id)
+            src = item.get("src")
+            img_url = _resolve_image_url(src, backend_url=backend_url, owner_user_id=owner_user_id)
             if img_url:
+                ix, iy, iw, ih = float(item["x"]), float(item["y"]), float(item["w"]), float(item["h"])
+                if item.get("fit") == "contain" and isinstance(src, dict) and src.get("width") and src.get("height"):
+                    sw, sh = float(src["width"]), float(src["height"])
+                    if sw > 0 and sh > 0:
+                        sc_ = min(iw / sw, ih / sh)
+                        dw, dh = sw * sc_, sh * sc_
+                        ix += (iw - dw) / 2.0
+                        iy += (ih - dh) / 2.0
+                        iw, ih = dw, dh
                 reqs.append({
                     "createImage": {
                         "objectId": _oid("im"),
                         "url": img_url,
-                        "elementProperties": _elem_props(sid, item["x"], item["y"], item["w"], item["h"]),
+                        "elementProperties": _elem_props(sid, ix, iy, iw, ih),
                     }
                 })
             elif item.get("src"):

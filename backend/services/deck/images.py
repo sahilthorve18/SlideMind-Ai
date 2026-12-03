@@ -61,6 +61,13 @@ def to_png_or_jpeg(data: bytes) -> tuple[bytes, int, int] | None:
             w, h = im.size
             if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
                 return None
+            has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+            if has_alpha:
+                if im.mode != "RGBA":
+                    im = im.convert("RGBA")
+                out = io.BytesIO()
+                im.save(out, "PNG", optimize=True)
+                return out.getvalue(), w, h
             if im.mode not in ("RGB", "L"):
                 im = im.convert("RGB")
             out = io.BytesIO()

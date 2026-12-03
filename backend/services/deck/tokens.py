@@ -87,7 +87,7 @@ COMP = {
     "tokyo_neon":           Comp("top", "outline", "dots", "overlay", 46, 1.0, "wipe", "wipe", True, "outline"),
     "california_warmth":    Comp("top", "filled", "block", "framed", 48, 1.1, "push", "fade", True, "solid"),
     "editorial_luxury":     Comp("top", "filled", "rule", "framed", 48, 1.15, "fade", "fade", True, "plain", True),
-    "bold_dark_tech":       Comp("top", "glass", "dots", "overlay", 50, 1.05, "push", "wipe", True, "outline"),
+    "bold_dark_tech":       Comp("top", "glass", "dots", "framed", 50, 1.05, "push", "wipe", True, "outline"),
     "vibrant_retro_modern": Comp("rail", "accent", "corner", "bleed", 52, 1.1, "push", "fade", False, "solid", True),
     "monochrome_monument":  Comp("band", "outline", "block", "framed", 48, 0.9, "none", "wipe", True, "solid"),
 }
