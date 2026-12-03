@@ -473,3 +473,28 @@ def test_new_themes_real_photo_masks_and_rendered_corners(app, tmp_path):
     assert len(saved_paths) == 3
     for tid, pth in saved_paths.items():
         assert Path(pth).exists() and Path(pth).stat().st_size > 5000
+
+
+def test_filler_validator_logs_rule_slide_and_truncated_line(caplog):
+    """Task 17f: is_generic_filler_line logs slide number, rule name, and line cut to 120 chars at INFO."""
+    import logging
+    from services.deck.validators import is_generic_filler_line
+
+    long_filler = "Driving strategic impact across teams with seamless alignment " + ("and synergy " * 15)
+    with caplog.at_level(logging.INFO, logger="services.deck.validators"):
+        rejected = is_generic_filler_line(
+            long_filler,
+            facts=[{"claim": "Solar battery storage grew in Texas."}],
+            user_text="grid storage",
+            slide_number=4,
+        )
+    assert rejected is True
+    records = [r for r in caplog.records if r.levelno == logging.INFO and "filler_validator rejected" in r.getMessage()]
+    assert records, "Expected INFO log record from filler validator"
+    msg = records[-1].getMessage()
+    assert "slide=4" in msg
+    assert any(rule in msg for rule in ("filler_template_regex", "no_specific_tokens", "no_topic_overlap"))
+    # Verify the logged line excerpt is capped at 120 characters
+    logged_excerpt = long_filler.strip()[:120]
+    assert logged_excerpt in msg
+    assert long_filler.strip()[:135] not in msg

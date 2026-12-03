@@ -128,7 +128,13 @@ def _has_named_entity(line: str) -> bool:
     return False
 
 
-def is_generic_filler_line(line: str, facts: list[dict], user_text: str = "", source_text: str = "") -> bool:
+def is_generic_filler_line(
+    line: str,
+    facts: list[dict],
+    user_text: str = "",
+    source_text: str = "",
+    slide_number: int | None = None,
+) -> bool:
     """Return True when a multi-word copy line is generic filler lacking numbers, named entities, and topic nouns."""
     s = str(line or "").strip()
     words = re.findall(r"[A-Za-z][A-Za-z0-9'-]*", s)
@@ -138,8 +144,18 @@ def is_generic_filler_line(line: str, facts: list[dict], user_text: str = "", so
         return False
     if _has_named_entity(s):
         return False
-    if _FILLER_TEMPLATE_RE.search(s):
+
+    def _reject(rule: str) -> bool:
+        log.info(
+            "filler_validator rejected slide=%s rule=%s line=%r",
+            slide_number if slide_number is not None else "unknown",
+            rule,
+            s[:120],
+        )
         return True
+
+    if _FILLER_TEMPLATE_RE.search(s):
+        return _reject("filler_template_regex")
     topic_pool = _topic_noun_pool(facts, user_text, source_text)
     line_specific = set()
     for w in words:
@@ -148,9 +164,9 @@ def is_generic_filler_line(line: str, facts: list[dict], user_text: str = "", so
             line_specific.add(low)
             line_specific.add(_stem_token(low))
     if not line_specific:
-        return True
+        return _reject("no_specific_tokens")
     if topic_pool and not (line_specific & topic_pool):
-        return True
+        return _reject("no_topic_overlap")
     return False
 
 
@@ -301,7 +317,7 @@ def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: s
                 if str(b.get("text") or "").strip():
                     candidate_lines.append(str(b["text"]).strip())
         for line in candidate_lines:
-            if is_generic_filler_line(line, facts, user_text, source_text):
+            if is_generic_filler_line(line, facts, user_text, source_text, slide_number=spec.get('position') or spec.get('slide_number')):
                 errors.append(f"generic filler line lacking concrete specifics: '{line[:80]}'")
                 break
     return errors
