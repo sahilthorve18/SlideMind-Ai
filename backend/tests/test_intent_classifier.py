@@ -128,3 +128,23 @@ def test_intent_classifier_decision_table(text, active_expected, no_deck_expecte
     )
     if no_deck_expected == INTENT_AMBIGUOUS:
         assert "no active presentation" in res_no_deck.clarification.lower() or "active presentation" in res_no_deck.clarification.lower()
+
+
+def test_widened_natural_edit_phrases_route_to_edit():
+    from services.intent_classifier import classify_by_rules
+
+    natural_edits = [
+        "put a quote on slide 2",
+        "use dark theme",
+        "switch to startup pitch theme",
+        "redo slide 3",
+        "change the colors",
+        "focus slide 2 on pricing",
+        "rename slide 1 to Welcome",
+        "trim the bullet points",
+    ]
+    for prompt in natural_edits:
+        res = classify_by_rules(prompt, has_active_presentation=True)
+        assert res is not None and res.intent == INTENT_EDIT_PRESENTATION, (
+            f"Expected edit_presentation for {prompt!r}, got {res}"
+        )

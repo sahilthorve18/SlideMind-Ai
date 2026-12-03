@@ -464,17 +464,29 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                         deep_research=deep_research,
                         density=density,
                         max_steps=15,
+                        require_edit_action=True,
                     )
                 except TypeError:
                     # Tests may monkeypatch run_agent with a minimal signature
-                    reply = runner(
-                        history,
-                        ctx,
-                        pres_id,
-                        preferred_style=style,
-                        deep_research=deep_research,
-                        density=density,
-                    )
+                    try:
+                        reply = runner(
+                            history,
+                            ctx,
+                            pres_id,
+                            preferred_style=style,
+                            deep_research=deep_research,
+                            density=density,
+                            max_steps=15,
+                        )
+                    except TypeError:
+                        reply = runner(
+                            history,
+                            ctx,
+                            pres_id,
+                            preferred_style=style,
+                            deep_research=deep_research,
+                            density=density,
+                        )
 
                 if is_cancelled(job_id):
                     raise JobCancelled("Cancelled by user.")

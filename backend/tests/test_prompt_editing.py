@@ -418,3 +418,180 @@ def test_auth_error_logs_credential_guidance_without_exposing_key(app, monkeypat
     ]
     full_logs = "\n".join(r.getMessage() for r in caplog.records)
     assert "secret-key-should-never-be-logged" not in full_logs
+
+
+def test_run_agent_enforces_edit_action_and_prefers_planner_model(app, monkeypatch):
+    from types import SimpleNamespace
+
+    with app.app_context():
+        u = User(email="enforcer@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        pid = p.id
+        ctx = ToolContext(user_id=u.id, presentation_id=pid)
+
+        recorded_calls = []
+
+        class EnforcedEditModels:
+            def generate_content(self, model, contents, config=None):
+                recorded_calls.append({"model": model, "config": config})
+                step_idx = len(recorded_calls)
+                if step_idx == 1:
+                    # First reads the deck
+                    return SimpleNamespace(
+                        function_calls=[SimpleNamespace(name="get_presentation", args={"presentation_id": pid})],
+                        candidates=[SimpleNamespace(content={"role": "model", "parts": ["call_get"]})],
+                        text="",
+                    )
+                if step_idx == 2:
+                    # Regression case: replies with text only and applies nothing yet -> agent must nudge
+                    return SimpleNamespace(
+                        function_calls=[],
+                        candidates=[SimpleNamespace(content={"role": "model", "parts": ["I have updated slide 2!"]})],
+                        text="I have updated slide 2!",
+                    )
+                if step_idx == 3:
+                    # Forced ANY mode after nudge -> invokes edit_existing_slide
+                    return SimpleNamespace(
+                        function_calls=[
+                            SimpleNamespace(
+                                name="edit_existing_slide",
+                                args={
+                                    "presentation_id": pid,
+                                    "slide_number": 2,
+                                    "title": "Updated operational pillars for scale",
+                                },
+                            )
+                        ],
+                        candidates=[SimpleNamespace(content={"role": "model", "parts": ["call_edit"]})],
+                        text="",
+                    )
+                return SimpleNamespace(
+                    function_calls=[],
+                    candidates=[SimpleNamespace(content={"role": "model", "parts": ["Updated slide 2 title."]})],
+                    text="Updated slide 2 title.",
+                )
+
+        monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=EnforcedEditModels()))
+        reply = agent.run_agent(
+            [{"role": "user", "content": "Change slide 2 title"}],
+            ctx,
+            active_presentation_id=pid,
+            require_edit_action=True,
+        )
+
+        assert reply == "Updated slide 2 title."
+        assert len(recorded_calls) == 4
+        assert recorded_calls[0]["model"] == app.config["PLANNER_MODEL"]
+        # Step 0 and post-nudge Step 2 both force FunctionCallingConfig(mode="ANY")
+        tc0 = getattr(recorded_calls[0]["config"], "tool_config", None)
+        assert str(tc0.function_calling_config.mode).endswith("ANY")
+        tc2 = getattr(recorded_calls[2]["config"], "tool_config", None)
+        assert str(tc2.function_calling_config.mode).endswith("ANY")
+        assert any(c["name"] == "edit_existing_slide" and c["status"] == "success" for c in ctx.calls)
+
+        refreshed = Slide.query.filter_by(presentation_id=pid, position=2).first()
+        assert refreshed.title == "Updated operational pillars for scale"
+        assert refreshed.content["spec"]["title"] == "Updated operational pillars for scale"
+
+
+def test_respec_slide_preserves_existing_slide_numbers_and_syncs_spec_title(app, monkeypatch):
+    from services.deck import pipeline
+
+    with app.app_context():
+        u = User(email="respec_num@test.com")
+        db.session.add(u)
+        db.session.commit()
+        p = _make_composed_deck(u.id)
+        s2 = Slide.query.filter_by(presentation_id=p.id, position=2).first()
+        s2.content = {
+            **s2.content,
+            "spec": {
+                **s2.content["spec"],
+                "blocks": [{"type": "stat_row", "items": [{"value": "42%", "label": "Adoption"}]}],
+            },
+        }
+        db.session.commit()
+
+        monkeypatch.setattr(
+            pipeline,
+            "_json",
+            lambda *a, **k: {
+                "slides": [{
+                    "kind": "content",
+                    "title": "Adoption reached strong enterprise momentum",
+                    "tagline": "Measured across core teams",
+                    "kicker": "Impact",
+                    "blocks": [{"type": "stat_row", "items": [{"value": "42%", "label": "Team adoption"}]}],
+                    "visual_plan": "none",
+                }]
+            },
+        )
+        ok_res, errs = pipeline.respec_slide(p, s2, "Rename the slide and tighten the stat label")
+        assert ok_res is True, errs
+        assert errs == []
+        assert s2.title == "Adoption reached strong enterprise momentum"
+        assert s2.content["spec"]["title"] == "Adoption reached strong enterprise momentum"
+
+
+def test_chat_edit_end_to_end_persists_changes(app, monkeypatch):
+    from types import SimpleNamespace
+
+    client = app.test_client()
+    h = login(client, "chateditor@test.com")
+    with app.app_context():
+        u = User.query.filter_by(email="chateditor@test.com").first()
+        p = _make_composed_deck(u.id)
+        pid = p.id
+
+    class ChatEditModels:
+        def __init__(self):
+            self.step = 0
+
+        def generate_content(self, model, contents, config=None):
+            self.step += 1
+            if self.step == 1:
+                return SimpleNamespace(
+                    function_calls=[
+                        SimpleNamespace(
+                            name="edit_existing_slide",
+                            args={
+                                "presentation_id": pid,
+                                "slide_number": 2,
+                                "title": "Focused automation lifts throughput",
+                                "bullets": ["Automate repetitive intake workflows", "Track cycle time weekly"],
+                            },
+                        )
+                    ],
+                    candidates=[SimpleNamespace(content={"role": "model", "parts": ["call_edit"]})],
+                    text="",
+                )
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[SimpleNamespace(content={"role": "model", "parts": ["Updated slide 2 with cleaner focus."]})],
+                text="Updated slide 2 with cleaner focus.",
+            )
+
+    monkeypatch.setattr(gemini, "_client", lambda: SimpleNamespace(models=ChatEditModels()))
+
+    resp = client.post(
+        "/api/chat",
+        json={"message": "redo slide 2 with cleaner focus", "presentation_id": pid},
+        headers=h,
+    )
+    assert resp.status_code == 200
+    body = resp.get_json()["data"]
+    assert body["kind"] == "edit_presentation"
+    job_id = body["job_id"]
+
+    jresp = client.get(f"/api/presentation/status/{job_id}", headers=h)
+    assert jresp.status_code == 200
+    jbody = jresp.get_json()["data"]
+    assert jbody["status"] == "done"
+    assert any(c["name"] == "edit_existing_slide" and c["status"] == "success" for c in jbody["result"]["tool_calls"])
+
+    with app.app_context():
+        s2 = Slide.query.filter_by(presentation_id=pid, position=2).first()
+        assert s2.title == "Focused automation lifts throughput"
+        assert s2.content["spec"]["title"] == "Focused automation lifts throughput"
