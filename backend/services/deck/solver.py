@@ -672,7 +672,7 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
             tx = biw + 0.5
 
     al = "c" if place == "center" and not side_bleed else "l"
-    _ornament(c, t.comp.ornament, tx, 0.55)
+    _ornament(c, t.comp.ornament if t.comp.ornament != "rule" else "none", tx, 0.55)
     ky = 0.48
     if kicker:
         k_off = 0.4 if (t.comp.ornament == "block" and al == "l") else 0.0
