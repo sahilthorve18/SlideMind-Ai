@@ -396,31 +396,70 @@ def r_cards(c, b, r):
     cols = n if n <= 3 else (2 if n == 4 and h > 3.6 else (4 if n == 4 else 3))
     gap = 0.28 * t.comp.gap
     if w / cols < 3.0 and n <= 4:  # narrow area: one card per row, title left / body right
-        rh = min((h - gap * (n - 1)) / n, 1.7)
-        oy = y + (h - (rh * n + gap * (n - 1))) / 2
+        max_rh = (h - gap * (n - 1)) / n
+        pad = 0.20
+        tw = w * 0.36
+        row_plans = []
+        for it in items:
+            t_sz, t_lines, _ = F.fit(it["title"], max(tw - pad, 0.8), max(max_rh - 0.38, 0.35), 22, 18, True, t.title_serif)
+            t_h = F.height_in(len(t_lines), t_sz) + 0.30
+            if it["body"]:
+                b_sz, b_lines, _ = F.fit(it["body"], max(w - tw - 2 * pad, 1.0), max(max_rh - 0.24, 0.40), 22, 16, False, font_kind(t.font_body))
+                b_h = F.height_in(len(b_lines), b_sz)
+            else:
+                b_h = 0.0
+            need = max(t_h, b_h) + 2 * pad
+            row_plans.append(max(min(max_rh, need), min(max_rh, 1.05)))
+        rh = min(max_rh, max(row_plans))
+        oy = y + max(0.0, (h - (rh * n + gap * (n - 1))) / 2)
         for i, it in enumerate(items):
             cy = oy + i * (rh + gap)
             tc, mc, pad = card(c, x, cy, w, rh)
-            tw = w * 0.36
             badge = it.get("tag") or f"{i + 1:02d}"
-            text(c, x + pad, cy + 0.12, tw, 0.3, badge, 12, t.accent if t.comp.card_style != "accent" else t.on_accent, True, upper=True)
-            fit_text(c, x + pad, cy + 0.42, tw - pad, rh - 0.5, it["title"], 22, 18, tc, True, font=t.font_title)
+            text(c, x + pad, cy + 0.12, tw, 0.28, badge, 12, t.accent if t.comp.card_style != "accent" else t.on_accent, True, upper=True)
+            fit_text(c, x + pad, cy + 0.42, tw - pad, max(rh - 0.50, 0.35), it["title"], 22, 18, tc, True, font=t.font_title)
             if it["body"]:
-                fit_text(c, x + tw + pad, cy + 0.12, w - tw - 2 * pad, rh - 0.24, it["body"], 18, 14, mc, valign="m")
+                fit_text(c, x + tw + pad, cy + 0.12, w - tw - 2 * pad, max(rh - 0.24, 0.40), it["body"], 22, 16, mc, valign="m")
         return
+
     rows = math.ceil(n / cols)
-    cw, chh = (w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
-    chh = min(chh, 3.4)
-    oy = y + (h - (chh * rows + gap * (rows - 1))) / 2 if rows == 1 else y
+    cw = (w - gap * (cols - 1)) / cols
+    max_chh = (h - gap * (rows - 1)) / rows
+    pad = 0.22
+    inner_w = max(cw - 2 * pad, 1.0)
+    plans = []
+    for it in items:
+        t_room = min(1.25, max(max_chh - 2 * pad - (0.85 if it["body"] else 0.32), 0.45))
+        t_sz, t_lines, _ = F.fit(it["title"], inner_w, t_room, 24, 18, True, t.title_serif)
+        t_used = F.height_in(len(t_lines), t_sz)
+        b_used = 0.0
+        b_sz = 18.0
+        if it["body"]:
+            b_room = max(max_chh - 2 * pad - 0.38 - max(t_used, 0.32), 0.45)
+            # Expand body font up to 24pt (minimum 16pt) when vertical space is plentiful
+            b_sz, b_lines, _ = F.fit(it["body"], inner_w, b_room, 24, 16, False, font_kind(t.font_body))
+            b_used = F.height_in(len(b_lines), b_sz)
+        content_h = 0.32 + max(t_used, 0.32) + (0.14 + b_used if it["body"] else 0.0)
+        plans.append((t_used, b_sz, b_used, content_h))
+
+    natural_h = max(p[3] + 2 * pad + 0.16 for p in plans)
+    chh = min(max_chh, max(natural_h, min(max_chh, 1.65)))
+    oy = y + max(0.0, (h - (chh * rows + gap * (rows - 1))) / 2)
     for i, it in enumerate(items):
         cx, cy = x + (i % cols) * (cw + gap), oy + (i // cols) * (chh + gap)
         tc, mc, pad = card(c, cx, cy, cw, chh)
+        _, b_max_sz, _, content_h = plans[i]
+        # Center content vertically inside card when leftover vertical space exists
+        leftover = max(0.0, chh - 2 * pad - content_h)
+        top_y = cy + pad + leftover * 0.45
         badge = it.get("tag") or f"{i + 1:02d}"
-        text(c, cx + pad, cy + pad - 0.04, cw - 2 * pad, 0.3, badge, 12, t.accent if t.comp.card_style != "accent" else t.on_accent, True, upper=True)
-        used = fit_text(c, cx + pad, cy + pad + 0.3, cw - 2 * pad, 1.0, it["title"], 22, 18, tc, True, font=t.font_title)
+        text(c, cx + pad, top_y, cw - 2 * pad, 0.26, badge, 12, t.accent if t.comp.card_style != "accent" else t.on_accent, True, upper=True)
+        t_avail = max(chh - (top_y - cy) - pad - (0.55 if it["body"] else 0.30), 0.40)
+        used = fit_text(c, cx + pad, top_y + 0.30, cw - 2 * pad, min(1.25, t_avail), it["title"], 24, 18, tc, True, font=t.font_title)
         if it["body"]:
-            top = cy + pad + 0.38 + max(used, 0.35)
-            fit_text(c, cx + pad, top, cw - 2 * pad, chh - (top - cy) - pad, it["body"], 20, 14, mc)
+            body_top = top_y + 0.34 + max(used, 0.32) + 0.08
+            body_h = max(chh - (body_top - cy) - pad, 0.40)
+            fit_text(c, cx + pad, body_top, cw - 2 * pad, body_h, it["body"], max(int(b_max_sz), 22), 16, mc)
 
 
 def r_callout(c, b, r):
