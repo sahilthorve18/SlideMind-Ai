@@ -547,3 +547,107 @@ def test_section_kicker_no_overlap_and_small_kickers():
             assert_no_text_overlap(scene)
             k_items = [p for p in scene["items"] if p.get("k") == "text" and "EXECUTIVE CLARITY FOCUS" in p.get("text", "").upper()]
             assert k_items and all(it["size"] <= 14 for it in k_items), f"{theme}/{kind}: kicker size too big: {k_items}"
+
+
+def test_card_sizing_min_body_16pt_and_generic_filler_gate(app, monkeypatch):
+    """Task 15: card slides fit text height with >=16pt body, center vertically, and reject generic filler into repair/fallback."""
+    from services.deck.solver import build_scene
+    from services.deck.validators import assert_no_text_overlap
+    from services.deck import pipeline
+
+    card_spec = {
+        "kind": "content",
+        "kicker": "Grid Economics",
+        "title": "Utility storage costs fell sharply across three states",
+        "blocks": [{"type": "cards", "items": [
+            {"title": "Texas", "body": "ERCOT installed 4.2 GW of battery capacity in 2024."},
+            {"title": "California", "body": "CAISO daytime curtailment dropped 19% year over year."},
+            {"title": "Arizona", "body": "Palo Verde microgrids cut peak diesel usage cleanly."},
+        ]}],
+    }
+    for theme in ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern", "swiss_minimal"):
+        sc = build_scene(card_spec, theme, idx=1, total=5, deck_title="Grid Storage")
+        assert_no_text_overlap(sc)
+        body_items = [
+            p for p in sc["items"]
+            if p.get("k") == "text" and any(k in p.get("text", "") for k in ("ERCOT", "CAISO", "Palo Verde"))
+        ]
+        assert len(body_items) == 3
+        assert all(p["size"] >= 16 for p in body_items), f"{theme}: body below 16pt: {[p['size'] for p in body_items]}"
+        assert max(p["size"] for p in body_items) >= 18
+        if theme == "editorial_luxury":
+            card_rects = [p for p in sc["items"] if p.get("k") == "rect" and p.get("g", 0) >= 1 and p.get("w", 0) > 2.5 and p.get("h", 0) > 1.0]
+            assert len(card_rects) == 3 and all(r["h"] < 3.4 for r in card_rects)
+
+    # Validator rejects 5 generic filler lines and accepts 5 specific lines
+    domain_facts = [
+        {"id": "F1", "claim": "NREL measured perovskite tandem cells at 29.1% conversion efficiency in 2025.", "number": "29.1%", "source": "user", "kind": "metric"},
+        {"id": "F2", "claim": "First Solar shipped 14 GW of cadmium telluride modules from Ohio factories.", "number": "14 GW", "source": "user", "kind": "metric"},
+        {"id": "F3", "claim": "Silicon wafers absorb red photons beneath top perovskite absorber junctions.", "number": None, "source": "user", "kind": "fact"},
+        {"id": "F4", "claim": "ERCOT grid inverters stabilized utility solar frequency across Texas substations.", "number": None, "source": "user", "kind": "fact"},
+    ]
+    topic = "Utility photovoltaic manufacturing and perovskite tandem cells"
+
+    generic_lines = [
+        "Business executives value design that aligns with strategic goals.",
+        "Strong communication is important for organizational success.",
+        "Modern companies benefit from innovative solutions to drive growth.",
+        "Effective teams prioritize alignment and continuous improvement.",
+        "Strategic planning is essential for long-term operational excellence.",
+    ]
+    for line in generic_lines:
+        bad_spec = {
+            "kind": "content",
+            "title": "Teams improve workflows across modern organizations",
+            "blocks": [{"type": "cards", "items": [
+                {"title": "Core Focus", "body": line},
+                {"title": "Overview", "body": line},
+            ]}],
+        }
+        errs = validators.validate_slide(bad_spec, domain_facts, topic)
+        assert any("generic filler" in e for e in errs), f"Expected generic filler rejection for: {line!r}, got {errs}"
+
+    specific_lines = [
+        "NREL measured perovskite tandem conversion efficiency reaching high thresholds.",
+        "First Solar shipped 14 GW of modules last year.",
+        "Ohio factories expanded cadmium telluride thin-film wafer production lines.",
+        "ERCOT interconnection protocols stabilize utility solar inverter voltage in Texas.",
+        "Silicon wafers capture infrared wavelengths beneath perovskite absorber junctions.",
+    ]
+    for line in specific_lines:
+        good_spec = {
+            "kind": "content",
+            "title": "Perovskite tandem modules expand utility manufacturing capacity",
+            "blocks": [{"type": "cards", "items": [
+                {"title": "Efficiency", "body": line},
+                {"title": "Ohio Plant", "body": "First Solar targets 14 GW annual module output."},
+            ]}],
+        }
+        assert validators.validate_slide(good_spec, domain_facts, topic) == []
+
+    # Rejected generic spec goes through repair pass and falls back to grounded facts when repair still fails
+    calls = []
+
+    def always_generic(prompt, system=None, temperature=0.4, model=None, images=None):
+        calls.append(prompt)
+        return {"slides": [{
+            "n": 2,
+            "kind": "content",
+            "title": "Teams improve workflows across organizations",
+            "blocks": [{"type": "cards", "items": [
+                {"title": "Strategy", "body": "Business executives value design that aligns with strategic goals."},
+                {"title": "Success", "body": "Strong communication is important for organizational success."},
+            ]}],
+        }]}
+
+    monkeypatch.setattr(gemini, "generate_json", always_generic)
+    story = {"deck_title": "Solar Mfg", "archetype": "brief", "tagline": "PV scale", "slides": [
+        {"n": 1, "role": "title", "message": "Utility PV overview", "fact_ids": ["F1"]},
+        {"n": 2, "role": "content", "message": "Ohio plants scale cadmium telluride wafers", "fact_ids": ["F2", "F3"]},
+    ]}
+    with app.app_context():
+        specs, warns = pipeline.build_specs({"audience": "exec", "language": "English", "topic": topic}, domain_facts, story, lambda *a: None)
+    assert len(calls) == 2  # initial + repair attempt
+    assert any("simplified layout" in w for w in warns)
+    assert specs[2]["blocks"][0]["type"] == "bullets"
+    assert "First Solar" in specs[2]["blocks"][0]["items"][0]

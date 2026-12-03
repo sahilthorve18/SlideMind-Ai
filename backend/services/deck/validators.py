@@ -32,6 +32,127 @@ _DOC_ATTRIBUTION_RE = re.compile(
 )
 MAX_GENERAL_NUMERIC_FACTS = 2
 
+_FILLER_TEMPLATE_RE = re.compile(
+    r"\b(?:is|are)\s+(?:important|essential|crucial|vital|critical|key|necessary|valuable|helpful)\s+(?:for|to)\b"
+    r"|\b(?:business\s+executives?|senior\s+leaders?|executives?|modern\s+businesses?|organizations?|enterprises?|companies|stakeholders?)"
+    r"\s+(?:value|prioritize|need|seek|benefit\s+from|rely\s+on|recognize|appreciate|demand)\b",
+    re.I,
+)
+_GENERIC_BUZZWORDS = {
+    "about", "across", "advantage", "align", "aligns", "alignment", "all", "allows", "also", "always",
+    "and", "another", "approach", "are", "around", "because", "become", "becomes", "been", "benefit",
+    "benefits", "best", "better", "both", "build", "builds", "building", "business", "businesses", "but",
+    "can", "cannot", "capability", "capabilities", "challenge", "challenges", "change", "clarity", "clear",
+    "clearly", "close", "closely", "collaborate", "collaboration", "communication", "company", "companies",
+    "competitive", "comprehensive", "continuous", "core", "create", "creates", "creating", "critical",
+    "crucial", "culture", "current", "customer", "customers", "data", "day", "decision", "decisions",
+    "deliver", "delivers", "delivering", "delivery", "demand", "design", "designs", "develop", "development",
+    "different", "digital", "direction", "diverse", "drive", "drives", "driving", "dynamic", "each",
+    "effective", "effectively", "effectiveness", "efficiency", "efficient", "effort", "efforts", "element",
+    "elements", "empower", "empowered", "enable", "enables", "enabling", "engagement", "enhance", "ensures",
+    "ensure", "ensuring", "enterprise", "enterprises", "environment", "essential", "even", "every", "everyone",
+    "everything", "excellence", "executive", "executives", "experience", "experiences", "factor", "factors",
+    "fast", "faster", "feedback", "flexibility", "focus", "focused", "following", "for", "framework", "from",
+    "full", "function", "future", "gain", "gains", "general", "get", "global", "goal", "goals", "good",
+    "great", "greater", "grow", "growing", "growth", "have", "having", "help", "helps", "helping", "high",
+    "higher", "how", "human", "idea", "ideas", "impact", "important", "importance", "improve", "improves",
+    "improving", "improvement", "include", "includes", "including", "increase", "increases", "increasing",
+    "industry", "information", "initiative", "initiatives", "innovate", "innovation", "innovative", "insight",
+    "insights", "integrate", "integration", "into", "invest", "investing", "investment", "issue", "issues",
+    "its", "keep", "key", "large", "larger", "lead", "leader", "leaders", "leadership", "learn", "learning",
+    "leverage", "leveraging", "like", "long", "longer", "make", "makes", "making", "manage", "management",
+    "manages", "many", "market", "markets", "matter", "matters", "maximize", "maximizing", "meaningful",
+    "method", "methodology", "metrics", "modern", "more", "most", "much", "must", "necessary", "need",
+    "needs", "new", "next", "objectives", "often", "only", "operational", "operations", "opportunities",
+    "opportunity", "optimize", "optimizes", "optimizing", "organization", "organizational", "organizations",
+    "other", "others", "our", "outcome", "outcomes", "output", "overall", "overview", "own", "partners",
+    "people", "performance", "pillar", "pillars", "plan", "planning", "plans", "platform", "point",
+    "points", "positive", "potential", "power", "powerful", "practice", "practices", "principle",
+    "principles", "prioritize", "priorities", "priority", "proactive", "process", "processes", "product",
+    "productivity", "products", "program", "progress", "project", "projects", "promote", "provide",
+    "provides", "purpose", "purposeful", "quality", "quickly", "rapidly", "reach", "real", "recognize",
+    "reliable", "rely", "requirement", "requirements", "resilient", "resource", "resources", "respective",
+    "responsible", "result", "results", "revenue", "right", "role", "roles", "scalable", "scale", "scope",
+    "seamless", "seamlessly", "section", "see", "seek", "senior", "service", "services", "several", "share",
+    "shared", "short", "should", "significant", "simple", "simply", "since", "smart", "solution", "solutions",
+    "some", "speed", "stakeholder", "stakeholders", "standard", "standards", "stay", "staying", "step",
+    "steps", "stories", "story", "strategic", "strategies", "strategy", "streamline", "strong", "stronger",
+    "structure", "structured", "success", "successful", "successfully", "such", "support", "supports",
+    "supporting", "sustainable", "sustainability", "synergy", "system", "systematic", "systems", "take",
+    "target", "targets", "team", "teams", "teamwork", "tech", "technologies", "technology", "term", "terms",
+    "than", "that", "their", "them", "themselves", "then", "there", "these", "they", "thing", "things",
+    "this", "those", "though", "thought", "through", "time", "timely", "today", "together", "tool", "tools",
+    "top", "toward", "towards", "track", "training", "transform", "transformation", "trend", "trends",
+    "trust", "understand", "understanding", "unique", "unlock", "use", "used", "useful", "user", "users",
+    "using", "valuable", "value", "values", "various", "very", "vision", "vital", "way", "ways", "well",
+    "what", "when", "where", "which", "while", "who", "why", "will", "with", "within", "without", "work",
+    "workflow", "workflows", "working", "workplace", "world", "would", "your",
+}
+
+
+def _stem_token(tok: str) -> str:
+    w = tok.lower().strip("'-")
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and w.endswith("es") and not w.endswith("ses"):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
+def _topic_noun_pool(facts: list[dict], user_text: str, source_text: str) -> set[str]:
+    corpus = " ".join([user_text or "", source_text or ""] + [str(f.get("claim") or "") for f in (facts or [])])
+    pool: set[str] = set()
+    for tok in re.findall(r"[A-Za-z][A-Za-z0-9'-]{2,}", corpus):
+        low = tok.lower()
+        if low in _GENERIC_BUZZWORDS:
+            continue
+        pool.add(low)
+        pool.add(_stem_token(low))
+    return pool
+
+
+def _has_named_entity(line: str) -> bool:
+    """Detect acronyms, CamelCase identifiers, or mid-sentence capitalized proper nouns."""
+    words = re.findall(r"[A-Za-z][A-Za-z0-9'-]*", line)
+    if not words:
+        return False
+    for idx, w in enumerate(words):
+        if re.search(r"[A-Z]{2,}", w):
+            return True
+        if re.search(r"[a-z][A-Z]", w):
+            return True
+        if idx > 0 and w[0].isupper() and len(w) >= 3 and w.lower() not in _GENERIC_BUZZWORDS:
+            return True
+    return False
+
+
+def is_generic_filler_line(line: str, facts: list[dict], user_text: str = "", source_text: str = "") -> bool:
+    """Return True when a multi-word copy line is generic filler lacking numbers, named entities, and topic nouns."""
+    s = str(line or "").strip()
+    words = re.findall(r"[A-Za-z][A-Za-z0-9'-]*", s)
+    if len(words) < 4:
+        return False
+    if re.search(r"\d", s):
+        return False
+    if _has_named_entity(s):
+        return False
+    if _FILLER_TEMPLATE_RE.search(s):
+        return True
+    topic_pool = _topic_noun_pool(facts, user_text, source_text)
+    line_specific = set()
+    for w in words:
+        low = w.lower()
+        if len(low) >= 3 and low not in _GENERIC_BUZZWORDS:
+            line_specific.add(low)
+            line_specific.add(_stem_token(low))
+    if not line_specific:
+        return True
+    if topic_pool and not (line_specific & topic_pool):
+        return True
+    return False
+
 
 def _norm_num(s: str) -> str:
     raw = str(s).strip().lower().replace(",", "").rstrip(".")
@@ -160,6 +281,29 @@ def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: s
                     if _norm_num(f"{v:g}") not in pool:
                         errors.append(f"chart value {v:g} is not in the fact sheet")
                         break
+    if kind == "content":
+        candidate_lines: list[str] = []
+        for b in blocks:
+            bt = b["type"]
+            if bt in ("cards", "steps"):
+                for it in b["items"]:
+                    line = f"{it.get('title', '')} {it.get('body', '')}".strip()
+                    if line:
+                        candidate_lines.append(line)
+            elif bt == "bullets":
+                candidate_lines.extend(str(it).strip() for it in b["items"] if str(it).strip())
+            elif bt == "timeline":
+                for it in b["items"]:
+                    line = f"{it.get('when', '')} {it.get('title', '')} {it.get('body', '')}".strip()
+                    if line:
+                        candidate_lines.append(line)
+            elif bt in ("callout", "headline"):
+                if str(b.get("text") or "").strip():
+                    candidate_lines.append(str(b["text"]).strip())
+        for line in candidate_lines:
+            if is_generic_filler_line(line, facts, user_text, source_text):
+                errors.append(f"generic filler line lacking concrete specifics: '{line[:80]}'")
+                break
     return errors
 
 

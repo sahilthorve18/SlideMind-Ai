@@ -372,6 +372,10 @@ def _fallback(sp, story_item, fmap):
     raw_ids = story_item.get("fact_ids")
     fids = raw_ids if isinstance(raw_ids, list) else []
     claims = [fmap[i]["claim"] for i in fids if i in fmap and len(fmap[i]["claim"]) <= 130][:4]
+    if not claims:
+        claims = [str(fmap[i]["claim"])[:130] for i in fids if i in fmap and fmap[i].get("claim")][:4]
+    if not claims:
+        claims = [str(f["claim"])[:130] for f in fmap.values() if f.get("claim")][:4]
     blocks = [{"type": "bullets", "items": claims}] if claims else [{"type": "callout", "text": str(story_item.get("message") or "")[:170]}]
     return {**sp, "kind": "content", "title": str(sp.get("title") or story_item.get("message") or "")[:95], "blocks": blocks, "visual_plan": "none"}
 
