@@ -933,14 +933,65 @@ def _hero_panel(c, img, r, framed=False):
 
 def _section_slide(c, spec, img=None):
     t = c.t
-    rect(c, 0, 0, W, H, fill=t.accent if not t.dark else t.card)
-    col = t.on_accent if not t.dark else t.title
-    kcol = t.accent if t.dark and t.accent != t.card else col
     raw_kicker = str(spec.get("kicker") or "").strip()
     is_short_num = bool(raw_kicker) and (len(raw_kicker) <= 3 or raw_kicker.isdigit())
     num = raw_kicker if is_short_num else f"{c.idx + 1:02d}"
     small_kicker = "" if is_short_num else raw_kicker
     tw = W - (6.0 if img else 3.0)
+
+    if t.id == "editorial_luxury":
+        rect(c, 0, 0, W, H, fill=t.bg)
+        fit_text(c, 0.95, 1.05, tw, 1.95, num, 118, 48, t.accent, True, font=t.font_title)
+        line(c, 0.95, 3.12, 0.95 + min(tw, 4.2), 3.12, t.accent, lw=1.25)
+        if small_kicker:
+            fit_text(c, 0.95, 3.30, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
+        title_y = 3.80 if small_kicker else 3.45
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        if spec.get("tagline"):
+            tag_y = max(5.70, title_y + used + 0.22)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.95, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.muted)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+        return
+
+    if t.id == "bold_dark_tech":
+        rect(c, 0, 0, W, H, fill=t.bg)
+        _ornament(c, "dots", 0.9, 0.4)
+        fit_text(c, 0.9, 1.15 if small_kicker else 1.45, tw, 2.0, num, 120, 48, t.accent, True, font=t.font_title)
+        if small_kicker:
+            fit_text(c, 0.9, 3.30, tw, 0.38, small_kicker, 12, 10, t.accent2, True, upper=True)
+        title_y = 3.82
+        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        if spec.get("tagline"):
+            tag_y = max(5.75, title_y + used + 0.20)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.9, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.muted)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+        return
+
+    if t.id == "vibrant_retro_modern":
+        rect(c, 0, 0, W, H, fill=t.accent)
+        # Corner-block ornament matching content slides, in contrasting accent2
+        rect(c, W - 1.6, 0, 1.6, 0.22, fill=t.accent2)
+        rect(c, W - 0.22, 0, 0.22, 1.2, fill=t.accent2)
+        fit_text(c, 0.9, 1.15 if small_kicker else 1.45, tw, 2.0, num, 120, 48, t.accent2, True, font=t.font_title)
+        if small_kicker:
+            fit_text(c, 0.9, 3.30, tw, 0.38, small_kicker, 12, 10, t.accent2, True, upper=True)
+        title_y = 3.82
+        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.on_accent, True, font=t.font_title)
+        if spec.get("tagline"):
+            tag_y = max(5.75, title_y + used + 0.20)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.9, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.on_accent)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+        return
+
+    rect(c, 0, 0, W, H, fill=t.accent if not t.dark else t.card)
+    col = t.on_accent if not t.dark else t.title
+    kcol = t.accent if t.dark and t.accent != t.card else col
     fit_text(c, 0.9, 1.15 if small_kicker else 1.5, tw, 2.05, num, 120, 48, col, True, font=t.font_title)
     if small_kicker:
         fit_text(c, 0.9, 3.35, tw, 0.38, small_kicker, 12, 10, kcol, True, upper=True)
