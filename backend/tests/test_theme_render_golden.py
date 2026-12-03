@@ -1,0 +1,171 @@
+"""Task 16: Golden render tests across new and existing themes (no AI calls)."""
+import io
+
+import pytest
+from PIL import Image
+
+from app import create_app
+from database import db
+from models import Presentation, Slide, User, VisualAsset
+from services import storage
+from services.deck import adapter, visuals
+from services.deck.tokens import resolve_theme
+from services.deck.validators import _text_bbox, assert_no_text_overlap
+
+SAFE_FONTS = {"Calibri", "Georgia", "Consolas", "Arial", "Inter"}
+GOLDEN_THEMES = (
+    "editorial_luxury",
+    "bold_dark_tech",
+    "vibrant_retro_modern",
+    "swiss_minimal",
+    "linear_dark",
+    "apple_keynote",
+)
+
+
+def _sample_photo_png() -> bytes:
+    buf = io.BytesIO()
+    im = Image.new("RGBA", (640, 480), (195, 102, 68, 255))
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _fixed_deck_specs():
+    return [
+        {
+            "kind": "title",
+            "kicker": "Executive Brief",
+            "title": "Design That Moves People Forward",
+            "tagline": "Scaling grid storage across EMEA and North America.",
+            "blocks": [],
+        },
+        {
+            "kind": "section",
+            "kicker": "Executive Clarity",
+            "title": "Regional Capacity Milestones",
+            "tagline": "Three grid deployments shipping ahead of schedule in 2026.",
+            "blocks": [],
+        },
+        {
+            "kind": "content",
+            "kicker": "Grid Impact",
+            "title": "Utility storage costs fell sharply across three key grids",
+            "blocks": [{"type": "cards", "items": [
+                {"title": "ERCOT Texas", "body": "ERCOT added 4.2 GW of utility batteries in 2024."},
+                {"title": "CAISO West", "body": "CAISO daytime curtailment fell 19% year over year."},
+                {"title": "Arizona Peak", "body": "Salt River microgrids cut diesel peaker hours by 31%."},
+            ]}],
+        },
+        {
+            "kind": "content",
+            "kicker": "Operator View",
+            "title": "Automated dispatch stabilizes peak grid frequency events",
+            "blocks": [{"type": "quote", "text": "Sub-second battery dispatch kept Texas feeders stable through August peak demand.", "by": "ERCOT Operations Director"}],
+        },
+        {
+            "kind": "content",
+            "kicker": "Market Data",
+            "title": "Utility battery capacity doubled between 2023 and 2025",
+            "blocks": [{"type": "chart", "kind": "bar", "title": "Installed Storage (GW)", "labels": ["2023", "2024", "2025"], "series": [{"name": "Capacity", "values": [18, 29, 44]}], "unit": "GW", "source": "BloombergNEF"}],
+        },
+    ]
+
+
+@pytest.fixture()
+def app():
+    a = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
+        "DEV_LOGIN_ENABLED": True,
+        "RATELIMIT_ENABLED": False,
+        "GEMINI_API_KEY": "test-key",
+    })
+    yield a
+    with a.app_context():
+        db.session.remove()
+        db.drop_all()
+
+
+@pytest.mark.parametrize("theme_id", GOLDEN_THEMES)
+def test_theme_golden_scenes_and_png_renders(app, theme_id):
+    t = resolve_theme(theme_id)
+    allowed_fonts = SAFE_FONTS | {t.font_title, t.font_body}
+
+    with app.app_context():
+        u = User(email=f"golden_{theme_id}@test.com")
+        db.session.add(u)
+        db.session.flush()
+
+        raw_png = _sample_photo_png()
+        skey, prov = storage.save_asset_file(u.id, "cover.png", raw_png, "image/png")
+        asset = VisualAsset(
+            user_id=u.id,
+            filename="cover.png",
+            original_filename="cover.png",
+            file_type="png",
+            mime_type="image/png",
+            size_bytes=len(raw_png),
+            content_hash=f"golden_{theme_id}",
+            storage_key=skey,
+            storage_provider=prov,
+            width=640,
+            height=480,
+            aspect_ratio=1.333,
+        )
+        db.session.add(asset)
+        db.session.flush()
+        hero_url = storage.absolute_asset_url(storage.build_secure_asset_url(asset.id, u.id))
+        hero_img = {"url": hero_url, "asset_id": asset.id, "title": "Hero", "source": "User Uploads"}
+
+        p = Presentation(user_id=u.id, title="Grid Storage 2026", settings={"theme": theme_id})
+        db.session.add(p)
+        db.session.flush()
+
+        slides = []
+        for idx, spec in enumerate(_fixed_deck_specs(), start=1):
+            sl = Slide(
+                presentation_id=p.id,
+                position=idx,
+                title=spec["title"],
+                content={"layout": "composed", "spec": dict(spec)},
+                speaker_notes="Speaker notes.",
+            )
+            db.session.add(sl)
+            slides.append(sl)
+        db.session.commit()
+
+        # Attach hero image to title slide so masked/hero rendering paths execute end to end
+        visuals.attach_image(slides[0], hero_img, flag=True)
+        db.session.commit()
+
+        scenes = adapter.build_scenes(p)
+        assert len(scenes) == 5
+
+        for slide_idx, sc in enumerate(scenes, start=1):
+            assert_no_text_overlap(sc)
+            w_lim = float(sc.get("w", 13.333))
+            h_lim = float(sc.get("h", 7.5))
+            for item in sc["items"]:
+                if item.get("k") != "text" or not str(item.get("text") or "").strip():
+                    continue
+                x0, y0, x1, y1 = _text_bbox(item)
+                assert x0 >= -0.05 and y0 >= -0.05, f"{theme_id} slide {slide_idx} text out of top/left bounds: {item['text']!r} {(x0, y0)}"
+                assert x1 <= w_lim + 0.12 and y1 <= h_lim + 0.12, f"{theme_id} slide {slide_idx} text out of bottom/right bounds: {item['text']!r} {(x1, y1)}"
+                assert item.get("font") in allowed_fonts, f"{theme_id} slide {slide_idx} unexpected font: {item.get('font')}"
+
+        fitz = pytest.importorskip("fitz", reason="PyMuPDF (fitz) is required for PDF-to-PNG golden rendering")
+        pytest.importorskip("reportlab", reason="reportlab is required for PDF rendering")
+        from services import exporter, visual_quality_checker
+
+        pdf_bytes = exporter.export_pdf(p)
+        assert pdf_bytes.startswith(b"%PDF")
+        rendered = visual_quality_checker.render_presentation_slides_to_images(p)
+        assert len(rendered) == 5
+        for page_info in rendered:
+            with Image.open(io.BytesIO(page_info["image_bytes"])) as png_im:
+                assert png_im.format == "PNG"
+                assert page_info["width"] >= 960 and page_info["height"] >= 540
+                extrema = png_im.convert("RGB").getextrema()
+                assert any(lo < hi for lo, hi in extrema), f"{theme_id} slide {page_info['slide_number']} rendered blank"
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+            assert len(doc) == 5
