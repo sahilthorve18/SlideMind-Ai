@@ -892,16 +892,29 @@ LEGACY_THEME_MAP = {
     "stripe_fintech": "stripe_scale",
     "pitch": "pitch_venture",
     "pitch_deck": "pitch_venture",
+    "pitch_venture": "pitch_venture",
     "editorial": "editorial_monocle",
     "the_editorial_monocle": "editorial_monocle",
+    "editorial_monocle": "editorial_monocle",
     "luxury": "luxury_maison",
     "haute_luxury": "luxury_maison",
+    "luxury_maison": "luxury_maison",
     "bauhaus": "swiss_bauhaus",
     "bauhaus_12_column": "swiss_bauhaus",
     "bauhaus_studio": "swiss_bauhaus",
+    "swiss_minimal_/_bauhaus": "swiss_bauhaus",
+    "swiss_bauhaus": "swiss_bauhaus",
+    "apple_keynote_cinematic": "apple_keynote",
+    "futuristic_ai_neon": "futuristic_ai",
+    "nordic_frost": "nordic_frost",
+    "tokyo_neon": "tokyo_neon",
+    "california_warmth": "california_warmth",
+    "monochrome_monument": "monochrome_monument",
     "cyber": "cyber_terminal",
+    "cyber_terminal": "cyber_terminal",
     "neo_brutalist": "brutalist_raw",
     "neo_brutalist_raw": "brutalist_raw",
+    "brutalist_raw": "brutalist_raw",
     "deeptech_emerald": "cyber_terminal",
     # Legacy aliases
     "modern_light": "swiss_minimal",
@@ -916,15 +929,29 @@ LEGACY_THEME_MAP = {
 }
 
 
+def resolve_theme_id(theme_name: str | None) -> str | None:
+    """Resolve a known theme id, legacy alias, or display name to a canonical ID; else None."""
+    if not isinstance(theme_name, str) or not theme_name.strip():
+        return None
+    key = theme_name.strip().lower().replace(" ", "_").replace("-", "_")
+    if key in DESIGN_SYSTEMS:
+        return key
+    if key in LEGACY_THEME_MAP:
+        return LEGACY_THEME_MAP[key]
+    for ds in DESIGN_SYSTEMS.values():
+        ds_key = ds.name.strip().lower().replace(" ", "_").replace("-", "_")
+        if key == ds_key:
+            return ds.id
+    return None
+
+
 def get_design_system(theme_name: str | None) -> DesignSystem:
     """Resolve a design system by name or legacy theme alias, defaulting to swiss_minimal."""
     if not theme_name:
         return DESIGN_SYSTEMS["swiss_minimal"]
-    key = theme_name.strip().lower().replace(" ", "_").replace("-", "_")
-    if key in DESIGN_SYSTEMS:
-        return DESIGN_SYSTEMS[key]
-    if key in LEGACY_THEME_MAP:
-        return DESIGN_SYSTEMS[LEGACY_THEME_MAP[key]]
+    resolved = resolve_theme_id(theme_name)
+    if resolved and resolved in DESIGN_SYSTEMS:
+        return DESIGN_SYSTEMS[resolved]
     return DESIGN_SYSTEMS["swiss_minimal"]
 
 

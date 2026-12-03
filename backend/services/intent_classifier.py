@@ -127,17 +127,21 @@ EDIT_IMPERATIVE_VERBS = (
 
 EDIT_TARGETS = (
     r"(slide\s*\d+|slides\s*\d+|first\s+slide|last\s+slide|next\s+slide|previous\s+slide|"
-    r"this\s+slide|current\s+slide|all\s+slides|slides|presentation|deck|ppt|it|"
+    r"this\s+slide|current\s+slide|all\s+slides|slides|presentation|deck|ppt|it|changes?|"
     r"titles?|headlines?|subtitle|taglines?|images?|photos?|pictures?|graphics?|visuals?|"
-    r"bullet\s*points?|bullets?|points?|speaker\s*notes?|notes|themes?|styles?|colors?|colours?|palette|background|"
+    r"bullet\s*points?|bullets?|points?|speaker\s*notes?|notes|themes?|styles?|colors?|colours?|palette|background|mode|"
     r"layouts?|fonts?|spacing|diagrams?|charts?|headers?|footers?|cards?|steps?|timeline|tables?|matrix|"
     r"tone|audience|focus|wording|content|text|details?|examples?|data|metrics?|numbers?|stats?|figures?|pricing|"
-    r"comparison|summary|conclusion|intro|introduction|agenda|overview|headings?|sections?|language|design|formatting)"
+    r"comparison|summary|conclusion|intro|introduction|agenda|overview|headings?|sections?|"
+    r"language|hindi|spanish|french|german|japanese|chinese|portuguese|arabic|korean|italian|"
+    r"logos?|icons?|animations?|typos?|spelling|errors?|design|formatting)"
 )
 
 EDIT_ADD_SLIDE_PATTERN = re.compile(
     r"\b(add|insert|include|append)\s+(a\s+|an\s+|new\s+|\d+\s+)?"
     r"(?:[\w&-]+\s+){0,3}slides?(?!\s+(?:deck|decks|presentation|presentations|ppt|ppts|powerpoint))\b|"
+    r"\b(create|make|generate|build|draft|write)\s+(?:(?:me|us)\s+)?(a\s+|an\s+|one\s+|another\s+|new\s+)?"
+    r"(?:[\w&-]+\s+){0,3}(?<!\w)slide(?!s)\b(?!\s+(?:deck|decks|presentation|presentations|ppt|ppts|powerpoint))|"
     r"\b(add|insert)\s+slide\s*\d*\b",
     re.IGNORECASE,
 )
@@ -274,7 +278,7 @@ Analyze the user's message and categorize it into exactly one of these intents:
    - Explicit instructions to generate a brand new slide deck (e.g., 'Create a 10-slide presentation about artificial intelligence', 'Make a PowerPoint about climate change').
 
 3. 'edit_presentation':
-   - Explicit instructions to update, modify, add slides to, delete slides from, or restyle an existing presentation.
+   - Any instruction or request to update, modify, add slides to, delete slides from, translate, reword, add examples/details/visuals/charts/notes to, fix, or restyle the active presentation (even if phrasing is casual or indirect).
    - ONLY valid if an active presentation exists.
 
 4. 'ambiguous':

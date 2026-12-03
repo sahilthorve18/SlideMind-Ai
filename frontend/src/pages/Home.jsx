@@ -75,9 +75,12 @@ export default function Home({ onNavigate, onStartWithPrompt, onOpenDocuments, o
     }
   }
 
-  const handleUseTemplate = (name, desc) => {
-    const fullMessage = `Create a presentation in the ${name} style: ${desc}`
+  const handleUseTemplate = (tmpl) => {
+    const topicText = tmpl.sampleTitle || tmpl.tagline
+    const fullMessage = `Create a presentation about ${topicText}`
     sessionStorage.setItem('initialPrompt', fullMessage)
+    if (tmpl.id) sessionStorage.setItem('initialStyle', tmpl.id)
+    sessionStorage.setItem('initialDeepResearch', deepResearch ? '1' : '0')
     if (onStartWithPrompt) {
       onStartWithPrompt(fullMessage)
     } else {
@@ -331,7 +334,7 @@ export default function Home({ onNavigate, onStartWithPrompt, onOpenDocuments, o
                 key={tmpl.id}
                 tmpl={tmpl}
                 onInspect={() => onNavigate?.('templates')}
-                onUse={() => handleUseTemplate(tmpl.name, tmpl.tagline)}
+                onUse={() => handleUseTemplate(tmpl)}
               />
             ))}
           </div>

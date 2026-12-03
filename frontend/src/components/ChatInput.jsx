@@ -24,6 +24,10 @@ export default function ChatInput({
   const [showStyleMenu, setShowStyleMenu] = useState(false)
   const [showDensityMenu, setShowDensityMenu] = useState(false)
   const [currentStyle, setCurrentStyle] = useState(selectedTheme || 'linear_dark')
+
+  useEffect(() => {
+    if (selectedTheme) setCurrentStyle(selectedTheme)
+  }, [selectedTheme])
   const fileRef = useRef(null)
   const areaRef = useRef(null)
   const styleTriggerRef = useRef(null)
@@ -44,9 +48,8 @@ export default function ChatInput({
   const submit = () => {
     if (!text.trim() || disabled) return
     handleInteraction()
-    const themeObj = DESIGN_SYSTEMS.find((d) => d.id === currentStyle)
     const options = {
-      style: themeObj?.name || currentStyle,
+      style: currentStyle,
       deepResearch,
       density,
     }

@@ -174,7 +174,7 @@ def analyze_deck_rehearsal(
         pos = run.get("slide_position")
         s = slide_map.get(pos)
         title = s.title if s else f"Slide {pos}"
-        bullets = [b.get("text", "") for b in ((s.content or {}).get("bullets", []))] if s else []
+        bullets = [(b.get("text", "") if isinstance(b, dict) else str(b)) for b in ((s.content or {}).get("bullets") or [])] if s else []
         notes = s.speaker_notes if s else ""
         dur = int(run.get("duration_seconds", 30))
         tx = str(run.get("transcript", ""))

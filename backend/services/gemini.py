@@ -330,11 +330,19 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
 
         resp = _call_with_retry(_call)
         text = (getattr(resp, "text", None) or "").strip()
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
+        data = None
         try:
             data = json.loads(text)
         except ValueError as e:
-            raise GeminiError("The AI service returned malformed JSON.") from e
+            start = text.find("{")
+            if start != -1:
+                try:
+                    data, _ = json.JSONDecoder().raw_decode(text, start)
+                except ValueError:
+                    data = None
+            if data is None:
+                raise GeminiError("The AI service returned malformed JSON.") from e
         if not isinstance(data, dict):
             raise GeminiError("The AI service returned an unexpected JSON shape.")
         return data

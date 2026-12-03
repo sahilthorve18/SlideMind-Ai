@@ -53,6 +53,7 @@ def web_research(ctx, a):
     candidates = gemini.get_model_candidates()
     last_err = None
     resp = None
+    summary = ""
     for model in candidates:
         def _call():
             return client.models.generate_content(
@@ -64,7 +65,10 @@ def web_research(ctx, a):
 
         try:
             resp = gemini._call_with_retry(_call, max_retries=1, base_delay=1.0)
-            break
+            summary = (getattr(resp, "text", None) or "").strip()
+            if summary:
+                break
+            last_err = gemini.GeminiError("Web research returned nothing.")
         except gemini.GeminiRateLimitError as e:
             last_err = e
             if model != candidates[-1]:
@@ -75,12 +79,8 @@ def web_research(ctx, a):
             if model != candidates[-1]:
                 continue
             raise ToolError("Web research service returned an error.") from e
-    if resp is None:
-        raise ToolError(str(last_err or "Web research service returned an error."))
-    
-    summary = (getattr(resp, "text", None) or "").strip()
-    if not summary:
-        raise ToolError("Web research returned nothing.")
+    if resp is None or not summary:
+        raise ToolError(str(last_err or "Web research returned nothing."))
     sources = []
     try:
         meta = resp.candidates[0].grounding_metadata

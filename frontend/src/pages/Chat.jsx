@@ -355,6 +355,9 @@ export default function Chat({
     const cleanText = text.replace(/\[Style:[^\]]+\]/gi, '').replace(/\[Deep Research\]/gi, '').trim() || text
 
     if (!user) {
+      setBusy(false)
+      isSendingRef.current = false
+      setMessages((m) => m.filter((msg) => msg.id !== 'optimistic-initial-prompt'))
       try {
         sessionStorage.setItem('sm_pending_prompt', cleanText)
       } catch {}
@@ -377,8 +380,12 @@ export default function Chat({
 
     isSendingRef.current = true
     setMessages((m) => {
-      const hasOptimistic = m.some((msg) => msg.role === 'user' && msg.content === cleanText)
-      if (hasOptimistic) return m
+      const hasInit = m.some((msg) => msg.id === 'optimistic-initial-prompt' && msg.content === cleanText)
+      if (hasInit) {
+        return m.map((msg) =>
+          msg.id === 'optimistic-initial-prompt' ? { ...msg, id: crypto.randomUUID() } : msg
+        )
+      }
       return [...m, { id: crypto.randomUUID(), role: 'user', content: cleanText }]
     })
     setBusy(true)
@@ -433,6 +440,27 @@ export default function Chat({
         return
       }
       adopt(e.details?.conversation_id)
+      if (e.code === 'job_in_progress' && e.details?.job_id) {
+        const currentCid = conversationId || sessionStorage.getItem('sm_active_chat')
+        if (!e.details?.conversation_id || e.details.conversation_id === currentCid) {
+          setActiveJobId?.(e.details.job_id)
+          setMessages((m) =>
+            m.some((msg) => msg.job_id === e.details.job_id)
+              ? m
+              : [
+                  ...m,
+                  {
+                    id: `job-${e.details.job_id}`,
+                    role: 'assistant',
+                    content: 'Resuming active presentation task…',
+                    job_id: e.details.job_id,
+                    generating: true,
+                  },
+                ]
+          )
+          return
+        }
+      }
       let errorMessage = e.message
       if (e.status === 401 || e.code === 'unauthorized') {
         errorMessage = 'Please sign in to continue chatting.'
@@ -485,8 +513,8 @@ export default function Chat({
     }
   }
 
-  const handleUseTemplateCard = (themeName, promptSuggestion) => {
-    send(`Create a presentation in the ${themeName} style: ${promptSuggestion}`)
+  const handleUseTemplateCard = (tmpl) => {
+    send(`Create a presentation about ${tmpl.sampleTitle || tmpl.tagline}`, { style: tmpl.id })
   }
 
   return (
@@ -712,7 +740,7 @@ export default function Chat({
                     key={tmpl.id}
                     tmpl={tmpl}
                     onInspect={onOpenTemplates}
-                    onUse={() => handleUseTemplateCard(tmpl.name, tmpl.tagline)}
+                    onUse={() => handleUseTemplateCard(tmpl)}
                   />
                 ))}
               </div>

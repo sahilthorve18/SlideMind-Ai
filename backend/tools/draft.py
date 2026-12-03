@@ -71,9 +71,10 @@ def get_presentation(ctx, pid: str | None = None) -> Presentation:
 
 
 def get_slide(p: Presentation, n: int) -> Slide:
-    if not isinstance(n, int) or not 1 <= n <= len(p.slides):
-        raise ToolError(f"Slide {n} does not exist; the presentation has {len(p.slides)} slides.")
-    return p.slides[n - 1]
+    ordered = sorted(p.slides, key=lambda s: s.position)
+    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= len(ordered):
+        raise ToolError(f"Slide {n} does not exist; the presentation has {len(ordered)} slides.")
+    return ordered[n - 1]
 
 
 def _renumber(p: Presentation):
@@ -84,7 +85,7 @@ def _renumber(p: Presentation):
 
 
 def _snapshot(p: Presentation, reason: str):
-    n = len(p.versions) + 1
+    n = max((v.version_number for v in p.versions), default=0) + 1
     db.session.add(PresentationVersion(
         presentation_id=p.id, version_number=n, reason=reason[:255],
         snapshot={"title": p.title, "settings": p.settings,
@@ -227,7 +228,7 @@ def generate_slide_outline(ctx, a):
         p.title, p.settings = data["title"][:255], settings
         db.session.flush()
     else:
-        user = db.session.get(User, ctx.user_id) if hasattr(db.session, "get") else User.query.get(ctx.user_id)
+        user = db.session.get(User, ctx.user_id)
         if user and getattr(user, "is_guest", False):
             try:
                 limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3) if current_app else 3
@@ -627,14 +628,15 @@ def apply_design_theme(ctx, a):
     p = get_presentation(ctx, a["presentation_id"])
     theme = a["theme"].strip().lower().replace(" ", "_").replace("-", "_")
     if theme not in THEMES:
-        try:
-            from services.design_systems import LEGACY_THEME_MAP
-            if theme in LEGACY_THEME_MAP and LEGACY_THEME_MAP[theme] in THEMES:
-                theme = LEGACY_THEME_MAP[theme]
+        from services.design_systems import LEGACY_THEME_MAP, resolve_theme_id
+        if theme in LEGACY_THEME_MAP and LEGACY_THEME_MAP[theme] in THEMES:
+            theme = LEGACY_THEME_MAP[theme]
+        else:
+            resolved = resolve_theme_id(a["theme"])
+            if resolved and resolved in THEMES:
+                theme = resolved
             else:
                 raise ToolError("theme must be one of: " + ", ".join(THEMES))
-        except Exception:
-            raise ToolError("theme must be one of: " + ", ".join(THEMES))
     from sqlalchemy.orm.attributes import flag_modified
     p.settings = {**(p.settings or {}), "theme": theme}
     flag_modified(p, "settings")
@@ -725,6 +727,17 @@ def generate_chart(ctx, a):
     return {"slide": a["slide_number"], "points": len(a["values"]), **_sync_note(p)}
 
 
+def _sync_notes_spec(s: Slide) -> None:
+    if isinstance((s.content or {}).get("spec"), dict):
+        from sqlalchemy.orm.attributes import flag_modified
+        c = dict(s.content)
+        sp = dict(c["spec"])
+        sp["notes"] = s.speaker_notes or ""
+        c["spec"] = sp
+        s.content = c
+        flag_modified(s, "content")
+
+
 @tool(
     "add_speaker_notes",
     "Write speaker notes for one slide or all slides, based on the slide text. Pass 'notes' to set them verbatim.",
@@ -737,7 +750,9 @@ def add_speaker_notes(ctx, a):
     if a.get("notes"):
         if not a.get("slide_number"):
             raise ToolError("Provide slide_number when passing notes.")
-        get_slide(p, a["slide_number"]).speaker_notes = a["notes"][:4000]
+        sl = get_slide(p, a["slide_number"])
+        sl.speaker_notes = a["notes"][:4000]
+        _sync_notes_spec(sl)
         _commit(p, "notes set")
         return {"slides_with_notes": [a["slide_number"]]}
     targets = [get_slide(p, a["slide_number"])] if a.get("slide_number") else list(p.slides)
@@ -745,13 +760,19 @@ def add_speaker_notes(ctx, a):
     data = gemini.generate_json(
         f"Write natural speaker notes (2-4 sentences each, language: {lang}) for these slides of '{p.title}'. "
         "Use only what the slide says; do not add new facts.\n"
-        + "\n".join(f"Slide {s.position}: {s.title} | " + "; ".join(b['text'] for b in (s.content or {}).get('bullets', [])) for s in targets)
+        + "\n".join(
+            f"Slide {s.position}: {s.title} | "
+            + "; ".join((b.get("text", "") if isinstance(b, dict) else str(b)) for b in ((s.content or {}).get("bullets") or []))
+            for s in targets
+        )
         + '\nReturn JSON: {"notes": [{"slide_number": int, "text": str}]}')
     by = {s.position: s for s in targets}
     done = []
     for n in data.get("notes", []):
         if isinstance(n, dict) and n.get("slide_number") in by and str(n.get("text", "")).strip():
-            by[n["slide_number"]].speaker_notes = str(n["text"]).strip()[:4000]
+            sl = by[n["slide_number"]]
+            sl.speaker_notes = str(n["text"]).strip()[:4000]
+            _sync_notes_spec(sl)
             done.append(n["slide_number"])
     if not done:
         raise ToolError("No notes were produced.")

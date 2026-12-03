@@ -34,6 +34,8 @@ export default function GenerateForm({ onStarted, onCancel, initialTheme, initia
     document_ids: [],
   })
 
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
+
   useEffect(() => {
     if (initialTheme) set('theme', initialTheme)
     if (initialTopic) set('topic', initialTopic)
@@ -44,7 +46,6 @@ export default function GenerateForm({ onStarted, onCancel, initialTheme, initia
       api.documents().then(setDocs).catch(() => {})
     }
   }, [user])
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const toggleDoc = (id) =>
     set(
       'document_ids',
@@ -59,10 +60,16 @@ export default function GenerateForm({ onStarted, onCancel, initialTheme, initia
       openAuthModal?.({ message: 'Sign in to generate presentations.' })
       return
     }
+    const trimmedTopic = String(f.topic || '').trim()
+    if (trimmedTopic.length < 3) {
+      toast('Please enter a topic of at least 3 characters.', 'error')
+      return
+    }
     setBusy(true)
     try {
       const body = {
         ...f,
+        topic: trimmedTopic,
         slide_count: Number(f.slide_count),
         duration_minutes: f.duration_minutes ? Number(f.duration_minutes) : undefined,
       }

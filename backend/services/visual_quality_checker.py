@@ -195,9 +195,12 @@ def run_render_and_critique_repair(
             title = s_obj.title if s_obj else f"Slide {sn}"
             if app_obj:
                 with app_obj.app_context():
-                    if cancel_check:
-                        cancel_check()
-                    crit = critique_slide_with_vision(item["image_bytes"], title, topic)
+                    try:
+                        if cancel_check:
+                            cancel_check()
+                        crit = critique_slide_with_vision(item["image_bytes"], title, topic)
+                    finally:
+                        db.session.remove()
             else:
                 if cancel_check:
                     cancel_check()
