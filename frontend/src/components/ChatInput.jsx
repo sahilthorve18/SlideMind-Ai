@@ -4,7 +4,7 @@ import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
 import { useTypewriterPlaceholder } from '../hooks/useTypewriterPlaceholder'
 
-const ACCEPT = '.pdf,.docx,.pptx,.txt'
+const ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif'
 
 export default function ChatInput({
   onSend,

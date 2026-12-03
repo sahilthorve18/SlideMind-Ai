@@ -191,7 +191,7 @@ export default function Chat({
       .then((c) => {
         if (!isCurrent) return
         let msgs = c?.messages || []
-        if (c?.active_job && c.active_job.status !== 'done' && c.active_job.status !== 'failed') {
+        if (c?.active_job && c.active_job.status !== 'done' && c.active_job.status !== 'failed' && c.active_job.status !== 'cancelled') {
           setActiveJobId?.(c.active_job.job_id)
           const activeJob = c.active_job
           const hasJobMsg = msgs.some((m) => m.job_id === activeJob.job_id)
@@ -217,7 +217,7 @@ export default function Chat({
                 : m
             )
           }
-        } else if ((!c?.active_job || c.active_job.status === 'done' || c.active_job.status === 'failed') && activeJobId) {
+        } else if ((!c?.active_job || c.active_job.status === 'done' || c.active_job.status === 'failed' || c.active_job.status === 'cancelled') && activeJobId) {
           setActiveJobId?.(null)
         }
         setMessages((prev) => {
@@ -297,6 +297,43 @@ export default function Chat({
               generating: false,
               presentation_id: targetPid || msg.presentation_id,
               content: result?.summary || msg.content,
+            }
+          : msg
+      )
+    )
+    setTimeout(() => scrollToBottom(true), 100)
+  }
+
+  const handleJobCancelled = async (jobData) => {
+    setActiveJobId?.(null)
+    setBusy(false)
+    notifyPresentationsUpdated?.()
+    refreshHistory?.()
+    const targetPid = jobData?.result?.presentation_id
+    if (targetPid) {
+      setActivePresentationId?.(targetPid)
+    }
+    const currentConvId = conversationId || sessionStorage.getItem('sm_active_chat')
+    if (currentConvId) {
+      try {
+        const c = await api.getConversation(currentConvId)
+        if (c?.messages && c.messages.length > 0) {
+          setMessages(c.messages)
+          setTimeout(() => scrollToBottom(true), 100)
+          return
+        }
+      } catch (err) {
+        console.warn('Could not reload conversation after job cancelled:', err)
+      }
+    }
+    setMessages((m) =>
+      m.map((msg) =>
+        msg.job_id
+          ? {
+              ...msg,
+              generating: false,
+              presentation_id: targetPid || msg.presentation_id,
+              content: jobData?.result?.summary || 'Cancelled by user.',
             }
           : msg
       )
@@ -427,13 +464,21 @@ export default function Chat({
 
   const uploadFiles = async (files) => {
     if (!user) {
-      openAuthModal?.({ message: 'Sign in to upload reference documents.' })
+      openAuthModal?.({ message: 'Sign in to upload reference documents or images.' })
       return
     }
     for (const f of files) {
       try {
-        await api.upload(f)
-        toast(`${f.name} uploaded successfully.`, 'success')
+        const isImage =
+          (f.type && f.type.startsWith('image/')) ||
+          /\.(png|jpe?g|webp|gif)$/i.test(f.name || '')
+        if (isImage) {
+          await api.uploadVisualAsset(f)
+          toast(`${f.name} uploaded to your image library.`, 'success')
+        } else {
+          await api.upload(f)
+          toast(`${f.name} uploaded successfully.`, 'success')
+        }
       } catch (e) {
         toast(`${f.name}: ${e.message}`, 'error')
       }
@@ -469,8 +514,8 @@ export default function Chat({
       {dragging && (
         <div className="fixed inset-6 z-50 flex flex-col items-center justify-center rounded-3xl bg-[#101114]/90 border-2 border-dashed border-[#F28C28] text-[#F28C28] backdrop-blur-xl">
           <span className="material-symbols-outlined text-5xl mb-3 animate-bounce">upload_file</span>
-          <p className="text-xl font-headline-sm text-[#F4E6D3] font-medium">Drop reference documents here</p>
-          <p className="mt-1 text-sm text-[#888A90]">Supported formats: PDF, DOCX, PPTX, TXT</p>
+          <p className="text-xl font-headline-sm text-[#F4E6D3] font-medium">Drop documents or images here</p>
+          <p className="mt-1 text-sm text-[#888A90]">Supported formats: PDF, DOCX, PPTX, TXT, PNG, JPG, WEBP</p>
         </div>
       )}
 
@@ -762,6 +807,7 @@ export default function Chat({
                               jobId={m.job_id}
                               kind={m.kind}
                               onDone={handleJobDone}
+                              onCancelled={handleJobCancelled}
                               onFailed={(err) => {
                                 setActiveJobId?.(null)
                                 setBusy(false)

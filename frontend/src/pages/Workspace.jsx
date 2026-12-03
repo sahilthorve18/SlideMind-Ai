@@ -25,6 +25,8 @@ import {
   Wand2,
   Plus,
   Edit3,
+  History,
+  RefreshCw,
 } from 'lucide-react'
 import SlideView from '../components/SlideView'
 import PresenterModal from '../components/PresenterModal'
@@ -50,7 +52,7 @@ const LAYOUT_OPTIONS = [
 ]
 
 export default function Workspace({ presentationId, onBack, onEditInChat }) {
-  const { user, toast, setActivePresentationId, presentationsVersion, activeJobId } = useApp()
+  const { user, toast, setActivePresentationId, setActiveJobId, presentationsVersion, activeJobId } = useApp()
   const [p, setP] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [idx, setIdx] = useState(0)
@@ -61,15 +63,19 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
   const [presenting, setPresenting] = useState(false)
   const [presentTimer, setPresentTimer] = useState(0)
 
-  // In-Slide & Studio Editing States
+  // In-Slide, Versions & Studio Editing States
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [editingSlide, setEditingSlide] = useState(false)
+  const [aiSlideInstruction, setAiSlideInstruction] = useState('')
+  const [showVersions, setShowVersions] = useState(false)
+  const [versionsList, setVersionsList] = useState([])
   const [editDraft, setEditDraft] = useState({
     title: '',
     tagline: '',
     speaker_notes: '',
     bullets: [''],
+    blocks: null,
   })
 
   const load = () => {
@@ -94,7 +100,8 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
     if (!activeJobId) return
     const interval = setInterval(() => {
       api.jobStatus(activeJobId).then((j) => {
-        if (j.status === 'done' || j.status === 'failed') {
+        if (j.status === 'done' || j.status === 'failed' || j.status === 'cancelled') {
+          if (j.status === 'cancelled') setActiveJobId?.(null)
           load()
         }
       }).catch(() => {})
@@ -198,6 +205,42 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
       toast('Published to Google Slides successfully.', 'success')
     })
 
+  const syncGoogle = () =>
+    run('sync', async () => {
+      const res = await api.syncPresentation(p.id)
+      const nr = res?.sync?.not_rendered || []
+      setWarnings(
+        nr.map((n) => `Slide ${n.slide}: ${n.what} ${n.reason}`)
+      )
+      await load()
+      toast(
+        nr.length
+          ? `Synced to Google Slides (${nr.length} visual notice${nr.length > 1 ? 's' : ''}).`
+          : 'Synced changes to Google Slides.',
+        nr.length ? 'info' : 'success'
+      )
+    })
+
+  const openVersions = () =>
+    run('versions', async () => {
+      const res = await api.listVersions(p.id)
+      setVersionsList(res.versions || [])
+      setShowVersions(true)
+    })
+
+  const restoreVersion = (vid, vnum) =>
+    run('restore', async () => {
+      const res = await api.restoreVersion(p.id, vid)
+      if (res?.slides) {
+        setP((prev) => ({ ...prev, ...res }))
+      } else {
+        await load()
+      }
+      setShowVersions(false)
+      setIdx(0)
+      toast(`Restored revision v${vnum}.`, 'success')
+    })
+
   const download = (fmt) =>
     run(fmt, async () => {
       let blob
@@ -248,8 +291,12 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
       typeof b === 'object' ? b.text : String(b)
     )
     let bulletList = bullets
-    if (!bulletList.length && slide.content?.spec?.blocks) {
-      for (const b of slide.content.spec.blocks) {
+    const rawBlocks = slide.content?.spec?.blocks
+    const clonedBlocks = Array.isArray(rawBlocks)
+      ? JSON.parse(JSON.stringify(rawBlocks))
+      : null
+    if (!bulletList.length && rawBlocks) {
+      for (const b of rawBlocks) {
         if (b.type === 'bullets' && Array.isArray(b.items)) {
           bulletList = b.items
           break
@@ -259,28 +306,47 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
         }
       }
     }
+    setAiSlideInstruction('')
     setEditDraft({
       title: slide.title || '',
       tagline: slide.content?.tagline || slide.content?.spec?.tagline || '',
       speaker_notes: slide.speaker_notes || '',
       bullets: bulletList.length ? bulletList : [''],
+      blocks: clonedBlocks,
     })
     setEditingSlide(true)
   }
 
+  const rewriteSlideWithAI = () =>
+    run('ai_rewrite_slide', async () => {
+      if (!slide || !aiSlideInstruction.trim()) return
+      const res = await api.regenerateSlide(p.id, slide.position, aiSlideInstruction.trim())
+      if (res?.slide) {
+        await load()
+      } else {
+        await load()
+      }
+      setEditingSlide(false)
+      toast(`Slide ${slide.position} updated with AI.`, 'success')
+    })
+
   const saveSlideEdit = () =>
     run('edit_slide', async () => {
       if (!slide) return
-      const cleanBullets = editDraft.bullets.map((b) => b.trim()).filter(Boolean)
-      const res = await api.editPresentation({
+      const payload = {
         presentation_id: p.id,
         action: 'edit_slide',
         slide_position: slide.position,
         title: editDraft.title.trim(),
         tagline: editDraft.tagline.trim(),
         speaker_notes: editDraft.speaker_notes.trim(),
-        bullets: cleanBullets,
-      })
+      }
+      if (Array.isArray(editDraft.blocks) && editDraft.blocks.length > 0) {
+        payload.blocks = editDraft.blocks
+      } else {
+        payload.bullets = editDraft.bullets.map((b) => b.trim()).filter(Boolean)
+      }
+      const res = await api.editPresentation(payload)
       if (res?.slides) {
         setP((prev) => ({ ...prev, ...res }))
       } else {
@@ -590,14 +656,29 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
           {/* Google Slides Sync */}
           {published ? (
-            <a
-              className={btn}
-              href={p.google_url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <ExternalLink size={13} /> Slides Link
-            </a>
+            <>
+              <button
+                className={btn}
+                disabled={busy === 'sync' || !user?.google_connected}
+                onClick={syncGoogle}
+                title="Push latest draft changes to Google Slides"
+              >
+                {busy === 'sync' ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <RefreshCw size={13} />
+                )}
+                Sync
+              </button>
+              <a
+                className={btn}
+                href={p.google_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink size={13} /> Slides Link
+              </a>
+            </>
           ) : (
             <button
               className={btn}
@@ -617,6 +698,21 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               Google Slides
             </button>
           )}
+
+          {/* Version History / Undo */}
+          <button
+            className={btn}
+            disabled={busy === 'versions'}
+            onClick={openVersions}
+            title="View & restore earlier revisions"
+          >
+            {busy === 'versions' ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <History size={13} />
+            )}
+            History
+          </button>
 
           {/* Auto-Optimize Design */}
           <button
@@ -1064,60 +1160,239 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                 />
               </div>
 
-              {/* Bullet Points */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="font-bold uppercase tracking-wider text-[#888A90]">
-                    Key Points & Content ({editDraft.bullets.length})
-                  </label>
+              {/* Quick AI Rewrite */}
+              <div className="rounded-xl border border-[#F28C28]/25 bg-[#F28C28]/[0.06] p-3">
+                <label className="mb-1.5 flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#F28C28]">
+                  <Sparkles size={12} />
+                  AI Rewrite / Restyle This Slide
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={aiSlideInstruction}
+                    onChange={(e) => setAiSlideInstruction(e.target.value)}
+                    placeholder="e.g. Make it a 3-step timeline, or simplify for executives..."
+                    className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] px-3 py-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
+                  />
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditDraft((d) => ({
-                        ...d,
-                        bullets: [...d.bullets, ''],
-                      }))
-                    }
-                    className="flex items-center gap-1 text-[11px] font-semibold text-[#F28C28] hover:text-[#DFA36D] cursor-pointer"
+                    disabled={busy === 'ai_rewrite_slide' || !aiSlideInstruction.trim()}
+                    onClick={rewriteSlideWithAI}
+                    className="liquid-glass-btn-primary rounded-xl px-3.5 py-2 text-xs font-semibold text-[#101114] disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1"
                   >
-                    <Plus size={12} />
-                    Add Point
+                    {busy === 'ai_rewrite_slide' ? (
+                      <Loader2 size={12} className="animate-spin text-[#101114]" />
+                    ) : (
+                      <Sparkles size={12} />
+                    )}
+                    Rewrite
                   </button>
                 </div>
-                <div className="space-y-2">
-                  {editDraft.bullets.map((b, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <span className="w-5 text-right font-mono text-[11px] text-[#888A90]">
-                        {i + 1}.
-                      </span>
-                      <input
-                        type="text"
-                        value={b}
-                        onChange={(e) => {
-                          const next = [...editDraft.bullets]
-                          next[i] = e.target.value
-                          setEditDraft((d) => ({ ...d, bullets: next }))
-                        }}
-                        placeholder="Enter point or takeaway..."
-                        className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] p-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
-                      />
-                      <button
-                        type="button"
-                        disabled={editDraft.bullets.length <= 1}
-                        onClick={() => {
-                          setEditDraft((d) => ({
-                            ...d,
-                            bullets: d.bullets.filter((_, idx) => idx !== i),
-                          }))
-                        }}
-                        className="rounded-lg p-1.5 text-[#888A90] hover:text-red-400 disabled:opacity-20 cursor-pointer"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
               </div>
+
+              {/* Composed Blocks or Bullet Points */}
+              {Array.isArray(editDraft.blocks) && editDraft.blocks.length > 0 ? (
+                <div className="space-y-3">
+                  <label className="block font-bold uppercase tracking-wider text-[#888A90]">
+                    Structured Slide Blocks ({editDraft.blocks.length})
+                  </label>
+                  {editDraft.blocks.map((blk, bi) => {
+                    const updateBlock = (updater) => {
+                      setEditDraft((d) => {
+                        const nextBlocks = [...(d.blocks || [])]
+                        nextBlocks[bi] = updater(nextBlocks[bi])
+                        return { ...d, blocks: nextBlocks }
+                      })
+                    }
+                    if (blk.type === 'bullets' && Array.isArray(blk.items)) {
+                      return (
+                        <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[#F4E6D3] uppercase text-[10px]">Bullets</span>
+                            <button
+                              type="button"
+                              onClick={() => updateBlock((b) => ({ ...b, items: [...b.items, ''] }))}
+                              className="flex items-center gap-1 text-[11px] font-semibold text-[#F28C28] cursor-pointer"
+                            >
+                              <Plus size={12} /> Add Point
+                            </button>
+                          </div>
+                          {blk.items.map((item, ii) => (
+                            <div key={ii} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={item}
+                                onChange={(e) =>
+                                  updateBlock((b) => ({
+                                    ...b,
+                                    items: b.items.map((v, idx2) => (idx2 === ii ? e.target.value : v)),
+                                  }))
+                                }
+                                className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] p-2 text-xs text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                              />
+                              <button
+                                type="button"
+                                disabled={blk.items.length <= 1}
+                                onClick={() =>
+                                  updateBlock((b) => ({
+                                    ...b,
+                                    items: b.items.filter((_, idx2) => idx2 !== ii),
+                                  }))
+                                }
+                                className="rounded-lg p-1.5 text-[#888A90] hover:text-red-400 disabled:opacity-20 cursor-pointer"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    }
+                    if (['cards', 'steps', 'stat_row', 'timeline'].includes(blk.type) && Array.isArray(blk.items)) {
+                      return (
+                        <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2.5">
+                          <div className="font-semibold text-[#F4E6D3] uppercase text-[10px]">
+                            {blk.type.replace(/_/g, ' ')} ({blk.items.length})
+                          </div>
+                          {blk.items.map((item, ii) => (
+                            <div key={ii} className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-white/[0.06] bg-[#1E2026]/70 p-2">
+                              {blk.type === 'stat_row' ? (
+                                <>
+                                  <input
+                                    type="text"
+                                    value={item.value || ''}
+                                    placeholder="Value (e.g. 42%)"
+                                    onChange={(e) =>
+                                      updateBlock((b) => ({
+                                        ...b,
+                                        items: b.items.map((it, idx2) => (idx2 === ii ? { ...it, value: e.target.value } : it)),
+                                      }))
+                                    }
+                                    className="rounded-lg border border-white/[0.12] bg-[#1E2026] px-2.5 py-1.5 text-xs font-semibold text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={item.label || ''}
+                                    placeholder="Metric label"
+                                    onChange={(e) =>
+                                      updateBlock((b) => ({
+                                        ...b,
+                                        items: b.items.map((it, idx2) => (idx2 === ii ? { ...it, label: e.target.value } : it)),
+                                      }))
+                                    }
+                                    className="rounded-lg border border-white/[0.12] bg-[#1E2026] px-2.5 py-1.5 text-xs text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                                  />
+                                </>
+                              ) : (
+                                <>
+                                  <input
+                                    type="text"
+                                    value={item.title || ''}
+                                    placeholder="Title"
+                                    onChange={(e) =>
+                                      updateBlock((b) => ({
+                                        ...b,
+                                        items: b.items.map((it, idx2) => (idx2 === ii ? { ...it, title: e.target.value } : it)),
+                                      }))
+                                    }
+                                    className="rounded-lg border border-white/[0.12] bg-[#1E2026] px-2.5 py-1.5 text-xs font-semibold text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={item.body || ''}
+                                    placeholder="Body description"
+                                    onChange={(e) =>
+                                      updateBlock((b) => ({
+                                        ...b,
+                                        items: b.items.map((it, idx2) => (idx2 === ii ? { ...it, body: e.target.value } : it)),
+                                      }))
+                                    }
+                                    className="rounded-lg border border-white/[0.12] bg-[#1E2026] px-2.5 py-1.5 text-xs text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                                  />
+                                </>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    }
+                    if (['callout', 'quote', 'headline'].includes(blk.type)) {
+                      return (
+                        <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2">
+                          <div className="font-semibold text-[#F4E6D3] uppercase text-[10px]">
+                            {blk.type}
+                          </div>
+                          <input
+                            type="text"
+                            value={blk.text || ''}
+                            onChange={(e) => updateBlock((b) => ({ ...b, text: e.target.value }))}
+                            className="w-full rounded-xl border border-white/[0.12] bg-[#1E2026] p-2 text-xs text-[#F4E6D3] outline-none focus:border-[#F28C28]"
+                          />
+                        </div>
+                      )
+                    }
+                    return (
+                      <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-[11px] text-[#888A90]">
+                        Preserved structured block: <strong className="text-[#F4E6D3]">{blk.type}</strong> (use AI Rewrite above to change data/structure)
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="font-bold uppercase tracking-wider text-[#888A90]">
+                      Key Points & Content ({editDraft.bullets.length})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditDraft((d) => ({
+                          ...d,
+                          bullets: [...d.bullets, ''],
+                        }))
+                      }
+                      className="flex items-center gap-1 text-[11px] font-semibold text-[#F28C28] hover:text-[#DFA36D] cursor-pointer"
+                    >
+                      <Plus size={12} />
+                      Add Point
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {editDraft.bullets.map((b, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="w-5 text-right font-mono text-[11px] text-[#888A90]">
+                          {i + 1}.
+                        </span>
+                        <input
+                          type="text"
+                          value={b}
+                          onChange={(e) => {
+                            const next = [...editDraft.bullets]
+                            next[i] = e.target.value
+                            setEditDraft((d) => ({ ...d, bullets: next }))
+                          }}
+                          placeholder="Enter point or takeaway..."
+                          className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] p-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
+                        />
+                        <button
+                          type="button"
+                          disabled={editDraft.bullets.length <= 1}
+                          onClick={() => {
+                            setEditDraft((d) => ({
+                              ...d,
+                              bullets: d.bullets.filter((_, idx) => idx !== i),
+                            }))
+                          }}
+                          className="rounded-lg p-1.5 text-[#888A90] hover:text-red-400 disabled:opacity-20 cursor-pointer"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Speaker Notes */}
               <div>
@@ -1159,6 +1434,72 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                 Save Changes
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Version History / Undo Modal */}
+      {showVersions && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+          onClick={() => setShowVersions(false)}
+        >
+          <div
+            className="max-h-[82vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#17191E] p-6 text-[#F4E6D3] shadow-2xl backdrop-blur-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div>
+                <h2 className="text-base font-bold text-[#F4E6D3]">
+                  Revision History & Undo
+                </h2>
+                <p className="text-xs text-[#888A90]">
+                  Restore your presentation to any saved revision
+                </p>
+              </div>
+              <button
+                onClick={() => setShowVersions(false)}
+                className="rounded-lg p-1.5 text-[#888A90] hover:bg-white/[0.08] hover:text-[#F4E6D3]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {versionsList.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#888A90]">
+                No saved revisions yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {versionsList.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#F4E6D3]">
+                        v{v.version_number} · {v.reason}
+                      </div>
+                      <div className="text-[11px] text-[#888A90]">
+                        {v.slide_count} slides
+                        {v.created_at ? ` · ${new Date(v.created_at).toLocaleString()}` : ''}
+                      </div>
+                    </div>
+                    {v.restorable ? (
+                      <button
+                        type="button"
+                        disabled={busy === 'restore'}
+                        onClick={() => restoreVersion(v.id, v.version_number)}
+                        className="liquid-glass-btn rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#F28C28] hover:bg-[#F28C28]/15 cursor-pointer shrink-0"
+                      >
+                        Restore
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-[#888A90] shrink-0">metadata only</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
