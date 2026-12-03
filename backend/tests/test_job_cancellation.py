@@ -337,3 +337,137 @@ def test_critique_cancel_and_edit_midway_cancel(inline_app, monkeypatch):
         last_msg = Message.query.filter_by(conversation_id=cid, role="assistant").order_by(Message.created_at.desc()).first()
         assert last_msg is not None
         assert "kept" in last_msg.content.lower()
+
+
+def test_multichunk_six_slide_generation_runs_in_threadpool_with_app_context(tmp_path, monkeypatch):
+    """Regression test: 6 slides splits build_specs into 2 ThreadPoolExecutor chunks;
+    check_cancel() + current_app inside worker threads must push app_context cleanly."""
+    from services import gemini
+    from services.deck import visuals
+
+    db_file = str(tmp_path / "gen_multichunk.sqlite3").replace("\\", "/")
+    app = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file}",
+        "DEV_LOGIN_ENABLED": True,
+        "RATELIMIT_ENABLED": False,
+        "GEMINI_API_KEY": "test-key",
+        "JOBS_INLINE": True,
+    })
+
+    def fake_generate_json(prompt, system=None, temperature=0.4, model=None, images=None):
+        if images:
+            return {"score": 90, "passed": True, "problems": [], "fix_instruction": ""}
+        if '"facts"' in prompt:
+            return {
+                "facts": [
+                    {"id": f"F{i}", "claim": f"Climate observation point number {i} explains measurable warming trends.", "number": None, "source": "general", "kind": "fact"}
+                    for i in range(1, 7)
+                ],
+                "gaps": [],
+            }
+        if '"slides"' in prompt and '"deck_title"' in prompt:
+            return {
+                "deck_title": "Climate Change Overview",
+                "tagline": "Science and clean solutions",
+                "archetype": "explain",
+                "slides": [
+                    {"n": i, "role": "title" if i == 1 else ("closing" if i == 6 else "content"),
+                     "message": f"Climate insight sentence number {i} shows key shift", "shape": "cards",
+                     "fact_ids": [f"F{i}"], "visual": "none"}
+                    for i in range(1, 7)
+                ],
+            }
+        # Spec chunk or repair
+        import re
+        nums = [int(m) for m in re.findall(r"SLIDE\s+(\d+)\s+role=", prompt)]
+        return {
+            "slides": [
+                {
+                    "n": n,
+                    "kind": "title" if n == 1 else "content",
+                    "title": f"Climate insight sentence number {n} shows key shift",
+                    "kicker": f"Part {n}",
+                    "tagline": "Measured evidence",
+                    "blocks": [] if n == 1 else [{"type": "callout", "text": f"Climate observation point number {n} explains measurable warming trends."}],
+                    "visual_plan": "none",
+                    "image_query": "",
+                    "notes": "Spoken note.",
+                }
+                for n in nums
+            ]
+        }
+
+    monkeypatch.setattr(gemini, "generate_json", fake_generate_json)
+    monkeypatch.setattr(visuals, "pick_image", lambda *a, **k: None)
+
+    try:
+        with app.app_context():
+            u = User(email="sixslides@test.com")
+            db.session.add(u)
+            db.session.commit()
+
+            j = jobs.start_generation(
+                app,
+                u.id,
+                {
+                    "topic": "Climate Change",
+                    "slide_count": 6,
+                    "audience": "college_students",
+                    "language": "English",
+                    "citation_style": "APA",
+                    "complexity": "intermediate",
+                    "theme": "modern_light",
+                    "use_web_research": False,
+                    "publish": False,
+                    "document_ids": [],
+                },
+                [],
+            )
+            db.session.expire_all()
+            j_row = db.session.get(BackgroundJob, j.id)
+            assert j_row.status == "done", f"Unexpected job error: {j_row.error}"
+            assert j_row.result["slide_count"] == 6
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_tool_error_surfaces_message_instead_of_generic_crash(inline_app, monkeypatch):
+    monkeypatch.setattr(pipeline, "gather_material", lambda ctx, params, progress: ([], ""))
+    monkeypatch.setattr(pipeline, "build_fact_sheet", lambda *a, **k: [])
+    # pipeline.build_fact_sheet itself raises ToolError when facts are empty
+    from agents.registry import ToolError
+
+    def raise_no_facts(*a, **k):
+        raise ToolError("Could not extract any facts for this topic. Add a document or more detail to the request.")
+
+    monkeypatch.setattr(pipeline, "build_fact_sheet", raise_no_facts)
+
+    with inline_app.app_context():
+        u = User(email="toolerr@test.com")
+        db.session.add(u)
+        db.session.commit()
+
+        j = jobs.start_generation(
+            inline_app,
+            u.id,
+            {
+                "topic": "X",
+                "slide_count": 3,
+                "audience": "beginners",
+                "language": "English",
+                "citation_style": "none",
+                "complexity": "basic",
+                "theme": "swiss_minimal",
+                "use_web_research": False,
+                "publish": False,
+                "document_ids": [],
+            },
+            [],
+        )
+        db.session.expire_all()
+        j_row = db.session.get(BackgroundJob, j.id)
+        assert j_row.status == "failed"
+        assert "Could not extract any facts" in j_row.error

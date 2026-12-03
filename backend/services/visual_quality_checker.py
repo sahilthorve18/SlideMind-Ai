@@ -190,15 +190,17 @@ def run_render_and_critique_repair(
             pass
 
         def _run_critique(item):
-            if cancel_check:
-                cancel_check()
             sn = item["slide_number"]
             s_obj = slides_by_pos.get(sn)
             title = s_obj.title if s_obj else f"Slide {sn}"
             if app_obj:
                 with app_obj.app_context():
+                    if cancel_check:
+                        cancel_check()
                     crit = critique_slide_with_vision(item["image_bytes"], title, topic)
             else:
+                if cancel_check:
+                    cancel_check()
                 crit = critique_slide_with_vision(item["image_bytes"], title, topic)
             return sn, crit
 

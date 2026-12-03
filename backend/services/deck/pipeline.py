@@ -259,14 +259,26 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
                 specs[sp["n"]] = sp
     else:
         from concurrent.futures import ThreadPoolExecutor, as_completed
+        app_obj = None
+        try:
+            app_obj = current_app._get_current_object()
+        except Exception:
+            pass
+
         def _fetch_spec_chunk(chunk):
-            if check_cancel:
-                check_cancel()
-            try:
-                return _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
-            except Exception as e:
-                log.warning("Parallel spec generation chunk failed: %s", e)
-                return {"slides": []}
+            def _run_chunk():
+                if check_cancel:
+                    check_cancel()
+                try:
+                    return _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
+                except Exception as e:
+                    log.warning("Parallel spec generation chunk failed: %s", e)
+                    return {"slides": []}
+
+            if app_obj:
+                with app_obj.app_context():
+                    return _run_chunk()
+            return _run_chunk()
 
         pool = ThreadPoolExecutor(max_workers=min(len(chunks), 4))
         futures = [pool.submit(_fetch_spec_chunk, ch) for ch in chunks]
@@ -437,11 +449,13 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
 
     def _pick_for_slide(item):
         slide, msg, query = item
+        with lock:
+            used_snapshot = set(used)
         if app:
             with app.app_context():
-                img = visuals.pick_image(msg, query, topic, used, ctx.user_id)
+                img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
         else:
-            img = visuals.pick_image(msg, query, topic, used, ctx.user_id)
+            img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
         return (slide, img, msg)
 
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 4))
@@ -450,12 +464,15 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
         for f in concurrent.futures.as_completed(futures):
             _check_cancel(ctx)
             slide, img, msg = f.result()
-            c = dict(slide.content or {})
-            spec = dict(c.get("spec") or {})
             if img:
                 with lock:
-                    visuals.attach_image(slide, img, flag=True)
-            else:
+                    if img.get("url") and img["url"] in used:
+                        img = None
+                    else:
+                        if img.get("url"):
+                            used.add(img["url"])
+                        visuals.attach_image(slide, img, flag=True)
+            if not img:
                 notes.append(f"No sufficiently relevant photo found for slide {slide.position}; the slide is shown without one.")
         executor.shutdown(wait=True)
     except BaseException:

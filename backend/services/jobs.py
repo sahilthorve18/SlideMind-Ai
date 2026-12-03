@@ -401,7 +401,7 @@ def _run(app, job_id: str):
                     db.session.commit()
             except gemini.GeminiNotConfigured:
                 _fail(job, "The AI service is not configured on this server (missing GEMINI_API_KEY).")
-            except gemini.GeminiError as e:
+            except (gemini.GeminiError, registry.ToolError) as e:
                 _fail(job, str(e))
             except Exception:
                 log.exception("Generation job %s crashed", job_id)
