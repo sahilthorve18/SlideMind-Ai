@@ -837,20 +837,31 @@ def _title_slide(c, spec, img):
         return
 
     if t.id == "vibrant_retro_modern":
-        split_x = 6.15
-        rect(c, 0, 0, split_x, H, fill=t.accent)
-        if kicker:
-            fit_text(c, 0.85, 1.15, split_x - 1.5, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
-        fit_text(c, 0.85, 1.65, split_x - 1.4, 3.05, title, max(t.comp.title_max, 50), 34, t.on_accent, True, font=t.font_title, valign="m")
-        rect(c, 0.85, 4.85, 1.1, 0.07, fill=t.accent2)
-        if tag:
-            fit_text(c, 0.85, 5.15, split_x - 1.4, 1.45, tag, 20, 16, t.on_accent)
         if img:
+            split_x = 6.15
+            rect(c, 0, 0, split_x, H, fill=t.accent)
+            if kicker:
+                fit_text(c, 0.85, 1.15, split_x - 1.5, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
+            fit_text(c, 0.85, 1.65, split_x - 1.4, 3.05, title, max(t.comp.title_max, 50), 34, t.on_accent, True, font=t.font_title, valign="m")
+            rect(c, 0.85, 4.85, 1.1, 0.07, fill=t.accent2)
+            if tag:
+                fit_text(c, 0.85, 5.15, split_x - 1.4, 1.45, tag, 20, 16, t.on_accent)
             _add_image(c, img, split_x + 0.55, 0.80, W - split_x - 1.10, H - 1.60, framed=True)
         else:
-            rect(c, split_x + 1.2, 2.2, 4.8, 3.0, fill=t.card, line=t.border, lw=1.2, radius=t.radius)
-            rect(c, split_x + 1.2, 2.2, 4.8, 0.14, fill=t.accent2)
-            text(c, split_x + 1.5, 3.3, 4.2, 0.6, f"{c.total} slides", 24, t.title, True, align="c", font=t.font_title)
+            # Full-width editorial coral hero with purely decorative corner block (no text placeholder card)
+            rect(c, 0, 0, W, H, fill=t.accent)
+            rect(c, W - 2.2, 0, 2.2, 0.34, fill=t.accent2)
+            rect(c, W - 0.34, 0, 0.34, 1.85, fill=t.accent2)
+            tw = W - 2.3
+            if kicker:
+                fit_text(c, 0.95, 1.15, tw, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
+            fit_text(c, 0.95, 1.65, tw, 2.95, title, max(t.comp.title_max, 54), 34, t.on_accent, True, font=t.font_title, valign="m")
+            rect(c, 0.95, 4.78, 1.4, 0.08, fill=t.accent2)
+            if tag:
+                fit_text(c, 0.95, 5.08, tw - 0.4, 1.35, tag, 22, 16, t.on_accent)
+            if c.deck_title:
+                text(c, 0.95, H - 0.55, 7.5, 0.30, c.deck_title, 12, t.on_accent)
+            text(c, W - 2.55, H - 0.55, 1.6, 0.30, f"{c.total} slides", 12, t.on_accent, align="r")
         return
 
     light = None
