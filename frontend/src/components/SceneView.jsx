@@ -1,14 +1,13 @@
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, XAxis, YAxis } from 'recharts'
 import { assetSrc } from '../utils/assetUrl'
+import '../deck-fonts.css'
 
 // Draws a layout "scene" produced by the backend solver (backend/services/deck). The same scene is used to
 // write the PPTX and PDF, so this preview matches the exported files. All units: 1 inch = 72 px, slide 960x540.
 const PX = 72
-const FONTS = {
-  Calibri: "Calibri, Carlito, 'Segoe UI', Arial, sans-serif",
-  Georgia: "Georgia, 'Times New Roman', serif",
-  Consolas: "Consolas, 'Courier New', monospace",
-}
+const INDIC = ['Devanagari', 'Bengali', 'Tamil', 'Telugu', 'Gujarati', 'Kannada', 'Malayalam', 'Gurmukhi'].map((s) => `'Deck Noto Sans ${s}'`).join(',')
+// The bundled fonts (deck-fonts.css) are the ones the backend measures with and puts in the PowerPoint and PDF files
+const fontStack = (name) => `'Deck ${name || 'Inter'}','${name || 'Inter'}','Deck Inter',${INDIC},system-ui,sans-serif`
 const hex = (h, a = 1) => {
   if (!h) return 'transparent'
   const n = parseInt(h, 16)
@@ -84,10 +83,16 @@ function Item({ p }) {
     case 'text':
       return (
         <div style={{ ...base, display: 'flex', alignItems: { t: 'flex-start', m: 'center', b: 'flex-end' }[p.valign || 't'],
-          fontFamily: FONTS[p.font] || FONTS.Calibri, fontSize: p.size, lineHeight: 1.2, fontWeight: p.bold ? 700 : 400,
+          fontFamily: fontStack(p.font), fontSize: p.size, lineHeight: 1.2, fontWeight: p.bold ? 700 : 400,
           fontStyle: p.italic ? 'italic' : 'normal', color: `#${p.color}`, textAlign: { l: 'left', c: 'center', r: 'right' }[p.align || 'l'] }}>
           <div style={{ width: '100%' }}>{p.text}</div>
         </div>
+      )
+    case 'icon':
+      return (
+        <svg viewBox="0 0 24 24" style={base} fill="none" stroke={`#${p.color}`} strokeWidth={(p.lw * 24) / (p.w * PX)} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={p.d} />
+        </svg>
       )
     case 'image': {
       const rawSrc = typeof p.src === 'string' ? p.src : (p.src?.url || p.src?.image_url || '')
@@ -124,7 +129,7 @@ function Item({ p }) {
       )
     }
     case 'chart':
-      return <div style={base}><Chart p={p} /></div>
+      return <div style={{ ...base, fontFamily: fontStack(p.font) }}><Chart p={p} /></div>
     default:
       return null
   }

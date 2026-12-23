@@ -11,8 +11,10 @@ ALIASES = {"icon_grid": "cards", "feature_cards": "cards", "process": "steps", "
            "kpis": "stat_row", "metrics": "stat_row", "list": "bullets", "pull_quote": "quote", "key_message": "callout",
            "screenshot": "image", "roadmap": "timeline"}
 
+from .icons import all_icons
+
 TYPES = ("headline", "stat", "stat_row", "steps", "diagram", "timeline", "comparison_table", "matrix_2x2", "chart",
-         "cards", "callout", "quote", "image", "bullets", "sources")
+         "cards", "callout", "quote", "image", "bullets", "sources", "before_after")
 WIDE = {"timeline", "stat_row", "comparison_table", "diagram", "chart", "steps"}
 SMALL = {"callout", "quote", "headline"}
 
@@ -204,7 +206,8 @@ def _cards(b):
             t = _s(it.get("title") or it.get("label"), BUDGET["card_title"])
             if t:
                 out.append({"title": t, "body": _s(it.get("body") or it.get("description"), BUDGET["card_body"]),
-                            "tag": _s(it.get("tag") or it.get("badge"), 18)})
+                            "tag": _s(it.get("tag") or it.get("badge"), 18),
+                            **({"icon": it["icon"]} if it.get("icon") in all_icons() else {})})
     lo, hi = LIMIT["cards"]
     return {"items": out[:hi]} if len(out) >= lo else None
 
@@ -240,7 +243,16 @@ def _sources(b):
     return {"items": out[:12]} if out else None
 
 
-_normalizers = {"sources": _sources, "headline": _headline, "stat": _stat, "stat_row": _stat_row, "steps": _steps, "diagram": _diagram,
+def _before_after(b):
+    def side(v):
+        v = v if isinstance(v, dict) else {}
+        points = [_s(p if isinstance(p, str) else (p or {}).get("text", ""), 90) for p in (v.get("points") or v.get("items") or [])]
+        return {"title": _s(v.get("title"), BUDGET["card_title"]), "points": [p for p in points if p][:4]}
+    a, z = side(b.get("before")), side(b.get("after"))
+    return {"before": a, "after": z} if a["title"] and z["title"] and a["points"] and z["points"] else None
+
+
+_normalizers = {"before_after": _before_after, "sources": _sources, "headline": _headline, "stat": _stat, "stat_row": _stat_row, "steps": _steps, "diagram": _diagram,
                 "timeline": _timeline, "comparison_table": _table, "matrix_2x2": _matrix, "chart": _chart, "cards": _cards,
                 "callout": _callout, "quote": _quote, "image": _image, "bullets": _bullets}
 
@@ -263,7 +275,7 @@ def block_text(b: dict) -> str:
             parts.append(v)
         elif isinstance(v, dict):
             for k, x in v.items():
-                if k not in ("type", "id", "kind", "src", "from", "to"):
+                if k not in ("type", "id", "kind", "src", "from", "to", "icon"):
                     walk(x)
         elif isinstance(v, list):
             for x in v:

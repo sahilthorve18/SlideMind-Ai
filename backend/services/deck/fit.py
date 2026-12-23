@@ -1,41 +1,15 @@
-"""Text measurement and fitting. Measures with a wide font (DejaVu) so text that fits here also fits in
-Calibri/Arial/Georgia on the viewer's machine. Falls back to a conservative width estimate."""
-import functools
-import os
+"""Text measurement and fitting, with the same font files the deck is exported in."""
+from . import fonts
 
 MIN = {"title": 32, "body": 18, "detail": 14, "caption": 12}
-
-_FONT_FILES = {
-    "sans": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"],
-    "sansb": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"],
-    "serif": ["/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/dejavu/DejaVuSerif.ttf"],
-    "serifb": ["/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf"],
-}
-
-
-@functools.lru_cache(maxsize=8)
-def _font(kind: str):
-    try:
-        from PIL import ImageFont
-        for path in _FONT_FILES[kind]:
-            if os.path.exists(path):
-                return ImageFont.truetype(path, 100)
-    except Exception:
-        pass
-    return None
+# room for the small differences between PowerPoint, browsers and PDF, and for a viewer that swaps the font
+SAFETY = 1.03
+_KINDS = {False: fonts.SANS, None: fonts.SANS, True: fonts.SERIF, "mono": fonts.MONO}
 
 
 def text_width_in(text: str, size_pt: float, bold=False, serif=False) -> float:
-    """serif: False (sans) | True (serif) | "mono" (monospace)."""
-    if serif == "mono":
-        return len(text) * size_pt * 0.62 / 72.0
-    kind = ("serif" if serif else "sans") + ("b" if bold else "")
-    f = _font(kind)
-    if f is not None:
-        w100 = f.getlength(text)           # width at 100 "px"; px==pt here
-        # DejaVu is ~8% wider than Calibri/Arial: a safe overestimate
-        return (w100 * size_pt / 100.0) / 72.0 * 0.97
-    return len(text) * size_pt * (0.60 if bold else 0.55) / 72.0
+    """serif: a font family name, or False (sans) | True (serif) | "mono"."""
+    return fonts.width_em(str(text), _KINDS.get(serif, serif), bool(bold)) * size_pt / 72.0 * SAFETY
 
 
 def wrap(text: str, width_in: float, size_pt: float, bold=False, serif=False) -> list[str]:

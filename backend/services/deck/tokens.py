@@ -8,35 +8,30 @@ from dataclasses import dataclass
 
 from services.design_systems import get_design_system
 
-SAFE_SANS = "Calibri"
-SAFE_SERIF = "Georgia"
-SAFE_MONO = "Consolas"
+from . import fonts
+
+MONO_NAMES = ("mono", "courier", "consolas", "menlo", "fira code")
+SERIF_NAMES = ("serif", "garamond", "didot", "times", "baskerville", "merriweather", "lora", "crimson", "spectral", "bodoni", "charter")
 
 
-SERIF_NAMES = ("playfair", "fraunces", "georgia", "garamond", "didot", "times", "baskerville", "cormorant", "source serif", "merriweather",
-               "lora", "libre baskerville", "crimson", "spectral", "bodoni", "charter")
-MONO_NAMES = ("mono", "courier", "consolas", "jetbrains", "fira code", "menlo", "sf mono", "space mono", "ibm plex mono")
-
-
-def pick_font(stack: str, role: str = "sans") -> str:
-    """PowerPoint needs one installed family. Decide serif/sans/mono from the first family, then the generic."""
-    fams = [f.strip().lower() for f in (stack or "").split(",") if f.strip()]
-    if not fams:
-        return SAFE_SANS
-    first = fams[0]
+def pick_font(stack: str) -> str:
+    """The first family of a CSS font stack that is bundled with the app, so every export really shows it."""
+    fams = [f.strip().strip("'\"") for f in (stack or "").split(",") if f.strip()]
+    for f in fams:
+        hit = fonts.resolve(f)
+        if hit:
+            return hit
+    first = fams[0].lower() if fams else ""
     if any(k in first for k in MONO_NAMES):
-        return SAFE_MONO
-    if any(k in first for k in SERIF_NAMES):
-        return SAFE_SERIF
-    if first in ("serif",):
-        return SAFE_SERIF
-    if first in ("monospace",):
-        return SAFE_MONO
-    return SAFE_SANS
+        return fonts.MONO
+    if "sans" not in first and any(k in first for k in SERIF_NAMES):
+        return fonts.SERIF
+    return fonts.SANS
 
 
 def font_kind(font: str):
-    return True if font == SAFE_SERIF else ('mono' if font == SAFE_MONO else False)
+    """What fit.py measures with: the family itself."""
+    return font or fonts.SANS
 
 
 @dataclass(frozen=True)

@@ -3,43 +3,31 @@ import io
 import math
 
 from reportlab.lib.colors import HexColor
-from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
-from . import images
+from . import fit as F
+from . import fonts, icons, images
 
 PT = 72.0
-BASE = {("Calibri", False): "Helvetica", ("Calibri", True): "Helvetica-Bold", ("Georgia", False): "Times-Roman", ("Georgia", True): "Times-Bold",
-        ("Consolas", False): "Courier", ("Consolas", True): "Courier-Bold"}
 
 
-def _font(name, bold, italic):
-    f = BASE.get((name, bool(bold)), "Helvetica-Bold" if bold else "Helvetica")
-    if italic:
-        f = {
-            "Helvetica": "Helvetica-Oblique",
-            "Helvetica-Bold": "Helvetica-BoldOblique",
-            "Times-Roman": "Times-Italic",
-            "Times-Bold": "Times-BoldItalic",
-            "Courier": "Courier-Oblique",
-            "Courier-Bold": "Courier-BoldOblique",
-        }.get(f, f)
-    return f
+def _line_width(s, family, bold, italic, size):
+    return fonts.width_em(s, family, bool(bold), bool(italic)) * size
 
 
-def _wrap(s, font, size, width_pt):
-    lines = []
-    for para in str(s).split("\n"):
-        cur = ""
-        for w in para.split():
-            t = (cur + " " + w).strip()
-            if stringWidth(t, font, size) <= width_pt or not cur:
-                cur = t
-            else:
-                lines.append(cur)
-                cur = w
-        lines.append(cur)
-    return lines
+def _draw_line(c, x, y, s, family, bold, italic, size):
+    """One line, piece by piece: each piece is in a font that has its characters."""
+    for f, piece in fonts.runs(s, family):
+        name = fonts.pdf_font(f, bool(bold), bool(italic))
+        c.setFont(name, size)
+        c.drawString(x, y, fonts.shaped(piece, name, size) if fonts.is_shaped(f) else piece)
+        x += _line_width(piece, f, bold, italic, size)
+
+
+def _label(c, x, y, s, p, size, align="l", bold=False):
+    family = p.get("font") or fonts.SANS
+    w = _line_width(s, family, bold, False, size)
+    _draw_line(c, x - (w if align == "r" else w / 2 if align == "c" else 0), y, s, family, bold, False, size)
 
 
 def _col(h):
@@ -95,9 +83,9 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                     c.drawPath(path, stroke=0, fill=1)
                 c.restoreState()
             elif k == "text":
-                font = _font(p.get("font"), p.get("bold"), p.get("italic"))
+                family, bold, italic = p.get("font") or fonts.SANS, p.get("bold"), p.get("italic")
                 size = p["size"]
-                lines = _wrap(p["text"], font, size, p["w"] * PT)
+                lines = F.wrap(p["text"], p["w"] + 0.01, size, bold, family)
                 lh = size * 1.2
                 total = lh * len(lines)
                 top = H - p["y"] * PT
@@ -106,16 +94,28 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                 elif p.get("valign") == "b":
                     top -= p["h"] * PT - total
                 c.setFillColor(_col(p["color"]))
-                c.setFont(font, size)
                 for i, ln in enumerate(lines):
-                    yy = top - lh * (i + 1) + size * 0.22
+                    yy = top - lh * (i + 1) + size * 0.28
                     xx = p["x"] * PT
-                    wd = stringWidth(ln, font, size)
+                    wd = _line_width(ln, family, bold, italic, size)
                     if p.get("align") == "c":
                         xx += (p["w"] * PT - wd) / 2
                     elif p.get("align") == "r":
                         xx += p["w"] * PT - wd
-                    c.drawString(xx, yy, ln)
+                    _draw_line(c, xx, yy, ln, family, bold, italic, size)
+            elif k == "icon":
+                c.saveState()
+                c.setStrokeColor(_col(p["color"]))
+                c.setLineWidth(p["lw"])
+                c.setLineCap(1)
+                c.setLineJoin(1)
+                u = p["w"] * PT / 24
+                path = c.beginPath()
+                for cmd in icons.commands(p["d"]):
+                    pts = [(p["x"] * PT + v * u) if i % 2 == 0 else (H - p["y"] * PT - v * u) for i, v in enumerate(cmd[1:])]
+                    {"M": path.moveTo, "L": path.lineTo, "C": path.curveTo, "Z": path.close}[cmd[0]](*pts)
+                c.drawPath(path, stroke=1, fill=0)
+                c.restoreState()
             elif k == "image":
                 raw = images.image_bytes(p.get("src"), owner_user_id=owner_user_id)
                 conv = images.to_png_or_jpeg(raw) if raw else None
@@ -170,13 +170,12 @@ def _chart(c, p, H):
         if p["kind"] == "donut":
             c.setFillColor(_col(p["bg"]))
             c.circle(cx, cy, r * 0.55, stroke=0, fill=1)
-        c.setFont("Helvetica", 13)
         for i, l in enumerate(labels):
             yy = y + h - 24 - i * 20
             c.setFillColor(_col(cols[i % len(cols)]))
             c.rect(x + 2 * r + 40, yy, 11, 11, stroke=0, fill=1)
             c.setFillColor(fg)
-            c.drawString(x + 2 * r + 58, yy + 1, f"{l}  {vals[i]:g}")
+            _label(c, x + 2 * r + 58, yy + 1, f"{l}  {vals[i]:g}", p, 13)
         return
     import math
     allv = [v for s in series for v in s["values"]]
@@ -193,22 +192,21 @@ def _chart(c, p, H):
     cw, ch = w - 48, h - 40 - legend_h
     if legend_h:
         lx = left
-        c.setFont("Helvetica", 11)
         for si, s in enumerate(series):
             c.setFillColor(_col(cols[si % len(cols)]))
             c.rect(lx, y + h - 13, 10, 10, stroke=0, fill=1)
             c.setFillColor(fg)
-            c.drawString(lx + 15, y + h - 12, s.get("name") or f"Series {si + 1}")
-            lx += 15 + c.stringWidth(s.get("name") or f"Series {si + 1}", "Helvetica", 11) + 18
+            name = s.get("name") or f"Series {si + 1}"
+            _label(c, lx + 15, y + h - 12, name, p, 11)
+            lx += 15 + _line_width(name, p.get("font") or fonts.SANS, False, False, 11) + 18
     c.setStrokeColor(_col(p["grid"]))
     c.setLineWidth(0.6)
-    c.setFont("Helvetica", 11)
     c.setFillColor(fg)
     ticks = int(round(span / step))
     for g in range(ticks + 1):
         gy = bottom + ch * g / max(ticks, 1)
         c.line(left, gy, left + cw, gy)
-        c.drawRightString(left - 5, gy - 3, f"{vmin + step * g:g}")
+        _label(c, left - 5, gy - 3, f"{vmin + step * g:g}", p, 11, "r")
     slot = cw / n
     zero = bottom + ch * (0 - vmin) / span
     for si, s in enumerate(series):
@@ -231,10 +229,13 @@ def _chart(c, p, H):
                 c.rect(bx, by, bw, ch * abs(v) / span, stroke=0, fill=1)
                 if len(series) == 1:
                     c.setFillColor(fg)
-                    c.setFont("Helvetica-Bold", 12)
-                    c.drawCentredString(bx + bw / 2, bottom + ch * (v - vmin) / span + 4, f"{v:g}")
+                    _label(c, bx + bw / 2, bottom + ch * (v - vmin) / span + 4, f"{v:g}", p, 12, "c", True)
                     c.setFillColor(col)
     c.setFillColor(fg)
-    c.setFont("Helvetica", 12)
     for i, l in enumerate(labels):
-        c.drawCentredString(left + slot * (i + 0.5), y + 8, l[:14])
+        size = 12
+        while size > 8 and _line_width(l, p.get("font") or fonts.SANS, False, False, size) > slot * 0.96:
+            size -= 1
+        while len(l) > 4 and _line_width(l, p.get("font") or fonts.SANS, False, False, size) > slot * 0.96:
+            l = l.rstrip("…")[:-1].rstrip() + "…"
+        _label(c, left + slot * (i + 0.5), y + 8, l, p, size, "c")
