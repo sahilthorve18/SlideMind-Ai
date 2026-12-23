@@ -4,6 +4,7 @@ import { duration, ease } from '../motion/tokens'
 import ChatInput from '../components/ChatInput'
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
+import HowItWorks from '../components/landing/HowItWorks'
 import SiteFooter from '../components/landing/SiteFooter'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
@@ -71,6 +72,8 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
             ))}
           </ul>
         </motion.section>
+
+        <HowItWorks />
 
         <TemplateShowcase
           onOpenAll={() => onNavigate?.('templates')}
