@@ -18,6 +18,8 @@ THEMES = [
     "linear_dark", "apple_keynote", "editorial_monocle", "stripe_scale", "swiss_bauhaus", "pitch_venture", "luxury_maison",
     "nordic_frost", "california_warmth",
     "editorial_luxury", "bold_dark_tech", "vibrant_retro_modern",
+    "organic_botanical", "pastel_bento", "aurora_saas", "broadsheet_press",
+    "espresso_chrome", "kyoto_matcha", "cloud_lilac",
     # Additional Design Systems from catalog
     "brutalist", "japanese_minimalism", "financial_analyst", "academic_research",
     "architecture_portfolio", "creative_agency", "cybersecurity", "luxury_brand",

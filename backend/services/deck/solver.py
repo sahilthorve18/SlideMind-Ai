@@ -1098,6 +1098,69 @@ def _section_slide(c, spec, img=None):
             _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
         return
 
+    if t.id in ("organic_botanical", "kyoto_matcha", "espresso_chrome"):
+        rect(c, 0, 0, W, H, fill=t.bg)
+        if t.id == "kyoto_matcha":
+            rect(c, 0, 0, 0.42, H, fill=t.card)
+            line(c, 0.42, 0.6, 0.42, H - 0.6, t.accent, lw=1.0)
+        elif t.id == "espresso_chrome":
+            line(c, 0.95, 0.65, W - 0.95, 0.65, t.accent2, lw=0.8)
+            line(c, 0.95, H - 0.65, W - 0.95, H - 0.65, t.accent2, lw=0.8)
+        else:
+            # organic_botanical soft corner arc accent
+            ellipse(c, W - 2.6, -1.0, 3.4, 3.4, fill=t.card)
+        fit_text(c, 0.95, 1.05, tw, 1.95, num, 118, 48, t.accent, True, font=t.font_title)
+        line(c, 0.95, 3.12, 0.95 + min(tw, 4.2), 3.12, t.accent, lw=1.25)
+        if small_kicker:
+            fit_text(c, 0.95, 3.30, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
+        title_y = 3.80 if small_kicker else 3.45
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        if spec.get("tagline"):
+            tag_y = max(5.70, title_y + used + 0.22)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.95, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.muted)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+        return
+
+    if t.id == "broadsheet_press":
+        rect(c, 0, 0, W, H, fill=t.bg)
+        line(c, 0.95, 0.72, W - 0.95, 0.72, t.title, lw=2.0)
+        line(c, 0.95, 0.80, W - 0.95, 0.80, t.title, lw=0.75)
+        fit_text(c, 0.95, 1.10, tw, 1.90, num, 116, 48, t.accent, True, font=t.font_title)
+        if small_kicker:
+            fit_text(c, 0.95, 3.15, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
+        title_y = 3.65 if small_kicker else 3.35
+        used = fit_text(c, 0.95, title_y, tw, 1.80, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        line(c, 0.95, min(H - 0.85, title_y + used + 0.25), W - 0.95, min(H - 0.85, title_y + used + 0.25), t.border, lw=1.0)
+        if spec.get("tagline"):
+            tag_y = max(5.75, title_y + used + 0.38)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.95, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.muted)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 1.05, 3.4, H - 2.0), framed=True)
+        return
+
+    if t.id in ("pastel_bento", "aurora_saas", "cloud_lilac"):
+        rect(c, 0, 0, W, H, fill=t.card if t.id == "pastel_bento" else t.bg)
+        if t.id in ("aurora_saas", "cloud_lilac"):
+            _ornament(c, "dots", 0.9, 0.4)
+        else:
+            rect(c, W - 1.5, 0.35, 1.0, 0.22, fill=t.accent2, radius=0.11)
+        fit_text(c, 0.95, 1.10, tw, 1.95, num, 118, 48, t.accent, True, font=t.font_title)
+        rect(c, 0.95, 3.12, 1.4, 0.10, fill=t.accent2, radius=0.05)
+        if small_kicker:
+            fit_text(c, 0.95, 3.35, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
+        title_y = 3.82 if small_kicker else 3.48
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        if spec.get("tagline"):
+            tag_y = max(5.72, title_y + used + 0.22)
+            if H - 0.5 - tag_y > 0.35:
+                fit_text(c, 0.95, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, t.muted)
+        if img:
+            _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+        return
+
     rect(c, 0, 0, W, H, fill=t.accent if not t.dark else t.card)
     col = t.on_accent if not t.dark else t.title
     kcol = t.accent if t.dark and t.accent != t.card else col
