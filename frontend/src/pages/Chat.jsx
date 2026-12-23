@@ -1,5 +1,8 @@
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
+import HowItWorks from '../components/landing/HowItWorks'
+import ScrollFilm from '../components/landing/ScrollFilm'
+import ParticleScene, { canPlayScene } from '../components/landing/scene/ParticleScene'
 import SiteFooter from '../components/landing/SiteFooter'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -209,9 +212,22 @@ export default function Chat({
 
   // Background particles: gather into a slide outline while a deck is generated, stay quiet behind a conversation
   const inConversation = messages.length > 0 || Boolean(conversationId)
+  const filmRef = useRef(null)
+  const [scene, setScene] = useState(canPlayScene) // false without WebGL or with reduced motion
   useEffect(() => {
-    particleField.setMode(activeJobId ? 'assemble' : inConversation ? 'quiet' : 'ambient')
-  }, [activeJobId, inConversation])
+    particleField.setMode(activeJobId ? 'assemble' : inConversation || scene ? 'quiet' : 'ambient')
+  }, [activeJobId, inConversation, scene])
+
+  // The sidebar only pushes the page aside on large screens; below that it floats over it
+  const [sidebarInset, setSidebarInset] = useState(0)
+  useEffect(() => {
+    const large = window.matchMedia('(min-width: 1024px)')
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const update = () => setSidebarInset(sidebarOpen && large.matches ? 19 * rem : 0) // --sidebar-w + --sidebar-inset
+    update()
+    large.addEventListener('change', update)
+    return () => large.removeEventListener('change', update)
+  }, [sidebarOpen])
 
   // bring the progress card into view when a job starts
   useEffect(() => {
@@ -602,7 +618,7 @@ export default function Chat({
 
   return (
     <main
-      className="home-shell relative flex min-h-screen min-w-0 flex-1 flex-col text-on-surface font-body-md antialiased overflow-x-hidden selection:bg-primary-container selection:text-white"
+      className="home-shell relative flex min-h-screen min-w-0 flex-1 flex-col text-on-surface font-body-md antialiased overflow-x-clip selection:bg-primary-container selection:text-white"
       onDragOver={(e) => {
         e.preventDefault()
         setDragging(true)
@@ -614,6 +630,17 @@ export default function Chat({
         uploadFiles([...e.dataTransfer.files])
       }}
     >
+      {/* Full strength on the empty screen, a faint backdrop once there is something to read */}
+      {scene && (
+        <ParticleScene
+          filmRef={filmRef}
+          onFail={() => setScene(false)}
+          strength={activeJobId ? 0.2 : inConversation ? 0.38 : 1}
+          busy={busy || Boolean(activeJobId)}
+          insetLeft={sidebarInset}
+        />
+      )}
+
       {/* Drag & Drop Upload Overlay */}
       {dragging && (
         <div className="fixed inset-6 z-50 flex flex-col items-center justify-center rounded-3xl bg-[#101114]/90 border-2 border-dashed border-[#F28C28] text-[#F28C28] backdrop-blur-xl">
@@ -791,6 +818,9 @@ export default function Chat({
                 inConversation={false}
               />
             </motion.section>
+
+            {/* starts lower on phones, clear of the Chats button */}
+            {scene ? <ScrollFilm ref={filmRef} captionClass="pt-36" /> : <HowItWorks />}
 
             <TemplateShowcase onOpenAll={onOpenTemplates} onUse={handleUseTemplateCard} />
           </div>

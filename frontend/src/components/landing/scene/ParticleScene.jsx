@@ -30,9 +30,15 @@ export function canPlayScene() {
  * The landing page's one continuous animation. The same particles orbit the hero,
  * then gather into each step of the film as `filmRef` scrolls through the viewport.
  * All motion runs in the vertex shader; JavaScript only updates a few uniforms.
+ *
+ * strength  overall brightness; turn it down behind text people are reading
+ * busy      keeps the particles moving fast, for while a reply is on its way
+ * insetLeft pixels covered on the left (the chat sidebar), so the scene centres on what is left
  */
-export default function ParticleScene({ filmRef, onFail }) {
+export default function ParticleScene({ filmRef, onFail, strength = 1, busy = false, insetLeft = 0 }) {
   const canvasRef = useRef(null)
+  const live = useRef(null)
+  live.current = { strength, busy, insetLeft }
   const failRef = useRef(onFail)
   failRef.current = onFail
 
@@ -116,6 +122,8 @@ export default function ParticleScene({ filmRef, onFail }) {
     let last = 0
     let time = 0
     let intro = 0
+    let glow = live.current.strength
+    let inset = live.current.insetLeft
     let blank = false
     let frames = 0
     let slow = 0
@@ -157,12 +165,17 @@ export default function ParticleScene({ filmRef, onFail }) {
       mouse.y += (mouse.ty - mouse.y) * damp
       mouse.on += (mouse.onTo - mouse.on) * damp
       energy *= Math.exp(-dt * 1.6)
+      if (live.current.busy) energy = Math.max(energy, 0.7)
+      glow += (live.current.strength - glow) * (1 - Math.exp(-dt * 3))
+      inset += (live.current.insetLeft - inset) * (1 - Math.exp(-dt * 7))
       spin += dt * (0.1 + energy * 0.55)
       intro += (1 - intro) * (1 - Math.exp(-dt * 1.9))
 
       const inFilm = clamp(step)
       const ease = inFilm * inFilm * (3 - 2 * inFilm)
-      const fit = wide ? Math.min((8 * aspect * 0.54) / 9.4, 1.12) : (8 * aspect * 0.94) / 9.4
+      const room = (w - inset) / h // width to height of the part nothing covers
+      const shift = (inset / h) * 4
+      const fit = wide ? Math.min((8 * room * 0.54) / 9.4, 1.12) : (8 * aspect * 0.94) / 9.4
       gl.uniform1f(u('uStep'), clamp(step, 0, 4))
       gl.uniform1f(u('uTime'), time)
       gl.uniform1f(u('uSpin'), spin)
@@ -172,13 +185,13 @@ export default function ParticleScene({ filmRef, onFail }) {
       gl.uniform1f(u('uFit'), fit)
       gl.uniform1f(u('uEnergy'), energy)
       // a phone sees the ring more from above so it still wraps the headline
-      gl.uniform2f(u('uRing'), wide ? Math.min(aspect * 3.1, 7.4) : 3.1, wide ? 0.5 : 1.12)
-      gl.uniform2f(u('uOffset'), wide ? aspect * 4 * 0.4 * ease : 0, (wide ? 0 : -1.1 * ease) + exit * 8)
+      gl.uniform2f(u('uRing'), wide ? Math.min(room * 3.1, 7.4) : 3.1, wide ? 0.5 : 1.12)
+      gl.uniform2f(u('uOffset'), shift + (wide ? room * 4 * 0.4 * ease : 0), (wide ? 0 : -1.35 * ease) + exit * 8)
       gl.uniform2f(u('uTilt'), (mouse.x / (4 * aspect)) * 0.22 * mouse.on, (-mouse.y / 4) * 0.14 * mouse.on)
       gl.uniform3f(u('uMouse'), mouse.x, mouse.y, mouse.on)
       gl.uniform3f(u('uWave'), wave.x, wave.y, 1)
       gl.uniform1f(u('uWaveAge'), Math.min(time - wave.at, 10))
-      gl.uniform1f(u('uAlpha'), intro * (1 - exit * 0.7))
+      gl.uniform1f(u('uAlpha'), intro * glow * (1 - exit * 0.7))
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.POINTS, 0, drawCount)
 
