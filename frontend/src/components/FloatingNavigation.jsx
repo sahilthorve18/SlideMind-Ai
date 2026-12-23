@@ -180,14 +180,14 @@ export default function FloatingNavigation({
             <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => onOpenLogin?.()}
-                className="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition cursor-pointer"
+                className="whitespace-nowrap px-2 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition cursor-pointer"
               >
                 Sign In
               </button>
               <Magnetic>
                 <button
                   onClick={() => onOpenLogin?.()}
-                  className="liquid-glass-btn-primary px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-semibold cursor-pointer"
+                  className="liquid-glass-btn-primary whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold cursor-pointer"
                 >
                   Get Started
                 </button>
