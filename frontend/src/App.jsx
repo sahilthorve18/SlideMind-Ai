@@ -75,7 +75,7 @@ export default function App() {
 
   return (
     <>
-      <div className="relative min-h-screen overflow-x-hidden text-[#F4E6D3]">
+      <div className="relative min-h-screen overflow-x-clip text-[#F4E6D3]">
         {/* Obsidian Orange Ambient Animated Particles */}
         {location.pathname !== '/login' && <AmbientParticles />}
 
