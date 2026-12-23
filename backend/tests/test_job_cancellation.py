@@ -355,7 +355,7 @@ def test_multichunk_six_slide_generation_runs_in_threadpool_with_app_context(tmp
         "JOBS_INLINE": True,
     })
 
-    def fake_generate_json(prompt, system=None, temperature=0.4, model=None, images=None):
+    def fake_generate_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
         if images:
             return {"score": 90, "passed": True, "problems": [], "fix_instruction": ""}
         if '"facts"' in prompt:

@@ -512,6 +512,7 @@ export default function Chat({
             job_id: res.job_id,
             kind: res.kind || 'edit_presentation',
             generating: true,
+            request: { text: cleanText, options },
           },
         ])
       } else {
@@ -587,6 +588,13 @@ export default function Chat({
       isSendingRef.current = false
       refreshHistory?.()
     }
+  }
+
+  // Ask again for what failed: the same words and options if we still have them, else the user's last message before it
+  const retryMessage = (m, idx) => {
+    if (m.request) return send(m.request.text, m.request.options)
+    const asked = messages.slice(0, idx).reverse().find((x) => x.role === 'user')
+    if (asked) send(asked.content)
   }
 
   const uploadFiles = async (files) => {
@@ -878,7 +886,7 @@ export default function Chat({
 
                       <ErrorBoundary>
                         <ReactMarkdown className="prose prose-invert max-w-none text-[15px] leading-relaxed text-[#F4E6D3]">
-                          {m.content || ''}
+                          {m.failed ? '' : m.content || ''}
                         </ReactMarkdown>
 
                         {/* Citations */}
@@ -898,33 +906,50 @@ export default function Chat({
                         )}
 
                         {/* In-Flight Background Generation / Edit Progress */}
-                        {m.job_id && (m.generating || (activeJobId && activeJobId === m.job_id)) && (
+                        {m.job_id && (m.generating || m.failed || (activeJobId && activeJobId === m.job_id)) && (
                           <div className="mt-4">
                             <JobProgress
                               jobId={m.job_id}
                               kind={m.kind}
                               onDone={handleJobDone}
                               onCancelled={handleJobCancelled}
-                              onFailed={(err) => {
+                              onFailed={(err, failedJob) => {
                                 setActiveJobId?.(null)
                                 setBusy(false)
                                 notifyPresentationsUpdated?.()
+                                // the card stays on screen with the reason and a Retry button
                                 setMessages((prev) =>
                                   prev.map((msg) =>
-                                    msg.job_id === m.job_id ? { ...msg, generating: false } : msg
+                                    msg.job_id === m.job_id
+                                      ? { ...msg, generating: false, failed: Boolean(failedJob) }
+                                      : msg
                                   )
                                 )
+                                if (failedJob) return
+                                // the job is gone from the server: show whatever it left in the conversation
                                 if (err) toast(err, 'error')
+                                const cid = conversationId || sessionStorage.getItem('sm_active_chat')
+                                if (cid) {
+                                  api
+                                    .getConversation(cid)
+                                    .then((c) => c?.messages?.length && setMessages(c.messages))
+                                    .catch(() => {})
+                                }
                               }}
-                              onRetry={() => {
-                                send(
-                                  m.kind === 'edit_presentation'
-                                    ? 'Please retry applying these changes.'
-                                    : 'Please retry generating this presentation.'
-                                )
-                              }}
+                              onRetry={() => retryMessage(m, idx)}
                             />
                           </div>
+                        )}
+
+                        {/* A failure saved in the conversation, seen again after a reload */}
+                        {m.error && idx === messages.length - 1 && !busy && !activeJobId && (
+                          <button
+                            type="button"
+                            onClick={() => retryMessage(m, idx)}
+                            className="liquid-glass-btn mt-3 cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-medium"
+                          >
+                            Retry
+                          </button>
                         )}
 
                         {/* Interactive In-Chat Slide Deck Canvas */}
@@ -1013,7 +1038,7 @@ export default function Chat({
                         })()}
                       </ErrorBoundary>
                     </div>
-                    {!m.generating && m.content && <MessageActions text={m.content} />}
+                    {!m.generating && !m.failed && m.content && <MessageActions text={m.content} />}
                   </div>
                 )}
               </motion.div>
