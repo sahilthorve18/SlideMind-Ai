@@ -113,7 +113,7 @@ export default function AuthModal({ onClose }) {
         {/* Message Preservation Pill */}
         {authModalConfig?.pendingMessage && (
           <div className="mb-4 rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 text-left">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#F28C28] uppercase tracking-wider mb-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-[#F28C28] mb-1">
               <ShieldCheck size={12} />
               <span>Preserved Message</span>
             </div>
@@ -133,7 +133,7 @@ export default function AuthModal({ onClose }) {
           {googleBusy ? (
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-400 border-t-transparent" />
           ) : (
-            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -167,8 +167,8 @@ export default function AuthModal({ onClose }) {
               <Zap size={14} className="text-[#101114]" />
             </div>
             <div className="text-left">
-              <div className="font-semibold text-[#101114]">⚡ Continue as Guest</div>
-              <div className="text-[10px] text-[#101114]/80 font-normal">Instant demo access · No setup required</div>
+              <div className="font-semibold text-[#101114]">Continue as guest</div>
+              <div className="text-xs text-[#101114]/80 font-normal">Instant demo access · No setup required</div>
             </div>
           </div>
           {guestBusy ? (
@@ -183,7 +183,7 @@ export default function AuthModal({ onClose }) {
           <div className="absolute inset-0 flex items-center">
             <div className="w-full border-t border-white/[0.08]" />
           </div>
-          <div className="relative flex justify-center text-[10px]">
+          <div className="relative flex justify-center text-xs">
             <span className="bg-[#17191E] px-2.5 text-[#888A90]">or with email</span>
           </div>
         </div>
@@ -210,7 +210,7 @@ export default function AuthModal({ onClose }) {
             {busy ? (
               <div className="flex items-center justify-center gap-2">
                 <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F28C28] border-t-transparent" />
-                <span>Signing in...</span>
+                <span>Signing in…</span>
               </div>
             ) : (
               <>

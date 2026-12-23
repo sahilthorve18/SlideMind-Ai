@@ -211,7 +211,7 @@ export default function Templates({ onUseTemplate, onBack }) {
                         key={idx}
                         aria-label={`Go to slide ${idx + 1}`}
                         onClick={() => setPreviewSlideIdx(idx)}
-                        className={`h-2 rounded-full transition-all cursor-pointer ${
+                        className={`h-2 rounded-full transition-[width,height,background-color] cursor-pointer ${
                           previewSlideIdx === idx
                             ? 'w-5 bg-[#F28C28]'
                             : 'w-2 bg-white/20 hover:bg-white/40'

@@ -822,7 +822,7 @@ export default function Chat({
                     />
                   </div>
                 ) : (
-                  <div className="group/msg flex flex-col items-start max-w-[88%] w-full">
+                  <div className="group/msg flex w-full flex-col items-start sm:max-w-[88%]">
                     <AssistantLabel />
                     <div className="w-full text-[15px] text-[#F4E6D3]">
                       {m.tool_calls?.length > 0 && (

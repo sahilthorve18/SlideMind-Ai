@@ -74,7 +74,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-slate-500">
         <Loader2 className="animate-spin text-brand-500" size={24} />
-        <p>Analyzing presentation intelligence...</p>
+        <p>Analyzing presentation intelligence…</p>
       </div>
     )
   }
@@ -124,7 +124,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
 
       {/* 6 Core Pillars Breakdown */}
       <div>
-        <div className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Quality Dimensions</div>
+        <div className="mb-3 text-xs font-bold text-slate-500">Quality Dimensions</div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Object.entries(categories).map(([key, cat]) => {
             const pct = cat.score ?? 0
@@ -139,7 +139,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
                   <span className="font-bold text-slate-900 dark:text-slate-100">{pct}%</span>
                 </div>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div className={`h-full rounded-full transition-all duration-500 ${barColor}`} style={{ width: `${pct}%` }} />
+                  <div className={`h-full rounded-full transition-[width,height,background-color] duration-500 ${barColor}`} style={{ width: `${pct}%` }} />
                 </div>
                 <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
                   {key === 'clarity' && (
@@ -191,7 +191,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Award size={16} className="text-brand-500" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Vision Render Audit
               </h3>
             </div>
@@ -240,7 +240,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Clock size={16} className="text-brand-500" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Pacing & Speaking Time Timeline
               </h3>
             </div>
@@ -269,16 +269,16 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
                   onClick={() => onSelectSlide(item.slide_position - 1)}
                   className="group flex flex-1 min-w-[48px] flex-col items-center gap-1 text-center"
                 >
-                  <span className="text-[10px] font-medium text-slate-500 group-hover:text-brand-500">
+                  <span className="text-xs font-medium text-slate-500 group-hover:text-brand-500">
                     {item.formatted_time}
                   </span>
                   <div className="flex h-24 w-full items-end justify-center rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
                     <div
-                      className={`w-full rounded transition-all group-hover:brightness-110 ${color}`}
+                      className={`w-full rounded transition-[width,height,background-color] group-hover:brightness-110 ${color}`}
                       style={{ height: `${heightPct}%` }}
                     />
                   </div>
-                  <span className="truncate text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                  <span className="truncate text-xs font-semibold text-slate-700 dark:text-slate-300">
                     S{item.slide_position}
                   </span>
                 </button>
@@ -321,7 +321,7 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
       {/* Issues & Recommendations */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <div className="text-xs font-bold text-slate-500">
             Diagnostics & Actionable Recommendations ({filteredIssues.length})
           </div>
           <div className="flex gap-1 overflow-x-auto text-xs">
@@ -378,14 +378,14 @@ export default function IntelligencePanel({ presentationId, onSelectSlide, onRel
                       {iss.slide && (
                         <button
                           onClick={() => onSelectSlide(iss.slide - 1)}
-                          className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-brand-500 hover:text-white dark:bg-slate-800 dark:text-slate-300"
+                          className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-brand-500 hover:text-white dark:bg-slate-800 dark:text-slate-300"
                         >
                           Jump to Slide {iss.slide}
                         </button>
                       )}
                     </div>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                      💡 <b>Suggestion:</b> {iss.suggestion}
+                      <b>Suggestion:</b> {iss.suggestion}
                     </p>
                   </div>
                 </div>

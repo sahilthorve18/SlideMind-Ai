@@ -177,10 +177,10 @@ export default function ChatDeckPreview({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
           <button
             onClick={() => onOpenPresent?.(data, idx)}
-            className="flex items-center gap-1.5 rounded-full liquid-glass-btn-primary px-3 py-1.5 text-xs font-semibold text-[#101114] cursor-pointer shadow-md transition-all active:scale-95"
+            className="flex items-center gap-1.5 rounded-full liquid-glass-btn-primary px-3 py-1.5 text-xs font-semibold text-[#101114] cursor-pointer shadow-md transition active:scale-95"
           >
             <Play size={12} fill="currentColor" />
             <span>Present</span>
@@ -252,11 +252,11 @@ export default function ChatDeckPreview({
                             <span className="flex items-center gap-1.5 text-xs font-medium text-[#F4E6D3]">
                               <span>Version {v.version_number}</span>
                               {v.is_latest && (
-                                <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[10px] text-emerald-300">Current</span>
+                                <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-xs text-emerald-300">Current</span>
                               )}
                             </span>
                             <span className="block truncate text-[11px] text-zinc-400">{v.reason}</span>
-                            <span className="block text-[10px] text-zinc-500 font-mono">
+                            <span className="block text-xs text-zinc-500 font-mono">
                               {v.slide_count} slides · {when(v.created_at)}
                             </span>
                           </span>
@@ -368,7 +368,7 @@ export default function ChatDeckPreview({
             <button
               key={i}
               onClick={() => setIdx(i)}
-              className={`h-1.5 rounded-full transition-all cursor-pointer ${
+              className={`h-1.5 rounded-full transition-[width,height,background-color] cursor-pointer ${
                 i === idx ? 'w-4 bg-primary' : 'w-1.5 bg-white/20 hover:bg-white/40'
               }`}
               title={`Slide ${i + 1}`}
