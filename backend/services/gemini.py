@@ -79,7 +79,7 @@ def _client():
     from google import genai
     from google.genai import types
 
-    return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=90000))
+    return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=45000))
 
 
 FALLBACK_MODELS = [
@@ -90,6 +90,38 @@ FALLBACK_MODELS = [
 ]
 
 SAFE_UNAVAILABLE_MSG = "The AI service is temporarily unavailable. Please try again in a moment."
+
+_MODEL_404_TTL_SECONDS = 600.0
+_MODEL_404_UNTIL: dict[str, float] = {}
+
+
+def clear_model_404_cache() -> None:
+    """Clear the in-process 404 model cooldown cache (primarily for tests)."""
+    _MODEL_404_UNTIL.clear()
+
+
+def _is_testing_mode() -> bool:
+    try:
+        return bool(current_app and current_app.config.get("TESTING"))
+    except Exception:
+        return False
+
+
+def _extract_retry_delay(err: BaseException) -> float | None:
+    """Parse Gemini 429 retry delay seconds (e.g. 'Please retry in 12.4s' or retryDelay: '12s')."""
+    import re
+    text = str(err or "")
+    for pat in (
+        r"retry\s+in\s+([0-9]+(?:\.[0-9]+)?)\s*s",
+        r"""retryDelay['"]?\s*[:=]\s*['"]?([0-9]+(?:\.[0-9]+)?)s""",
+    ):
+        m = re.search(pat, text, flags=re.IGNORECASE)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                return None
+    return None
 
 
 def get_model_candidates() -> list[str]:
@@ -141,7 +173,7 @@ def _is_auth_error(err: BaseException) -> bool:
     return False
 
 
-def _call_with_retry(func, max_retries=1, base_delay=1.0):
+def _call_with_retry(func, max_retries=2, base_delay=2.0):
     """Execute a Gemini API call with exponential backoff on rate limits and transient errors.
     
     Args:
@@ -176,8 +208,18 @@ def _call_with_retry(func, max_retries=1, base_delay=1.0):
             if is_transient:
                 last_error = e
                 if attempt < max_retries:
-                    delay = base_delay * (2 ** attempt)
-                    log.warning(f"Gemini transient API error {code} (attempt {attempt + 1}/{max_retries + 1}). Retrying in {delay}s...")
+                    delay = min(base_delay * (2 ** attempt), 15.0)
+                    hint = _extract_retry_delay(e)
+                    if hint is not None:
+                        if hint > 20.0:
+                            # Long quota window: fail over to another model immediately rather than blocking
+                            if code == 429 or '429' in err_str or 'quota' in err_str:
+                                raise GeminiRateLimitError(
+                                    "The AI service is currently rate-limited. Please wait a moment and try again."
+                                ) from e
+                            raise GeminiError(SAFE_UNAVAILABLE_MSG) from e
+                        delay = min(max(delay, hint), 15.0)
+                    log.warning(f"Gemini transient API error {code} (attempt {attempt + 1}/{max_retries + 1}). Retrying in {delay:.1f}s...")
                     time.sleep(delay)
                     continue
                 else:
@@ -223,8 +265,16 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
     """
     from google.genai import errors
 
-    models = candidates if candidates is not None else get_model_candidates()
+    models = list(candidates if candidates is not None else get_model_candidates())
+    testing = _is_testing_mode()
+    if not testing and len(models) > 1:
+        now = time.monotonic()
+        active = [m for m in models if _MODEL_404_UNTIL.get(m, 0.0) <= now]
+        if active:
+            models = active
+
     first_err: Exception | None = None
+    rate_limit_err: GeminiRateLimitError | None = None
     errors_by_model: list[tuple[str, BaseException]] = []
 
     for model in models:
@@ -235,7 +285,11 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
         except (errors.ClientError, errors.APIError, GeminiError, Exception) as e:
             raw = e.__cause__ or e
             log.warning("Model %s failed in %s: %s", model, caller, raw)
+            if not testing and _is_not_found_error(raw):
+                _MODEL_404_UNTIL[model] = time.monotonic() + _MODEL_404_TTL_SECONDS
             errors_by_model.append((model, raw))
+            if isinstance(e, GeminiRateLimitError) and rate_limit_err is None:
+                rate_limit_err = e
             if first_err is None:
                 first_err = e
 
@@ -259,6 +313,8 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
             errors_by_model[0][1],
         )
 
+    if rate_limit_err is not None:
+        raise rate_limit_err
     if isinstance(first_err, GeminiRateLimitError):
         raise first_err
     if isinstance(first_err, GeminiError):
