@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
+import { duration, ease, spring } from '../motion/tokens'
 import {
   ChevronLeft,
   ChevronRight,
   Play,
   ExternalLink,
-  Layers,
   FileText,
-  Sparkles,
   Download,
   Loader2,
-  Wand2,
-  BarChart3,
-  AlignLeft,
   History,
   RotateCcw,
   Check,
@@ -42,7 +39,15 @@ export default function ChatDeckPreview({
   const [loading, setLoading] = useState(true)
   const [isUpdating, setIsUpdating] = useState(false)
   const [error, setError] = useState(null)
-  const [idx, setIdx] = useState(0)
+  const [idx, setIdxRaw] = useState(0)
+  // which way the next slide should enter from
+  const dirRef = useRef(1)
+  const setIdx = (next) =>
+    setIdxRaw((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next
+      if (value !== prev) dirRef.current = value > prev ? 1 : -1
+      return value
+    })
   const [showNotes, setShowNotes] = useState(false)
   const [exportModalOpen, setExportModalOpen] = useState(false)
 
@@ -141,25 +146,27 @@ export default function ChatDeckPreview({
   const viewingOld = Boolean(vid) && data.version && !data.version.is_latest
 
   return (
-    <div className="my-4 rounded-2xl border border-white/[0.14] bg-[#0c0c0e]/95 p-4 md:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+    <motion.div
+      initial={{ opacity: 0, y: 16, scale: 0.985 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={spring.gentle}
+      className="glass-panel my-4 p-4 md:p-5"
+    >
       {/* Deck Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-primary/20 border border-primary/40 flex items-center justify-center text-primary">
-            <Layers size={15} />
-          </div>
           <div className="min-w-0">
             <h4 className="font-medium text-sm text-white truncate max-w-xs md:max-w-md">
               {data.title || 'Untitled presentation'}
             </h4>
-            <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono">
+            <div className="tabular flex items-center gap-2 text-xs text-[#9A9BA1]">
               <span>{slides.length} slides</span>
               <span>•</span>
-              <span className="uppercase text-primary/80">{design?.name || themeId}</span>
+              <span>{design?.name || themeId}</span>
               {isUpdating && (
                 <>
                   <span>•</span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F28C28]/15 px-2 py-0.5 text-[10px] font-mono text-[#F28C28] border border-[#F28C28]/30 animate-pulse">
+                  <span className="inline-flex items-center gap-1 text-[#F28C28]">
                     <Loader2 size={10} className="animate-spin" />
                     <span>Updating slides…</span>
                   </span>
@@ -184,7 +191,7 @@ export default function ChatDeckPreview({
               onClick={() => onOpenWorkspace?.(data.id)}
               className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-white cursor-pointer transition-colors"
             >
-              <span>Edit Workspace</span>
+              <span>Open editor</span>
               <ExternalLink size={12} />
             </button>
           )}
@@ -193,7 +200,7 @@ export default function ChatDeckPreview({
             <button
               onClick={() => setExportModalOpen(true)}
               className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-[#F28C28] cursor-pointer transition-colors"
-              title="Export Options (PPTX / PDF)"
+              title="Export as PowerPoint or PDF"
             >
               <Download size={13} />
               <span>Export</span>
@@ -297,20 +304,28 @@ export default function ChatDeckPreview({
 
       {/* Slide Preview Canvas */}
       <div className="relative mt-3.5 w-full rounded-xl overflow-hidden border border-white/[0.12] shadow-xl group">
-        <SlideView
-          key={`${currentSlide?.position}-${vid || data.updated_at || presentationsVersion}`}
-          slide={currentSlide}
-          themeId={themeId}
-          designSystem={design}
-          first={idx === 0}
-        />
+        <motion.div
+          key={idx}
+          initial={{ opacity: 0, x: dirRef.current * 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: duration.base, ease }}
+        >
+          <SlideView
+            key={`${currentSlide?.position}-${vid || data.updated_at || presentationsVersion}`}
+            slide={currentSlide}
+            themeId={themeId}
+            designSystem={design}
+            first={idx === 0}
+          />
+        </motion.div>
 
         {/* Hover Slide Nav Buttons */}
         <button
           disabled={idx === 0}
           onClick={() => setIdx((i) => Math.max(0, i - 1))}
           className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-0 hover:bg-black/80 cursor-pointer shadow-lg"
-          title="Previous Slide"
+          title="Previous slide"
+          aria-label="Previous slide"
         >
           <ChevronLeft size={16} />
         </button>
@@ -318,7 +333,8 @@ export default function ChatDeckPreview({
           disabled={idx === slides.length - 1}
           onClick={() => setIdx((i) => Math.min(slides.length - 1, i + 1))}
           className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-0 hover:bg-black/80 cursor-pointer shadow-lg"
-          title="Next Slide"
+          title="Next slide"
+          aria-label="Next slide"
         >
           <ChevronRight size={16} />
         </button>
@@ -334,7 +350,7 @@ export default function ChatDeckPreview({
           >
             <ChevronLeft size={14} />
           </button>
-          <span className="font-mono text-zinc-300 px-1">
+          <span className="tabular px-1 text-[#C9C4BB]">
             Slide {idx + 1} of {slides.length}
           </span>
           <button
@@ -356,6 +372,8 @@ export default function ChatDeckPreview({
                 i === idx ? 'w-4 bg-primary' : 'w-1.5 bg-white/20 hover:bg-white/40'
               }`}
               title={`Slide ${i + 1}`}
+              aria-label={`Go to slide ${i + 1}`}
+              aria-current={i === idx ? 'true' : undefined}
             />
           ))}
         </div>
@@ -370,20 +388,18 @@ export default function ChatDeckPreview({
           }`}
         >
           <FileText size={12} />
-          <span>Speaker Notes</span>
+          <span>Speaker notes</span>
         </button>
       </div>
 
       {/* Speaker Notes Drawer */}
       {showNotes && (
         <div className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 text-xs text-zinc-300 leading-relaxed font-sans">
-          <div className="text-[10px] uppercase font-mono text-primary/80 mb-1 tracking-wider">
-            Speaker Script (Slide {idx + 1})
-          </div>
+          <div className="mb-1 text-xs font-medium text-[#9A9BA1]">Notes for slide {idx + 1}</div>
           {currentSlide?.speaker_notes ? (
             <p className="whitespace-pre-wrap">{currentSlide.speaker_notes}</p>
           ) : (
-            <p className="text-zinc-500 italic">No speaker notes provided for this slide.</p>
+            <p className="text-zinc-500 italic">This slide has no speaker notes yet.</p>
           )}
         </div>
       )}
@@ -394,18 +410,14 @@ export default function ChatDeckPreview({
           viewingOld ? 'hidden' : 'flex'
         }`}
       >
-        <span className="text-[11px] text-[#888A90] font-mono flex items-center gap-1 shrink-0">
-          <Sparkles size={11} className="text-[#F28C28]" />
-          <span>Quick polish:</span>
-        </span>
+        <span className="shrink-0 text-xs text-[#9A9BA1]">Try next</span>
 
         <button
           onClick={() =>
             onQuickPrompt?.(`Make slide ${idx + 1} ("${currentSlide?.title}") more visual with dynamic cards or stats.`)
           }
-          className="shrink-0 flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] hover:border-[#F28C28]/40 transition-colors cursor-pointer text-[11px]"
+          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <Wand2 size={11} className="text-[#F28C28]" />
           <span>Make slide {idx + 1} more visual</span>
         </button>
 
@@ -413,9 +425,8 @@ export default function ChatDeckPreview({
           onClick={() =>
             onQuickPrompt?.(`Add an interactive data metric chart to slide ${idx + 1} ("${currentSlide?.title}").`)
           }
-          className="shrink-0 flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] hover:border-[#F28C28]/40 transition-colors cursor-pointer text-[11px]"
+          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <BarChart3 size={11} className="text-[#DFA36D]" />
           <span>Add metric chart</span>
         </button>
 
@@ -423,9 +434,8 @@ export default function ChatDeckPreview({
           onClick={() =>
             onQuickPrompt?.(`Insert a 2x2 competitive positioning matrix slide comparing key competitors.`)
           }
-          className="shrink-0 flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] hover:border-[#F28C28]/40 transition-colors cursor-pointer text-[11px]"
+          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <Layers size={11} className="text-[#F28C28]" />
           <span>Add competitor matrix</span>
         </button>
 
@@ -433,9 +443,8 @@ export default function ChatDeckPreview({
           onClick={() =>
             onQuickPrompt?.(`Add a quarterly milestone roadmap slide showing execution horizon for next 12 months.`)
           }
-          className="shrink-0 flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] hover:border-[#F28C28]/40 transition-colors cursor-pointer text-[11px]"
+          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <Sparkles size={11} className="text-[#DFA36D]" />
           <span>Add milestone roadmap</span>
         </button>
 
@@ -443,21 +452,17 @@ export default function ChatDeckPreview({
           onClick={() =>
             onQuickPrompt?.(`Write engaging speaker notes and talking cues for slide ${idx + 1} ("${currentSlide?.title}").`)
           }
-          className="shrink-0 flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] hover:border-[#F28C28]/40 transition-colors cursor-pointer text-[11px]"
+          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <AlignLeft size={11} className="text-[#F4E6D3]" />
           <span>Write speaker notes</span>
         </button>
       </div>
 
       {/* AI-Generated Content Disclaimer */}
-      <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-[#888A90] font-sans">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#F28C28]/80" />
-          <span>AI-Generated Presentation · Verify factual claims, metrics, and dates before professional distribution.</span>
-        </span>
+      <div className="mt-3 flex items-center justify-between gap-4 border-t border-white/[0.06] pt-2.5 text-xs text-[#9A9BA1]">
+        <span>Written by AI. Check facts, figures and dates before you share it.</span>
         <a href="/terms" target="_blank" rel="noreferrer" className="hover:text-[#F4E6D3] underline underline-offset-2 transition-colors">
-          Terms & Disclaimers
+          Terms
         </a>
       </div>
 
@@ -467,6 +472,6 @@ export default function ChatDeckPreview({
         onClose={() => setExportModalOpen(false)}
         presentation={data}
       />
-    </div>
+    </motion.div>
   )
 }
