@@ -2,7 +2,7 @@
 import logging
 import re
 
-from .blocks import block_text, normalize_blocks
+from .blocks import SMALL, block_text, normalize_blocks
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,13 @@ def _norm_num(s: str) -> str:
     return f"{val:g}"
 
 
+def _named_scales(text: str) -> list[float]:
+    """1, plus the size of every unit word in the text: 8.27 on a chart titled 'Value (trillion)' means 8.27 trillion."""
+    words = set(re.findall(r"thousand|million|billion|trillion", text.lower()))
+    words |= {m.lower() for m in re.findall(r"(?<![A-Za-z])(bn|mn)(?![A-Za-z])", text, re.I)}
+    return [1.0] + [_NUM_MULT[w] for w in sorted(words)]
+
+
 def fact_number_pool(facts: list[dict], user_text: str = "") -> set[str]:
     pool = set()
     for f in facts:
@@ -259,6 +266,65 @@ def filter_grounded_facts(facts: list[dict], user_text: str, passages: list[dict
     return kept
 
 
+_META_RE = re.compile(
+    r"\b(this|the|our|your) (pitch|presentation|deck|slides?|slideshow)\b|\b(target|intended) audience\b|\baudience of\b", re.I)
+_TRUISM_RE = re.compile(
+    r"\b(plays?|has|have) an? (key|crucial|vital|important|significant|essential|major|central) (role|part|impact)\b"
+    r"|\b(is|are|remains?) (very |extremely |increasingly |more )?(important|crucial|essential|vital|key|critical|necessary)\b"
+    r"|\ba wide (range|variety) of\b|\bmany (people|factors|ways|benefits|challenges)\b|\bin today's\b", re.I)
+
+
+def _is_specific(f: dict) -> bool:
+    claim = str(f.get("claim") or "")
+    return bool(re.search(r"\d", claim)) or _has_named_entity(claim)
+
+
+def specific_count(facts: list[dict]) -> int:
+    """Facts that come from material (not general knowledge) and carry a figure or a name."""
+    return sum(1 for f in facts if f.get("source") != "general" and _is_specific(f))
+
+
+def drop_empty_facts(facts: list[dict], keep_at_least: int = 6) -> list[dict]:
+    """Remove statements about the presentation itself, then truisms while enough facts remain."""
+    kept = [f for f in facts if not _META_RE.search(str(f.get("claim") or ""))] or facts
+    empty = [f for f in kept if _TRUISM_RE.search(str(f.get("claim") or "")) and not _is_specific(f)]
+    for f in empty:
+        if len(kept) <= keep_at_least:
+            break
+        kept = [k for k in kept if k is not f]
+    return kept
+
+
+def _main_block(spec: dict) -> str:
+    return next((b["type"] for b in normalize_blocks(spec.get("blocks")) if b["type"] not in SMALL), "")
+
+
+def variety_problems(specs: dict, items: list[dict], facts: list[dict]) -> dict[int, list[str]]:
+    """Deck-level check: {slide number: what to change} when cards repeat, or when figures never become a visual."""
+    fmap = {f["id"]: f for f in facts}
+    order = [i for i in items if i["n"] in specs and specs[i["n"]].get("kind", "content") == "content"]
+    main = {i["n"]: _main_block(specs[i["n"]]) for i in order}
+    out: dict[int, list[str]] = {}
+
+    def slide_facts(i):
+        ids = i.get("fact_ids")
+        return [fmap[x] for x in (ids if isinstance(ids, list) else []) if x in fmap]
+
+    if not {"chart", "stat_row", "comparison_table"} & set(main.values()):
+        with_figures = [(sum(1 for f in slide_facts(i) if f.get("number")), i["n"]) for i in order]
+        best = max(with_figures, default=(0, 0))
+        if best[0] >= 2:
+            out[best[1]] = ["show this slide's figures as a chart (values in the same unit) or a stat_row, not as text"]
+    cards = [i for i in order if main[i["n"]] == "cards" and i["n"] not in out]
+    allowed = max(1, round(len(order) / 3))
+    for i in cards[allowed:]:
+        kinds = {f.get("kind") for f in slide_facts(i)}
+        hint = ("a timeline" if "date" in kinds else "steps" if "process_step" in kinds else "a diagram of how the parts connect" if kinds & {"state", "role"}
+                else "a comparison_table, steps, a diagram or one strong quote/callout with a stat_row")
+        out[i["n"]] = [f"too many slides in this deck use cards; rebuild this one as {hint}, using the same facts"]
+    return out
+
+
 def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: str = "") -> list[str]:
     errors = []
     kind = spec.get("kind", "content")
@@ -275,7 +341,9 @@ def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: s
     raw_n = len(spec.get("blocks") or [])
     if kind == "content" and raw_n and raw_n > len(blocks):
         errors.append(f"{raw_n - len(blocks)} block(s) were incomplete or invalid and were dropped")
-    text = " ".join([title, spec.get("tagline", "") or ""] + [block_text(b) for b in blocks])
+    # chart values are checked below together with the unit the chart names, so they are left out of the plain text here
+    text = " ".join([title, spec.get("tagline", "") or ""] + [
+        block_text({**b, "series": [{"name": s["name"]} for s in b["series"]]} if b["type"] == "chart" else b) for b in blocks])
     low = text.lower()
     for w in PLANNING_WORDS:
         if w in low:
@@ -293,9 +361,11 @@ def validate_slide(spec: dict, facts: list[dict], user_text: str, source_text: s
     for b in blocks:
         if b["type"] == "chart":
             for s in b["series"]:
+                scales = _named_scales(" ".join([title, b["title"], b["unit"], s["name"]]))
                 for v in s["values"]:
-                    if _norm_num(f"{v:g}") not in pool:
-                        errors.append(f"chart value {v:g} is not in the fact sheet")
+                    if not any(_norm_num(f"{abs(v) * k:.6f}") in pool for k in scales):
+                        errors.append(f"chart value {v:g} is not in the fact sheet (if the facts say million, billion or trillion, "
+                                      "name that unit in the chart title and use one unit for all values)")
                         break
     if kind == "content":
         candidate_lines: list[str] = []

@@ -12,7 +12,7 @@ ALIASES = {"icon_grid": "cards", "feature_cards": "cards", "process": "steps", "
            "screenshot": "image", "roadmap": "timeline"}
 
 TYPES = ("headline", "stat", "stat_row", "steps", "diagram", "timeline", "comparison_table", "matrix_2x2", "chart",
-         "cards", "callout", "quote", "image", "bullets")
+         "cards", "callout", "quote", "image", "bullets", "sources")
 WIDE = {"timeline", "stat_row", "comparison_table", "diagram", "chart", "steps"}
 SMALL = {"callout", "quote", "headline"}
 
@@ -34,6 +34,18 @@ def _s(v, n):
         return head[:ends[-1]].strip()      # end on a whole sentence
     cut = head.rsplit(" ", 1)[0].rstrip(",;:- ")
     return cut + "…" if cut else v[:n]
+
+
+def _stat_value(v):
+    """Shorten a big number by its words, never by cutting off the unit: 'USD 8 to 15 billion' becomes '$8–15B'."""
+    v = re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+    if len(v) > BUDGET["stat_value"]:
+        v = re.sub(r"\b(?:USD|US\$)\s*", "$", v)
+        v = re.sub(r"(?<=\d) (?:to|-|–) (?=\d)", "–", v)
+        v = re.sub(r"(?<=\d) (thousand|million|billion|trillion)\b", lambda m: {"t": "K", "m": "M", "b": "B"}[m[1][0].lower()]
+                   if m[1].lower() != "trillion" else "T", v, flags=re.I)
+        v = re.sub(r"(?<=\d) (?:percent|per cent)\b", "%", v, flags=re.I)
+    return _s(v, BUDGET["stat_value"] + 3)
 
 
 def _items(b, key="items"):
@@ -66,7 +78,7 @@ def _headline(b):
 
 
 def _stat(b):
-    v, l = _s(b.get("value"), BUDGET["stat_value"]), _s(b.get("label"), BUDGET["stat_label"])
+    v, l = _stat_value(b.get("value")), _s(b.get("label"), BUDGET["stat_label"])
     return {"value": v, "label": l, "note": _s(b.get("note"), BUDGET["stat_note"])} if v and l else None
 
 
@@ -223,7 +235,12 @@ def _bullets(b):
     return {"items": out[:hi]} if len(out) >= lo else None
 
 
-_normalizers = {"headline": _headline, "stat": _stat, "stat_row": _stat_row, "steps": _steps, "diagram": _diagram,
+def _sources(b):
+    out = [{"title": _s(i.get("title"), 90), "url": str(i.get("url") or "")[:300]} for i in _items(b) if isinstance(i, dict) and i.get("title")]
+    return {"items": out[:12]} if out else None
+
+
+_normalizers = {"sources": _sources, "headline": _headline, "stat": _stat, "stat_row": _stat_row, "steps": _steps, "diagram": _diagram,
                 "timeline": _timeline, "comparison_table": _table, "matrix_2x2": _matrix, "chart": _chart, "cards": _cards,
                 "callout": _callout, "quote": _quote, "image": _image, "bullets": _bullets}
 

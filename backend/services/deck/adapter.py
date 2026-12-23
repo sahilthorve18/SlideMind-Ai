@@ -170,6 +170,8 @@ def plain_bullets(spec: dict) -> list[str]:
             out += [n["label"] + (f": {n['detail']}" if n["detail"] else "") for n in b["nodes"]]
         elif t == "comparison_table":
             out += [" | ".join(r) for r in b["rows"]]
+        elif t == "sources":
+            out += [f"{i['title']} {i['url']}".strip() for i in b["items"]]
         elif t in ("callout", "quote", "headline"):
             out.append(b["text"])
         elif t == "chart":

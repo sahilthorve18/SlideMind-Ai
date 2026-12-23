@@ -49,6 +49,8 @@ FACTS = _obj({
     }, number={"type": ["string", "null"]})),
 }, gaps=_list(STR))
 
+QUERIES = _obj({"queries": _list(STR)}, local=_list(STR))
+
 SPECS = _obj({
     "slides": _list(_obj({
         "n": INT, "kind": _enum("title", "section", "content"), "title": STR, "blocks": _list({"anyOf": BLOCKS}),
