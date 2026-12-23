@@ -58,13 +58,13 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
           className="mx-auto max-w-3xl"
         >
           <ChatInput onSend={startChat} onFiles={handleFileUpload} draft={draft} inConversation={false} />
-          <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-1 gap-y-1">
+          <ul className="no-scrollbar -mx-4 mt-4 flex items-center gap-x-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-y-1 sm:overflow-visible sm:px-0">
             {SUGGESTIONS.map((s) => (
               <li key={s}>
                 <button
                   type="button"
                   onClick={() => setDraft({ text: s, nonce: Date.now() })}
-                  className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[13px] text-[#9A9BA1] transition-colors hover:bg-white/[0.06] hover:text-[#F4E6D3]"
+                  className="cursor-pointer whitespace-nowrap rounded-lg border border-white/[0.08] px-3 py-2 text-[13px] text-[#9A9BA1] sm:border-transparent sm:px-2.5 sm:py-1.5 transition-colors hover:bg-white/[0.06] hover:text-[#F4E6D3]"
                 >
                   {s}
                 </button>

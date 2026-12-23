@@ -1,22 +1,26 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
 import { ArrowUp, Check } from 'lucide-react'
 import { duration, ease, spring } from '../../motion/tokens'
 import { Reveal } from '../../motion/Reveal'
 
-const STEP_SECONDS = 5.5
+const STEP_SECONDS = 6
+
+/* The stage is drawn at this size and scaled to fit, so a phone shows exactly what a laptop shows */
+const STAGE_W = 640
+const STAGE_H = 360
 
 const STEPS = [
   {
-    title: 'Describe the deck',
+    tab: 'Describe',
     body: 'One sentence is enough. Add a document if the facts live in a file.',
   },
   {
-    title: 'It researches and outlines',
+    tab: 'Research',
     body: 'Sources are read first, then the argument is laid out slide by slide.',
   },
   {
-    title: 'It designs every slide',
+    tab: 'Design',
     body: 'Layout, type and charts are set in the style you picked, ready to present or export.',
   },
 ]
@@ -25,45 +29,63 @@ const PROMPT = 'Investor pitch for a seed-stage fintech'
 
 /* Step 1: a prompt being typed, then sent */
 function DescribeScene() {
-  const typed = PROMPT.length * 0.035
+  const typed = PROMPT.length * 0.04
+  const sent = 0.5 + typed
+  const total = sent + 0.9
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 px-5">
+    <div className="flex h-full flex-col items-center justify-center gap-6">
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={spring.gentle}
-        className="flex w-full max-w-md items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] py-3 pl-4 pr-3"
+        initial={{ opacity: 0, y: 18, scale: 0.96 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          borderColor: ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.12)', 'rgba(242,140,40,0.7)', 'rgba(255,255,255,0.12)'],
+        }}
+        transition={{
+          ...spring.gentle,
+          borderColor: { duration: total, times: [0, sent / total, (sent + 0.2) / total, 1] },
+        }}
+        className="flex h-[68px] w-[520px] items-center gap-4 rounded-[22px] border bg-white/[0.05] pl-6 pr-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.4)]"
       >
-        <p className="min-w-0 flex-1 truncate text-sm text-[#F4E6D3] sm:text-[15px]" aria-hidden="true">
+        <p className="min-w-0 flex-1 truncate text-[21px] text-[#F4E6D3]" aria-hidden="true">
           {PROMPT.split('').map((ch, i) => (
             <motion.span
               key={i}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.01, delay: 0.35 + i * 0.035 }}
+              transition={{ duration: 0.01, delay: 0.4 + i * 0.04 }}
             >
               {ch}
             </motion.span>
           ))}
-          <span className="typewriter-cursor ml-0.5 inline-block h-4 w-px translate-y-0.5 bg-[var(--amber)]" />
+          <span className="typewriter-cursor ml-0.5 inline-block h-[22px] w-0.5 translate-y-1 bg-[var(--amber)]" />
         </p>
-        <motion.span
-          initial={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.4)', scale: 0.92 }}
-          animate={{ backgroundColor: 'rgba(242,140,40,1)', color: 'rgba(20,16,10,1)', scale: [0.92, 1.12, 1] }}
-          transition={{ delay: 0.45 + typed, duration: 0.45, ease }}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
-        >
-          <ArrowUp size={16} strokeWidth={2.4} aria-hidden="true" />
-        </motion.span>
+        <span className="relative grid h-11 w-11 shrink-0 place-items-center">
+          <motion.span
+            initial={{ opacity: 0, scale: 1 }}
+            animate={{ opacity: [0, 0.7, 0], scale: [1, 1.6, 2.6] }}
+            transition={{ delay: sent + 0.15, duration: 0.9, ease: 'easeOut' }}
+            className="absolute inset-0 rounded-full border-2 border-[var(--amber)]"
+          />
+          <motion.span
+            initial={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.4)', scale: 0.9 }}
+            animate={{ backgroundColor: 'rgba(242,140,40,1)', color: 'rgba(20,16,10,1)', scale: [0.9, 1.18, 1] }}
+            transition={{ delay: sent, duration: 0.45, ease }}
+            className="grid h-11 w-11 place-items-center rounded-full"
+          >
+            <ArrowUp size={22} strokeWidth={2.4} aria-hidden="true" />
+          </motion.span>
+        </span>
       </motion.div>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex justify-center gap-3">
         {['Editorial style', '10 slides', 'Research on'].map((label, i) => (
           <motion.span
             key={label}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ ...spring.smooth, delay: 0.7 + typed + i * 0.09 }}
-            className="rounded-full border border-white/10 px-3 py-1 text-xs text-[#9A9BA1]"
+            transition={{ ...spring.smooth, delay: sent + 0.3 + i * 0.1 }}
+            className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 text-[15px] text-[#C9C4BB]"
           >
             {label}
           </motion.span>
@@ -75,70 +97,79 @@ function DescribeScene() {
 
 const SOURCES = ['Market report', 'Annual filing', 'Survey data']
 const OUTLINE = ['The problem', 'Market size', 'How it works', 'The ask']
-const LINKS = ['M0 22 C 40 22, 40 70, 80 70', 'M0 70 L 80 70', 'M0 118 C 40 118, 40 70, 80 70']
+const LINKS = ['M0 30 C 70 30, 60 100, 130 100', 'M0 100 L 130 100', 'M0 170 C 70 170, 60 100, 130 100']
 
 /* Step 2: sources flow into an outline that writes itself */
-function ResearchScene() {
+function ResearchScene({ reduced }) {
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)] items-center gap-1 px-4 sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)] sm:px-8">
-      <ul className="flex h-[140px] flex-col justify-between">
+    <div className="flex h-full items-center justify-center">
+      <ul className="flex h-[200px] w-[190px] flex-col justify-between">
         {SOURCES.map((label, i) => (
           <motion.li
             key={label}
-            initial={{ opacity: 0, x: -14 }}
+            initial={{ opacity: 0, x: -24 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ ...spring.smooth, delay: 0.1 + i * 0.14 }}
-            className="flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3"
+            className="flex h-[60px] items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] px-4"
           >
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#9A9BA1]" />
-            <span className="truncate text-xs text-[#C9C4BB]">{label}</span>
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#9A9BA1]" />
+            <span className="truncate text-[15px] text-[#C9C4BB]">{label}</span>
           </motion.li>
         ))}
       </ul>
 
-      <svg viewBox="0 0 80 140" preserveAspectRatio="none" className="h-[140px] w-full" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 130 200" width="130" height="200" fill="none" aria-hidden="true">
         {LINKS.map((d, i) => (
           <g key={d}>
-            <path d={d} stroke="rgba(255,255,255,0.1)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <motion.path
               d={d}
-              stroke="var(--amber)"
+              stroke="rgba(242,140,40,0.35)"
               strokeWidth="1.5"
               strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={{ pathLength: 1, opacity: [0, 1, 1, 0.35] }}
-              transition={{ duration: 0.9, delay: 0.6 + i * 0.16, ease: 'easeInOut' }}
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.8, delay: 0.55 + i * 0.14, ease: 'easeInOut' }}
             />
+            {!reduced && (
+              <motion.path
+                d={d}
+                stroke="var(--amber)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                initial={{ pathLength: 0.16, pathOffset: 0, opacity: 0 }}
+                animate={{ pathOffset: [0, 0.84], opacity: [0, 1, 1, 0] }}
+                transition={{ duration: 1.1, delay: 1.3 + i * 0.22, repeat: Infinity, repeatDelay: 0.5, ease: 'easeInOut' }}
+              />
+            )}
           </g>
         ))}
       </svg>
 
       <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
+        initial={{ opacity: 0, scale: 0.94 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ ...spring.smooth, delay: 0.5 }}
-        className="rounded-xl border border-white/10 bg-white/[0.04] p-3 sm:p-4"
+        className="w-[230px] rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.4)]"
       >
-        <p className="mb-2.5 text-xs font-medium text-[#F4E6D3]">Outline</p>
-        <ol className="space-y-2">
+        <p className="mb-4 text-[15px] font-medium text-[#F4E6D3]">Outline</p>
+        <ol className="space-y-3.5">
           {OUTLINE.map((label, i) => {
-            const at = 1.5 + i * 0.32
+            const at = 1.5 + i * 0.45
             return (
-              <li key={label} className="flex items-center gap-2">
+              <li key={label} className="flex items-center gap-3">
                 <motion.span
                   initial={{ scale: 0, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  transition={{ ...spring.snappy, delay: at + 0.2 }}
-                  className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-[var(--amber)] text-[#14100A]"
+                  transition={{ ...spring.snappy, delay: at + 0.25 }}
+                  className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[var(--amber)] text-[#14100A]"
                 >
-                  <Check size={9} strokeWidth={3.5} aria-hidden="true" />
+                  <Check size={12} strokeWidth={3.5} aria-hidden="true" />
                 </motion.span>
                 <motion.span
                   initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)' }}
                   animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0)' }}
-                  transition={{ duration: 0.45, delay: at, ease }}
-                  className="truncate text-xs text-[#C9C4BB]"
+                  transition={{ duration: 0.5, delay: at, ease }}
+                  className="truncate text-[15px] text-[#C9C4BB]"
                 >
                   {label}
                 </motion.span>
@@ -153,181 +184,205 @@ function ResearchScene() {
 
 /* Abstract slide layouts: blocks only, so they read as slides at thumbnail size */
 const bar = 'rounded-sm bg-white/15'
+const CHART = [38, 58, 46, 80]
+
+function ChartSlide() {
+  return (
+    <>
+      <div className="h-1.5 w-8 rounded-sm bg-[var(--amber)]" />
+      <div className="mt-2 h-2 w-1/2 rounded-sm bg-white/30" />
+      <div className="mt-auto flex h-[64px] items-end gap-2">
+        {CHART.map((h, i) => (
+          <motion.div
+            key={i}
+            initial={{ scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ ...spring.gentle, delay: 1.2 + i * 0.12 }}
+            style={{ height: `${h}%` }}
+            className={`w-full origin-bottom rounded-sm ${i === 3 ? 'bg-[var(--amber)]' : 'bg-white/20'}`}
+          />
+        ))}
+      </div>
+    </>
+  )
+}
+
 const SLIDES = [
   <>
-    <div className={`${bar} h-1.5 w-1/2`} />
-    <div className="mt-auto flex items-end gap-1.5">
-      {[40, 65, 50, 85].map((h, i) => (
-        <div key={i} className={`w-full rounded-sm ${i === 3 ? 'bg-[var(--amber)]' : 'bg-white/15'}`} style={{ height: `${h * 0.42}px` }} />
-      ))}
+    <div className={`${bar} h-2 w-2/5`} />
+    <div className="mt-4 grid flex-1 grid-cols-3 gap-2">
+      <div className="rounded bg-white/10" />
+      <div className="rounded bg-white/10" />
+      <div className="rounded bg-white/10" />
     </div>
   </>,
   <>
-    <div className={`${bar} h-1.5 w-2/5`} />
-    <div className="mt-3 grid flex-1 grid-cols-2 gap-2">
-      <div className="space-y-1.5">
-        <div className={`${bar} h-1 w-full`} />
-        <div className={`${bar} h-1 w-4/5`} />
-        <div className={`${bar} h-1 w-3/5`} />
+    <div className={`${bar} h-2 w-2/5`} />
+    <div className="mt-4 grid flex-1 grid-cols-2 gap-3">
+      <div className="space-y-2">
+        <div className={`${bar} h-1.5 w-full`} />
+        <div className={`${bar} h-1.5 w-4/5`} />
+        <div className={`${bar} h-1.5 w-3/5`} />
       </div>
       <div className="rounded bg-white/10" />
     </div>
   </>,
+  <ChartSlide />,
   <>
-    <div className="h-1 w-6 rounded-sm bg-[var(--amber)]" />
-    <div className="mt-auto h-2.5 w-4/5 rounded-sm bg-white/30" />
-    <div className={`${bar} mt-1.5 h-2.5 w-3/5`} />
-    <div className={`${bar} mb-1 mt-3 h-1 w-2/5`} />
+    <div className={`${bar} h-2 w-1/3`} />
+    <div className="tabular mt-auto text-right text-4xl font-semibold leading-none text-[#F4E6D3]">3.2×</div>
+    <div className={`${bar} ml-auto mt-3 h-1.5 w-1/2`} />
   </>,
   <>
-    <div className={`${bar} h-1.5 w-1/3`} />
-    <div className="mt-auto text-2xl font-semibold leading-none text-[#F4E6D3] tabular">3.2×</div>
-    <div className={`${bar} mb-1 mt-2 h-1 w-1/2`} />
-  </>,
-  <>
-    <div className={`${bar} h-1.5 w-2/5`} />
-    <div className="mt-3 grid flex-1 grid-cols-3 gap-1.5">
-      <div className="rounded bg-white/10" />
-      <div className="rounded bg-white/10" />
-      <div className="rounded bg-white/10" />
-    </div>
+    <div className="ml-auto h-2 w-2/5 rounded-sm bg-white/15" />
+    <div className="mt-4 flex-1 rounded bg-white/10" />
   </>,
 ]
 
-/* Step 3: the finished slides fan out of a stack */
+const CARD_W = 230
+const CARD_H = 129
+
+/* Step 3: the finished slides fan out of a stack, then the chart on the front slide draws */
 function DesignScene() {
   const mid = (SLIDES.length - 1) / 2
   return (
     <div className="relative h-full">
-      <div className="absolute left-1/2 top-1/2 h-0 w-0 scale-[0.62] sm:scale-100">
-        {SLIDES.map((content, i) => {
-          const off = i - mid
-          const centre = off === 0
-          return (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, x: -88, y: 10, rotate: 0, scale: 0.9 }}
-              animate={{
-                opacity: 1,
-                x: -88 + off * 78,
-                y: -58 + Math.abs(off) * 14,
-                rotate: off * 8,
-                scale: centre ? 1.1 : 1,
-              }}
-              transition={{ ...spring.gentle, delay: 0.15 + Math.abs(off) * 0.12 }}
-              style={{ zIndex: 10 - Math.abs(off) }}
-              className={`absolute flex aspect-video w-44 flex-col rounded-lg border bg-[#23262E] p-3 shadow-[0_14px_30px_rgba(0,0,0,0.45)] ${
-                centre ? 'border-[rgba(242,140,40,0.45)]' : 'border-white/10'
-              }`}
-            >
-              {content}
-            </motion.div>
-          )
-        })}
-      </div>
+      {SLIDES.map((content, i) => {
+        const off = i - mid
+        const centre = off === 0
+        return (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: 0, y: 40, rotate: 0, scale: 0.8 }}
+            animate={{
+              opacity: 1,
+              x: off * 86,
+              y: Math.abs(off) * 20 - 6,
+              rotate: off * 8,
+              scale: centre ? 1.16 : 1,
+            }}
+            transition={{ ...spring.gentle, delay: 0.15 + Math.abs(off) * 0.14 }}
+            style={{
+              zIndex: 10 - Math.abs(off),
+              width: CARD_W,
+              height: CARD_H,
+              left: (STAGE_W - CARD_W) / 2,
+              top: (STAGE_H - CARD_H) / 2,
+            }}
+            className={`absolute flex flex-col rounded-xl border bg-[#23262E] p-4 shadow-[0_18px_40px_rgba(0,0,0,0.5)] ${
+              centre ? 'border-[rgba(242,140,40,0.5)]' : 'border-white/10'
+            }`}
+          >
+            {content}
+          </motion.div>
+        )
+      })}
     </div>
   )
 }
 
 const SCENES = [DescribeScene, ResearchScene, DesignScene]
 
-/* Three steps with one stage that plays a short animation for the selected step. */
+/* One stage that plays a short film in three parts, with the parts as tabs underneath. */
 export default function HowItWorks() {
   const ref = useRef(null)
-  const inView = useInView(ref, { amount: 0.4 })
+  const stageRef = useRef(null)
+  const inView = useInView(ref, { amount: 0.35 })
   const reduced = useReducedMotion()
   const [active, setActive] = useState(0)
-  const [hovering, setHovering] = useState(false)
+  const [scale, setScale] = useState(1)
   const Scene = SCENES[active]
   const auto = !reduced
-  const running = auto && inView && !hovering
+  const running = auto && inView
+
+  useLayoutEffect(() => {
+    const el = stageRef.current
+    if (!el) return undefined
+    const fit = () => setScale(el.clientWidth / STAGE_W)
+    fit()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   return (
     <section ref={ref} className="pt-16 sm:pt-24" aria-labelledby="how-heading">
-      <Reveal className="mb-6 sm:mb-8">
+      <Reveal className="mx-auto mb-6 max-w-4xl text-center sm:mb-8">
         <h2 id="how-heading" className="text-xl font-semibold tracking-tight text-[#F4E6D3] sm:text-2xl">
           From a sentence to a finished deck
         </h2>
-        <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[#9A9BA1]">
+        <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[#9A9BA1]">
           You stay in the conversation the whole way, so you can steer it at any step.
         </p>
       </Reveal>
 
-      <Reveal
-        className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8"
-      >
-        <ol
-          className="flex flex-col"
-          onPointerEnter={() => setHovering(true)}
-          onPointerLeave={() => setHovering(false)}
+      <Reveal className="glass-panel mx-auto max-w-4xl overflow-hidden">
+        <div
+          ref={stageRef}
+          className="how-stage relative w-full overflow-hidden"
+          style={{ aspectRatio: `${STAGE_W} / ${STAGE_H}` }}
+          role="img"
+          aria-label={`Illustration: ${STEPS[active].body}`}
         >
+          <div
+            className="absolute left-0 top-0"
+            style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, transformOrigin: '0 0' }}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={active}
+                className="absolute inset-0"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: duration.base }}
+              >
+                <Scene reduced={reduced} />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 border-t border-white/[0.08]">
           {STEPS.map((step, i) => {
             const on = i === active
             return (
-              <li key={step.title} className="relative">
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setActive(i)}
-                  className="group flex w-full cursor-pointer gap-4 rounded-xl py-4 pl-1 pr-3 text-left"
-                >
-                  <span
-                    className={`tabular mt-0.5 text-sm transition-colors ${on ? 'text-[var(--amber)]' : 'text-[#6F7077] group-hover:text-[#9A9BA1]'}`}
-                  >
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <span className="min-w-0">
-                    <span
-                      className={`block text-base font-medium transition-colors ${on ? 'text-[#F4E6D3]' : 'text-[#9A9BA1] group-hover:text-[#C9C4BB]'}`}
-                    >
-                      {step.title}
-                    </span>
-                    <motion.span
-                      initial={false}
-                      animate={{ height: on ? 'auto' : 0, opacity: on ? 1 : 0 }}
-                      transition={{ duration: duration.slow, ease }}
-                      className="block overflow-hidden text-sm leading-relaxed text-[#9A9BA1]"
-                    >
-                      <span className="block pt-1.5">{step.body}</span>
-                    </motion.span>
-                  </span>
-                </button>
-                <span className="block h-px w-full bg-white/[0.08]" aria-hidden="true">
+              <button
+                key={step.tab}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setActive(i)}
+                className="group relative flex min-h-[48px] cursor-pointer items-center justify-center gap-2 px-2 py-3 text-sm sm:text-[15px]"
+              >
+                <span className="absolute inset-x-0 top-[-1px] block h-0.5" aria-hidden="true">
                   {on && auto && (
                     <span
                       key={active}
-                      className="how-progress block h-px w-full origin-left bg-[var(--amber)]"
+                      className="how-progress block h-full w-full origin-left bg-[var(--amber)]"
                       style={{ animationDuration: `${STEP_SECONDS}s`, animationPlayState: running ? 'running' : 'paused' }}
                       onAnimationEnd={() => setActive((a) => (a + 1) % STEPS.length)}
                     />
                   )}
+                  {on && !auto && <span className="block h-full w-full bg-[var(--amber)]" />}
                 </span>
-              </li>
+                <span className={`tabular transition-colors ${on ? 'text-[var(--amber)]' : 'text-[#6F7077]'}`}>
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+                <span
+                  className={`font-medium transition-colors ${on ? 'text-[#F4E6D3]' : 'text-[#9A9BA1] group-hover:text-[#C9C4BB]'}`}
+                >
+                  {step.tab}
+                </span>
+              </button>
             )
           })}
-        </ol>
-
-        <div
-          className="glass-panel relative order-first h-[260px] overflow-hidden sm:h-[320px] lg:order-none"
-          onPointerEnter={() => setHovering(true)}
-          onPointerLeave={() => setHovering(false)}
-          role="img"
-          aria-label={`Illustration: ${STEPS[active].title}`}
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={active}
-              className="absolute inset-0"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: duration.base }}
-            >
-              <Scene />
-            </motion.div>
-          </AnimatePresence>
         </div>
       </Reveal>
+
+      <p className="mx-auto mt-4 min-h-[2.75rem] max-w-md text-center text-sm leading-relaxed text-[#9A9BA1]">
+        {STEPS[active].body}
+      </p>
     </section>
   )
 }
