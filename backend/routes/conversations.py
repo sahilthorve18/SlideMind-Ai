@@ -114,6 +114,7 @@ def get_conversation(conv_id):
          "citations": (m.meta or {}).get("citations", []),
          "tool_calls": (m.meta or {}).get("tool_calls", []),
          "presentation_id": (m.meta or {}).get("presentation_id"),
+         "version": (m.meta or {}).get("version"),
          "job_id": (m.meta or {}).get("job_id")}
         for m in c.messages
     ]
@@ -339,6 +340,9 @@ def chat():
         google_connected=google_auth.is_connected(g.user),
         presentation_id=c.active_presentation_id,
     )
+    from services import versions
+    turn_pid = c.active_presentation_id
+    turn_since = versions.begin_turn(turn_pid)
     try:
         reply = run_agent(history, ctx, c.active_presentation_id, preferred_style=style, deep_research=deep_research, density=density)
     except gemini.GeminiNotConfigured:
@@ -376,12 +380,22 @@ def chat():
         except Exception as e:
             current_app.logger.warning("Auto design audit in chat: %s", e)
 
+    version_ref = None
+    try:
+        if active_pid and active_pid == turn_pid:
+            version_ref = versions.end_turn(active_pid, turn_since, " ".join(str(text).split())[:200] or "Chat edit")
+        elif active_pid:
+            version_ref = versions.save_original(active_pid)
+    except Exception as e:  # noqa: BLE001 - history must never fail the reply
+        db.session.rollback()
+        current_app.logger.warning("Could not record deck version in chat: %s", e)
+
     citations = used_citations(reply, ctx.citations)
     msg = Message(
         conversation_id=c.id,
         role="assistant",
         content=reply,
-        meta={"citations": citations, "tool_calls": ctx.calls, "presentation_id": active_pid},
+        meta={"citations": citations, "tool_calls": ctx.calls, "presentation_id": active_pid, "version": version_ref},
     )
     db.session.add(msg)
     db.session.commit()

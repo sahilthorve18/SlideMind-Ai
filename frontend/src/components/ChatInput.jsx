@@ -16,6 +16,7 @@ export default function ChatInput({
   selectedTheme,
   onSelectTheme,
   inConversation = false,
+  draft = null,
 }) {
   const [text, setText] = useState('')
   const [isFocused, setIsFocused] = useState(false)
@@ -44,6 +45,19 @@ export default function ChatInput({
       el.style.height = Math.min(el.scrollHeight, inConversation ? 90 : 120) + 'px'
     }
   }, [text, inConversation])
+
+  // A message's "edit" button hands its text over as { text, nonce }: load it and put the cursor at the end
+  useEffect(() => {
+    if (!draft?.text) return
+    setText(draft.text)
+    requestAnimationFrame(() => {
+      const el = areaRef.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(draft.text.length, draft.text.length)
+      }
+    })
+  }, [draft?.nonce])
 
   const submit = () => {
     if (!text.trim() || disabled) return

@@ -65,6 +65,7 @@ export const api = {
   editPresentation: (body) => unwrap(client.post('/api/presentation/edit', body)),
   syncPresentation: (id) => unwrap(client.post(`/api/presentation/${id}/sync`)),
   listVersions: (id) => unwrap(client.get(`/api/presentation/${id}/versions`)),
+  getVersion: (id, vid) => unwrap(client.get(`/api/presentation/${id}/versions/${vid}`)),
   restoreVersion: (id, vid) => unwrap(client.post(`/api/presentation/${id}/versions/${vid}/restore`)),
   practiceSlide: (body) => unwrap(client.post('/api/rehearsal', body)),
   practiceDeck: (body) => unwrap(client.post('/api/rehearsal/deck', body)),

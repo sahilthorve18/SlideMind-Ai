@@ -12,6 +12,9 @@ import {
   Wand2,
   BarChart3,
   AlignLeft,
+  History,
+  RotateCcw,
+  Check,
 } from 'lucide-react'
 import SlideView from './SlideView'
 import ExportModal from './ExportModal'
@@ -24,8 +27,17 @@ export default function ChatDeckPreview({
   onOpenPresent,
   onOpenWorkspace,
   onQuickPrompt,
+  versionId = null,
+  onRestored,
 }) {
-  const { presentationsVersion } = useApp() || {}
+  const { presentationsVersion, notifyPresentationsUpdated, toast } = useApp() || {}
+  // Which saved version is on screen: one fixed by the parent (an older chat message), one picked from the
+  // History menu, or none (the live deck).
+  const [pickedVid, setPickedVid] = useState(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [versions, setVersions] = useState(null)
+  const [restoring, setRestoring] = useState(false)
+  const vid = versionId || pickedVid
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [isUpdating, setIsUpdating] = useState(false)
@@ -43,8 +55,7 @@ export default function ChatDeckPreview({
       setIsUpdating(true)
     }
     setError(null)
-    api
-      .presentation(presentationId)
+    ;(vid ? api.getVersion(presentationId, vid) : api.presentation(presentationId))
       .then((res) => {
         if (active) {
           setData(res)
@@ -67,7 +78,48 @@ export default function ChatDeckPreview({
     return () => {
       active = false
     }
-  }, [presentationId, presentationsVersion])
+  }, [presentationId, presentationsVersion, vid])
+
+  // The deck changed (a chat edit, or a restore made from another card): go back to showing the live deck
+  useEffect(() => {
+    setPickedVid(null)
+    setHistoryOpen(false)
+  }, [presentationsVersion])
+
+  const toggleHistory = () => {
+    const next = !historyOpen
+    setHistoryOpen(next)
+    if (next) {
+      setVersions(null)
+      api
+        .listVersions(presentationId)
+        .then((res) => setVersions(res.versions || []))
+        .catch(() => setVersions([]))
+    }
+  }
+
+  const restore = async () => {
+    if (!vid || restoring) return
+    setRestoring(true)
+    try {
+      await api.restoreVersion(presentationId, vid)
+      toast?.(`Restored version ${data?.version?.number ?? ''}. It is now the current deck.`, 'success')
+      setPickedVid(null)
+      setHistoryOpen(false)
+      notifyPresentationsUpdated?.()
+      onRestored?.()
+    } catch (err) {
+      toast?.(err.message || 'Could not restore this version.', 'error')
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  const when = (iso) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    return isNaN(d) ? '' : d.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  }
 
   if (loading) {
     return (
@@ -86,6 +138,7 @@ export default function ChatDeckPreview({
   const currentSlide = slides[Math.min(idx, slides.length - 1)]
   const themeId = data.settings?.theme || 'swiss_minimal'
   const design = getDesignSystemById(themeId)
+  const viewingOld = Boolean(vid) && data.version && !data.version.is_latest
 
   return (
     <div className="my-4 rounded-2xl border border-white/[0.14] bg-[#0c0c0e]/95 p-4 md:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl">
@@ -126,29 +179,126 @@ export default function ChatDeckPreview({
             <span>Present</span>
           </button>
 
-          <button
-            onClick={() => onOpenWorkspace?.(data.id)}
-            className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-white cursor-pointer transition-colors"
-          >
-            <span>Edit Workspace</span>
-            <ExternalLink size={12} />
-          </button>
+          {!viewingOld && (
+            <button
+              onClick={() => onOpenWorkspace?.(data.id)}
+              className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-white cursor-pointer transition-colors"
+            >
+              <span>Edit Workspace</span>
+              <ExternalLink size={12} />
+            </button>
+          )}
 
-          <button
-            onClick={() => setExportModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-[#F28C28] cursor-pointer transition-colors"
-            title="Export Options (PPTX / PDF)"
-          >
-            <Download size={13} />
-            <span>Export</span>
-          </button>
+          {!viewingOld && (
+            <button
+              onClick={() => setExportModalOpen(true)}
+              className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-[#F28C28] cursor-pointer transition-colors"
+              title="Export Options (PPTX / PDF)"
+            >
+              <Download size={13} />
+              <span>Export</span>
+            </button>
+          )}
+
+          {!versionId && (
+            <div className="relative">
+              <button
+                onClick={toggleHistory}
+                aria-expanded={historyOpen}
+                className={`flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  historyOpen || pickedVid ? 'text-[#F28C28]' : 'text-[#F4E6D3] hover:text-[#F28C28]'
+                }`}
+                title="Earlier versions of this deck"
+              >
+                <History size={13} />
+                <span>History</span>
+              </button>
+              {historyOpen && (
+                <div className="absolute right-0 top-full z-30 mt-2 w-72 max-h-72 overflow-y-auto rounded-xl border border-white/[0.14] bg-[#141416] p-1.5 shadow-2xl">
+                  {versions === null ? (
+                    <div className="flex items-center gap-2 px-3 py-3 text-xs text-zinc-400">
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>Loading versions…</span>
+                    </div>
+                  ) : versions.length === 0 ? (
+                    <div className="px-3 py-3 text-xs text-zinc-400">
+                      No earlier versions yet. One is saved each time you change the deck.
+                    </div>
+                  ) : (
+                    versions.map((v) => {
+                      const active = v.is_latest ? !pickedVid : pickedVid === v.id
+                      return (
+                        <button
+                          key={v.id}
+                          disabled={!v.restorable}
+                          onClick={() => {
+                            setPickedVid(v.is_latest ? null : v.id)
+                            setIdx(0)
+                            setHistoryOpen(false)
+                          }}
+                          className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                            active ? 'bg-[#F28C28]/15' : 'hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <span className="mt-0.5 w-4 shrink-0 text-[#F28C28]">{active && <Check size={13} />}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-[#F4E6D3]">
+                              <span>Version {v.version_number}</span>
+                              {v.is_latest && (
+                                <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[10px] text-emerald-300">Current</span>
+                              )}
+                            </span>
+                            <span className="block truncate text-[11px] text-zinc-400">{v.reason}</span>
+                            <span className="block text-[10px] text-zinc-500 font-mono">
+                              {v.slide_count} slides · {when(v.created_at)}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Older-version banner */}
+      {viewingOld && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F28C28]/30 bg-[#F28C28]/10 px-3.5 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2 text-[#F4E6D3]">
+            <History size={13} className="shrink-0 text-[#F28C28]" />
+            <span className="truncate">
+              <span className="font-medium">Version {data.version.number}</span>
+              <span className="text-[#C5C0B8]"> · an earlier version, saved {when(data.version.created_at)}</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {pickedVid && (
+              <button
+                onClick={() => setPickedVid(null)}
+                className="rounded-full px-2.5 py-1 text-[#C5C0B8] hover:text-white cursor-pointer transition-colors"
+              >
+                Back to current
+              </button>
+            )}
+            <button
+              onClick={restore}
+              disabled={restoring}
+              className="flex items-center gap-1.5 rounded-full bg-[#F28C28] px-3 py-1 font-semibold text-[#101114] hover:bg-[#DFA36D] disabled:opacity-60 cursor-pointer transition-colors"
+            >
+              {restoring ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+              <span>Restore this version</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Slide Preview Canvas */}
       <div className="relative mt-3.5 w-full rounded-xl overflow-hidden border border-white/[0.12] shadow-xl group">
         <SlideView
-          key={`${currentSlide?.position}-${data.updated_at || presentationsVersion}`}
+          key={`${currentSlide?.position}-${vid || data.updated_at || presentationsVersion}`}
           slide={currentSlide}
           themeId={themeId}
           designSystem={design}
@@ -238,8 +388,12 @@ export default function ChatDeckPreview({
         </div>
       )}
 
-      {/* Quick AI Micro-Action Chips */}
-      <div className="mt-3.5 pt-3 border-t border-white/[0.08] flex items-center gap-2 overflow-x-auto pb-1 text-xs scrollbar-none">
+      {/* Quick AI Micro-Action Chips (live deck only: they edit the current version) */}
+      <div
+        className={`mt-3.5 pt-3 border-t border-white/[0.08] items-center gap-2 overflow-x-auto pb-1 text-xs scrollbar-none ${
+          viewingOld ? 'hidden' : 'flex'
+        }`}
+      >
         <span className="text-[11px] text-[#888A90] font-mono flex items-center gap-1 shrink-0">
           <Sparkles size={11} className="text-[#F28C28]" />
           <span>Quick polish:</span>
