@@ -140,7 +140,7 @@ def test_cancel_before_persist_creates_no_presentation(inline_app, monkeypatch):
         def fake_gather(ctx, params, progress):
             return [], ""
 
-        def fake_facts(params, passages, web):
+        def fake_facts(params, passages, web, gaps=None):
             return [{"id": "F1", "claim": "Solar grows.", "number": None, "source": "general", "kind": "fact"}]
 
         def fake_story(params, facts):
@@ -246,7 +246,7 @@ def test_critique_cancel_and_edit_midway_cancel(inline_app, monkeypatch):
         monkeypatch.setattr(
             pipeline,
             "build_fact_sheet",
-            lambda params, passages, web: [{"id": "F1", "claim": "Wind energy scales.", "number": None, "source": "general", "kind": "fact"}],
+            lambda params, passages, web, gaps=None: [{"id": "F1", "claim": "Wind energy scales.", "number": None, "source": "general", "kind": "fact"}],
         )
         monkeypatch.setattr(
             pipeline,
