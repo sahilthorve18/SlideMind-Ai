@@ -100,6 +100,25 @@ def clear_model_404_cache() -> None:
     _MODEL_404_UNTIL.clear()
 
 
+def _is_busy_error(raw: BaseException) -> bool:
+    """Temporary overload or network trouble (not a quota, auth or missing-model problem)."""
+    text = str(raw or "")
+    low = text.lower()
+    if "429" in text or "quota" in low or "not_found" in low or "404" in text:
+        return False
+    return any(k in low for k in ("503", "unavailable", "overloaded", "high demand", "timed out", "timeout", "500", "internal"))
+
+
+def _quota_pause_seconds(raw: BaseException) -> float:
+    """How long to stop offering a rate-limited model. A spent daily quota will not recover in seconds,
+    and retrying it on every call adds a failed round trip to each step of a generation."""
+    text = str(raw or "")
+    if "PerDay" in text or "per day" in text.lower():
+        return 1800.0
+    hint = _extract_retry_delay(raw)
+    return min(max(hint or 30.0, 20.0), 300.0)
+
+
 def _is_testing_mode() -> bool:
     try:
         return bool(current_app and current_app.config.get("TESTING"))
@@ -287,11 +306,28 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
             log.warning("Model %s failed in %s: %s", model, caller, raw)
             if not testing and _is_not_found_error(raw):
                 _MODEL_404_UNTIL[model] = time.monotonic() + _MODEL_404_TTL_SECONDS
+            elif not testing and isinstance(e, GeminiRateLimitError):
+                _MODEL_404_UNTIL[model] = time.monotonic() + _quota_pause_seconds(raw)
             errors_by_model.append((model, raw))
             if isinstance(e, GeminiRateLimitError) and rate_limit_err is None:
                 rate_limit_err = e
             if first_err is None:
                 first_err = e
+
+    # A burst of "model overloaded" answers usually clears within half a minute. Failing a whole generation
+    # over it is worse than waiting, so the models that were merely busy get two more spaced attempts.
+    if not testing:
+        busy = [m for m, raw in errors_by_model if _is_busy_error(raw)]
+        for wait in (10.0, 20.0) if busy else ():
+            log.warning("All Gemini models failed in %s; %s busy, retrying in %.0fs", caller, ", ".join(busy), wait)
+            time.sleep(wait)
+            for model in busy:
+                try:
+                    return call_fn(model)
+                except GeminiNotConfigured:
+                    raise
+                except Exception as e:  # noqa: BLE001 - same handling as the first pass
+                    log.warning("Model %s failed again in %s: %s", model, caller, e.__cause__ or e)
 
     if errors_by_model and any(_is_auth_error(raw) for _, raw in errors_by_model):
         log.error(

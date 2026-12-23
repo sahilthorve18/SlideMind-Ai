@@ -309,7 +309,7 @@ def test_critique_repair_parallel_scoring_and_validator_guard(app, scripted, mon
         original_s3_title = next(s for s in p.slides if s.position == 3).title
 
         def mock_critique(image_bytes, slide_title, topic):
-            if "path" in slide_title.lower():
+            if "one tracked path" in slide_title.lower():
                 return {"score": 88, "passed": True, "status": "ok", "problems": [], "fix_instruction": ""}
             if "responsibilities" in slide_title.lower():
                 return {
