@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import FloatingNavigation from './components/FloatingNavigation'
 import DocumentsPanel from './components/DocumentsPanel'
@@ -17,6 +18,7 @@ import Terms from './pages/Terms'
 import ErrorBoundary from './components/ErrorBoundary'
 import { useApp } from './context/AppContext'
 import { api } from './services/api'
+import { particleField } from './motion/particleField'
 
 function viewFromPath(path) {
   if (path.startsWith('/chat')) return 'chat'
@@ -40,6 +42,12 @@ export default function App() {
   useEffect(() => {
     if (user) refreshHistory()
   }, [user, refreshHistory])
+
+  // Chat sets its own mode (quiet while reading, assemble while a deck is generated)
+  const view = viewFromPath(location.pathname)
+  useEffect(() => {
+    if (view !== 'chat') particleField.setMode(view === 'presentations' ? 'quiet' : 'ambient')
+  }, [view])
 
   const openDocuments = () => {
     if (!user) openAuthModal({ message: 'Sign in to access reference documents.' })
@@ -160,9 +168,11 @@ export default function App() {
         </div>
       </div>
 
-      {docsOpen && <DocumentsPanel onClose={() => setDocsOpen(false)} />}
+      <AnimatePresence>
+      {docsOpen && <DocumentsPanel key="docs" onClose={() => setDocsOpen(false)} />}
       {settingsOpen && (
         <SettingsModal
+          key="settings"
           onClose={() => setSettingsOpen(false)}
           onOpenLogin={() => {
             setSettingsOpen(false)
@@ -170,7 +180,8 @@ export default function App() {
           }}
         />
       )}
-      {authModalOpen && <AuthModal onClose={closeAuthModal} />}
+      {authModalOpen && <AuthModal key="auth" onClose={closeAuthModal} />}
+      </AnimatePresence>
       <Toasts />
       <CommandPalette />
     </>

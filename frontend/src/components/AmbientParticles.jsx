@@ -1,277 +1,280 @@
 import { useEffect, useRef } from 'react'
+import { particleField } from '../motion/particleField'
 
-/**
- * Obsidian Orange Palette Colors for Particles
- */
+/* Amber, champagne, ivory: the brand palette, weighted toward the quiet tones */
 const COLORS = [
-  { r: 242, g: 140, b: 40, weight: 0.45 }, // Amber #F28C28
-  { r: 223, g: 163, b: 109, weight: 0.35 }, // Champagne #DFA36D
-  { r: 244, g: 230, b: 211, weight: 0.20 }, // Warm Ivory #F4E6D3
+  { rgb: '242,140,40', weight: 0.34 },
+  { rgb: '223,163,109', weight: 0.36 },
+  { rgb: '244,230,211', weight: 0.3 },
 ]
 
-function getRandomColor() {
-  const rand = Math.random()
-  let cumulative = 0
+function pickColor() {
+  let r = Math.random()
   for (const c of COLORS) {
-    cumulative += c.weight
-    if (rand <= cumulative) return c
+    if ((r -= c.weight) <= 0) return c
   }
   return COLORS[0]
 }
 
+/* A soft dot rendered once per colour, then stamped with drawImage: far cheaper than arc() + shadows per frame */
+function makeSprite(rgb) {
+  const size = 64
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  grad.addColorStop(0, `rgba(${rgb},1)`)
+  grad.addColorStop(0.18, `rgba(${rgb},0.85)`)
+  grad.addColorStop(0.45, `rgba(${rgb},0.16)`)
+  grad.addColorStop(1, `rgba(${rgb},0)`)
+  g.fillStyle = grad
+  g.fillRect(0, 0, size, size)
+  return c
+}
+
+/* Points along the outline of a slide: a 16:9 frame, a title bar and three text lines */
+function slideOutline(count, width, height) {
+  const w = Math.min(width * 0.46, 560)
+  const h = (w * 9) / 16
+  const x0 = (width - w) / 2
+  const y0 = Math.max(96, height * 0.42 - h / 2)
+  const segs = [
+    [x0, y0, x0 + w, y0],
+    [x0 + w, y0, x0 + w, y0 + h],
+    [x0 + w, y0 + h, x0, y0 + h],
+    [x0, y0 + h, x0, y0],
+    [x0 + w * 0.1, y0 + h * 0.24, x0 + w * 0.62, y0 + h * 0.24],
+    [x0 + w * 0.1, y0 + h * 0.46, x0 + w * 0.82, y0 + h * 0.46],
+    [x0 + w * 0.1, y0 + h * 0.6, x0 + w * 0.74, y0 + h * 0.6],
+    [x0 + w * 0.1, y0 + h * 0.74, x0 + w * 0.5, y0 + h * 0.74],
+  ]
+  const lengths = segs.map(([ax, ay, bx, by]) => Math.hypot(bx - ax, by - ay))
+  const total = lengths.reduce((a, b) => a + b, 0)
+  const points = []
+  for (let i = 0; i < count; i++) {
+    let d = ((i + 0.5) / count) * total
+    let s = 0
+    while (s < segs.length - 1 && d > lengths[s]) d -= lengths[s++]
+    const [ax, ay, bx, by] = segs[s]
+    const t = lengths[s] ? d / lengths[s] : 0
+    points.push([ax + (bx - ax) * t, ay + (by - ay) * t])
+  }
+  return points
+}
+
 /**
- * AmbientParticles
+ * Background particle field.
  *
- * Cinematic HTML5 canvas particle system implementing the Obsidian Orange
- * ambient luxury technology aesthetic.
- *
- * Features:
- * - 3 depth planes (distant, midground, foreground) with varying speeds, opacities, and sizes
- * - Subtle constellation links between close particles
- * - Gentle organic floating motion with sinusoidal drift
- * - Interactive cursor repulsion (disabled on touch devices)
- * - Automatic pause on hidden tabs (document.hidden)
- * - Dynamic mobile scaling (<768px uses reduced particle density)
- * - Full respect for prefers-reduced-motion
+ * Each particle is a damped spring tied to a slowly wandering home point, so the
+ * field always settles instead of drifting off. The cursor pushes near particles
+ * away and pulls far ones in; depth also drives size, brightness and parallax.
+ * Density adapts to measured frame time, the loop stops when the tab is hidden,
+ * and reduced-motion users get one still frame.
  */
 export default function AmbientParticles() {
   const canvasRef = useRef(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
-
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas?.getContext('2d')
     if (!ctx) return
 
-    let animationFrameId = null
-    let isMounted = true
-    let width = (canvas.width = window.innerWidth)
-    let height = (canvas.height = window.innerHeight)
-    let dpr = window.devicePixelRatio || 1
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
+    const lowPower = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 4
+    const sprites = COLORS.reduce((m, c) => ((m[c.rgb] = makeSprite(c.rgb)), m), {})
 
-    // Detect touch device
-    const isTouch =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-
-    // Detect prefers-reduced-motion
-    let prefersReducedMotion = false
-    try {
-      prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    } catch {
-      prefersReducedMotion = false
-    }
-
-    // Cursor tracking with smooth lerp
-    const mouse = { x: -9999, y: -9999, radius: 130 }
-
-    const handleMouseMove = (e) => {
-      if (isTouch) return
-      mouse.x = e.clientX
-      mouse.y = e.clientY
-    }
-
-    const handleMouseLeave = () => {
-      mouse.x = -9999
-      mouse.y = -9999
-    }
-
-    window.addEventListener('mousemove', handleMouseMove, { passive: true })
-    document.addEventListener('mouseleave', handleMouseLeave, { passive: true })
-
-    // Responsive particle count
-    const getParticleCount = () => (window.innerWidth < 768 ? 26 : 65)
-
-    // Particle factory
-    const createParticle = (layerOverride) => {
-      // 3 depth layers: 0 = distant, 1 = midground, 2 = foreground
-      const layer = layerOverride ?? Math.floor(Math.random() * 3)
-      const color = getRandomColor()
-
-      let baseRadius, baseOpacity, baseSpeed
-      if (layer === 0) {
-        // Distant
-        baseRadius = 0.8 + Math.random() * 0.7
-        baseOpacity = 0.20 + Math.random() * 0.15
-        baseSpeed = 0.12 + Math.random() * 0.18
-      } else if (layer === 1) {
-        // Midground
-        baseRadius = 1.5 + Math.random() * 0.9
-        baseOpacity = 0.35 + Math.random() * 0.20
-        baseSpeed = 0.22 + Math.random() * 0.25
-      } else {
-        // Foreground
-        baseRadius = 2.4 + Math.random() * 1.2
-        baseOpacity = 0.55 + Math.random() * 0.25
-        baseSpeed = 0.35 + Math.random() * 0.30
-      }
-
-      const angle = Math.random() * Math.PI * 2
-
-      return {
-        x: Math.random() * width,
-        y: Math.random() * height,
-        vx: Math.cos(angle) * baseSpeed,
-        vy: Math.sin(angle) * baseSpeed,
-        radius: baseRadius,
-        color,
-        opacity: baseOpacity,
-        layer,
-        phase: Math.random() * Math.PI * 2,
-        pulseSpeed: 0.008 + Math.random() * 0.015,
-      }
-    }
-
+    let width = 0
+    let height = 0
+    let dpr = 1
     let particles = []
-    const initParticles = () => {
-      const count = getParticleCount()
-      particles = []
-      for (let i = 0; i < count; i++) {
-        particles.push(createParticle(i % 3))
+    let targets = null
+    let mode = particleField.mode
+    let fade = mode === 'quiet' ? 0.5 : 1
+    let raf = 0
+    let last = 0
+    let slowFrames = 0
+    let frames = 0
+
+    const pointer = { x: -9999, y: -9999, active: false }
+    const parallax = { x: 0, y: 0, tx: 0, ty: 0 }
+
+    const budget = () => {
+      const byArea = Math.round((width * height) / 21000)
+      const cap = coarse ? 30 : lowPower ? 54 : 84
+      return Math.max(16, Math.min(cap, byArea))
+    }
+
+    const spawn = () => {
+      const z = 0.25 + Math.random() * 0.75 // 0 = far, 1 = near
+      const x = Math.random() * width
+      const y = Math.random() * height
+      return {
+        hx: x, hy: y, x, y, vx: 0, vy: 0, z,
+        r: 0.7 + z * z * 2.1,
+        alpha: 0.16 + z * 0.42,
+        color: pickColor().rgb,
+        phase: Math.random() * Math.PI * 2,
+        drift: 6 + Math.random() * 16,
+      }
+    }
+
+    const retarget = () => {
+      if (mode === 'assemble') {
+        // a recognisable outline needs more points than the ambient field carries
+        const want = coarse ? 56 : lowPower ? 84 : 110
+        while (particles.length < want) particles.push(spawn())
+        targets = slideOutline(particles.length, width, height)
+      } else {
+        targets = null
+        particles.length = Math.min(particles.length, budget())
       }
     }
 
     const resize = () => {
-      dpr = window.devicePixelRatio || 1
-      width = window.innerWidth
-      height = window.innerHeight
-
-      canvas.width = width * dpr
-      canvas.height = height * dpr
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      ctx.scale(dpr, dpr)
-
-      initParticles()
+      dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.75)
+      const w = window.innerWidth
+      const h = window.innerHeight
+      const sx = width ? w / width : 1
+      const sy = height ? h / height : 1
+      width = w
+      height = h
+      canvas.width = Math.round(w * dpr)
+      canvas.height = Math.round(h * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      for (const p of particles) {
+        p.hx *= sx; p.hy *= sy; p.x *= sx; p.y *= sy
+      }
+      const want = budget()
+      while (particles.length < want) particles.push(spawn())
+      particles.length = Math.min(particles.length, want)
+      retarget()
+      if (reduceMotion) draw(0, 0)
     }
+
+    const draw = (t, dt) => {
+      ctx.clearRect(0, 0, width, height)
+      const assembling = mode === 'assemble' && targets
+      const fadeTo = mode === 'quiet' ? 0.5 : 1
+      fade += (fadeTo - fade) * Math.min(1, dt * 3)
+      parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 4)
+      parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 4)
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i]
+        let tx, ty, k, damp
+        if (assembling) {
+          tx = targets[i][0]
+          ty = targets[i][1]
+          k = 26
+          damp = 7.5
+        } else {
+          tx = p.hx + Math.cos(t * 0.00021 + p.phase) * p.drift
+          ty = p.hy + Math.sin(t * 0.00017 + p.phase * 1.7) * p.drift
+          k = 5
+          damp = 3.2
+        }
+        let ax = (tx - p.x) * k - p.vx * damp
+        let ay = (ty - p.y) * k - p.vy * damp
+
+        if (pointer.active && !assembling) {
+          const dx = p.x - pointer.x
+          const dy = p.y - pointer.y
+          const d2 = dx * dx + dy * dy
+          const R = 170
+          if (d2 < R * R && d2 > 1) {
+            const d = Math.sqrt(d2)
+            const fall = 1 - d / R
+            // near particles are pushed away, far ones are drawn in: the field parts around the cursor with depth
+            const f = (p.z > 0.55 ? 1 : -0.45) * fall * fall * 900 * p.z
+            ax += (dx / d) * f
+            ay += (dy / d) * f
+          }
+        }
+
+        p.vx += ax * dt
+        p.vy += ay * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+
+        const a = (assembling ? Math.min(0.85, p.alpha + 0.25) : p.alpha) * fade
+        const s = p.r * 6
+        const px = p.x + parallax.x * p.z
+        const py = p.y + parallax.y * p.z
+        ctx.globalAlpha = a
+        ctx.drawImage(sprites[p.color], px - s / 2, py - s / 2, s, s)
+      }
+      ctx.globalAlpha = 1
+    }
+
+    const tick = (now) => {
+      const dt = Math.min((now - last) / 1000, 0.05)
+      last = now
+      draw(now, dt)
+
+      // Shed particles if this device cannot hold the frame rate
+      frames++
+      if (dt > 0.024) slowFrames++
+      if (frames >= 90) {
+        if (slowFrames > 36 && particles.length > 16) {
+          particles.length = Math.max(16, Math.round(particles.length * 0.75))
+          if (targets) targets = slideOutline(particles.length, width, height)
+        }
+        frames = slowFrames = 0
+      }
+      raf = requestAnimationFrame(tick)
+    }
+
+    const start = () => {
+      if (raf || reduceMotion || document.hidden) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
+    }
+    const stop = () => {
+      cancelAnimationFrame(raf)
+      raf = 0
+    }
+
+    const onMove = (e) => {
+      if (e.pointerType === 'touch') return
+      pointer.x = e.clientX
+      pointer.y = e.clientY
+      pointer.active = true
+      parallax.tx = (e.clientX / width - 0.5) * -14
+      parallax.ty = (e.clientY / height - 0.5) * -14
+    }
+    const onLeave = () => {
+      pointer.active = false
+    }
+    const onVisibility = () => (document.hidden ? stop() : start())
+
+    const unsubscribe = particleField.subscribe((next) => {
+      mode = next
+      retarget()
+      if (reduceMotion) {
+        fade = mode === 'quiet' ? 0.5 : 1
+        draw(0, 0)
+      }
+    })
 
     resize()
+    if (reduceMotion) draw(0, 0)
+    else start()
+
     window.addEventListener('resize', resize)
-
-    let lastTime = performance.now()
-
-    // Draw single frame
-    const render = (currentTime) => {
-      const delta = Math.min((currentTime - lastTime) / 1000, 0.1)
-      lastTime = currentTime
-
-      ctx.clearRect(0, 0, width, height)
-
-      // Connection threshold
-      const maxConnectDist = width < 768 ? 85 : 115
-      const numParticles = particles.length
-
-      // 1. Draw connecting constellation lines
-      for (let i = 0; i < numParticles; i++) {
-        const p1 = particles[i]
-        for (let j = i + 1; j < numParticles; j++) {
-          const p2 = particles[j]
-          const dx = p1.x - p2.x
-          const dy = p1.y - p2.y
-          const dist = Math.hypot(dx, dy)
-
-          if (dist < maxConnectDist) {
-            const lineAlpha = (1 - dist / maxConnectDist) * 0.13 * Math.min(p1.opacity, p2.opacity)
-            ctx.beginPath()
-            ctx.moveTo(p1.x, p1.y)
-            ctx.lineTo(p2.x, p2.y)
-            ctx.strokeStyle = `rgba(242, 140, 40, ${lineAlpha})`
-            ctx.lineWidth = 0.75
-            ctx.stroke()
-          }
-        }
-      }
-
-      // 2. Update and draw particles
-      for (let i = 0; i < numParticles; i++) {
-        const p = particles[i]
-
-        if (!prefersReducedMotion) {
-          // Organic sinusoidal drift
-          p.x += p.vx + Math.cos(currentTime * 0.001 + p.phase) * 0.15
-          p.y += p.vy + Math.sin(currentTime * 0.0012 + p.phase) * 0.20
-
-          // Subtle interactive cursor repulsion
-          if (!isTouch && mouse.x > 0 && mouse.y > 0) {
-            const mdx = p.x - mouse.x
-            const mdy = p.y - mouse.y
-            const mdist = Math.hypot(mdx, mdy)
-
-            if (mdist < mouse.radius && mdist > 0) {
-              const force = (1 - mdist / mouse.radius) * 1.2
-              p.x += (mdx / mdist) * force
-              p.y += (mdy / mdist) * force
-            }
-          }
-
-          // Screen edge wrapping with smooth buffer
-          const buffer = 15
-          if (p.x < -buffer) p.x = width + buffer
-          if (p.x > width + buffer) p.x = -buffer
-          if (p.y < -buffer) p.y = height + buffer
-          if (p.y > height + buffer) p.y = -buffer
-        }
-
-        // Subtle pulsing opacity
-        const pulse = Math.sin(currentTime * p.pulseSpeed + p.phase) * 0.1
-        const currentOpacity = Math.max(0.08, Math.min(0.9, p.opacity + pulse))
-
-        // Particle rendering
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${currentOpacity})`
-        ctx.fill()
-
-        // Subtle warm glow for foreground particles
-        if (p.layer === 2) {
-          ctx.beginPath()
-          ctx.arc(p.x, p.y, p.radius * 2.2, 0, Math.PI * 2)
-          ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${currentOpacity * 0.22})`
-          ctx.fill()
-        }
-      }
-
-      if (!prefersReducedMotion && isMounted) {
-        animationFrameId = requestAnimationFrame(render)
-      }
-    }
-
-    // Start RAF loop
-    animationFrameId = requestAnimationFrame(render)
-
-    // Handle tab visibility (pause loop when backgrounded)
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (animationFrameId) {
-          cancelAnimationFrame(animationFrameId)
-          animationFrameId = null
-        }
-      } else {
-        if (!animationFrameId && !prefersReducedMotion && isMounted) {
-          lastTime = performance.now()
-          animationFrameId = requestAnimationFrame(render)
-        }
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pointermove', onMove, { passive: true })
+    document.documentElement.addEventListener('pointerleave', onLeave)
+    document.addEventListener('visibilitychange', onVisibility)
 
     return () => {
-      isMounted = false
-      if (animationFrameId) cancelAnimationFrame(animationFrameId)
+      stop()
+      unsubscribe()
       window.removeEventListener('resize', resize)
-      window.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseleave', handleMouseLeave)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pointermove', onMove)
+      document.documentElement.removeEventListener('pointerleave', onLeave)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
-    />
-  )
+  return <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 h-full w-full" />
 }
