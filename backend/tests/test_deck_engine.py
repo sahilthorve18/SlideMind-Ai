@@ -26,7 +26,7 @@ FACTS = [
 TOPIC = "CampusCare ticketing for the CS lab equipment with staff, technician and admin roles"
 
 
-def fake_json(prompt, system=None, temperature=0.4, model=None, images=None):
+def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
     if "Extract the atomic facts" in prompt:
         return {"facts": FACTS, "gaps": []}
     if "Plan a" in prompt:
@@ -628,7 +628,7 @@ def test_card_sizing_min_body_16pt_and_generic_filler_gate(app, monkeypatch):
     # Rejected generic spec goes through repair pass and falls back to grounded facts when repair still fails
     calls = []
 
-    def always_generic(prompt, system=None, temperature=0.4, model=None, images=None):
+    def always_generic(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
         calls.append(prompt)
         return {"slides": [{
             "n": 2,
