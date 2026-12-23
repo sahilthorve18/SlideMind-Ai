@@ -72,7 +72,8 @@ export default function ChatSidebar({
   const formatTimestamp = (isoString) => {
     if (!isoString) return ''
     try {
-      const date = new Date(isoString)
+      // the API sends UTC without a zone marker; without this a new chat reads as hours old
+      const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(isoString) ? isoString : `${isoString}Z`)
       const now = new Date()
       const diffMs = now - date
       const diffMins = Math.floor(diffMs / 60000)
