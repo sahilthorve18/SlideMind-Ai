@@ -250,7 +250,10 @@ def _spec_prompt(params, facts, story, items, errors_by_n=None):
         "transitions; dated -> timeline; numbers -> chart/stat_row; parallel ideas -> cards; options -> comparison_table.\n"
         "- Numbers: only figures present in the facts (copy them exactly). No invented percentages, counts, dates or names. If the facts have no numbers, use no numbers.\n"
         "- Title = the slide's message (you may tighten it, keep it a full sentence, <=95 chars). 'kicker' = 1-3 word topic label.\n"
-        "- Title slide: kind 'title', 'tagline' one line from the facts, blocks []. Section slide: kind 'section'. Others: kind 'content', 1-3 blocks.\n"
+        "- Title slide: kind 'title', title = the deck's name (a short noun phrase, <=60 chars, NOT a sentence), 'tagline' one line from the facts, "
+        "blocks []. Section slide: kind 'section'. Others: kind 'content', 1-3 blocks.\n"
+        "- A callout or quote is never a slide's only block and never repeats the title: pair it with cards, steps, a diagram, a chart or a stat_row "
+        "that carries the detail. A diagram needs at least 3 nodes; two ideas are cards.\n"
         "- Never write generic labels like 'Phase 1', 'Pillar 2', 'Key Benefit'. Name things from the facts.\n"
         "- 'notes': 2-4 spoken sentences the presenter can read, from the facts only.\n"
         "- 'visual_plan': diagram | chart | cards | photo | none. For 'photo' give 'image_query' (3-6 concrete nouns); otherwise ''.\n"
@@ -440,6 +443,11 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
                 used[fid] = {"text": f["claim"], **meta}
         bl = plain_bullets(spec)
         title = str(sp.get("title") or "").strip()[:250]
+        if n == 1 and story.get("deck_title"):
+            # the cover names the deck; the planner's sentence-style headline becomes the line under it
+            if not spec["tagline"] or spec["tagline"] == story["tagline"]:
+                spec["tagline"] = (title if 0 < len(title) <= 120 and title.lower() != story["deck_title"].lower() else spec["tagline"])
+            title = story["deck_title"][:250]
         content = {"layout": "composed", "spec": spec, "fact_ids": fact_ids_list, "sources": used,
                    "bullets": [{"text": t, "source_ids": list(used)[:2]} for t in bl], "tagline": spec["tagline"]}
         notes_text = str(sp.get("notes") or "").strip()

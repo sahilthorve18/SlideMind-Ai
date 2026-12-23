@@ -220,3 +220,152 @@ def test_retired_templates_resolve_to_a_kept_design():
         assert resolve_theme_id(old) in THEMES_SHOWN
         solver.build_scene({"kind": "title", "title": "T", "blocks": []}, old, 0, 1, "D")   # old decks still render
     assert all(t in DESIGN_SYSTEMS for t in THEMES_SHOWN)
+
+
+# ------------------------------------------------------------------ generated-deck regressions
+EV_CARDS = {"type": "cards", "items": [
+    {"title": "Segment Diversity", "tag": "Segments", "body": "The Indian EV market includes various segments such as two-wheelers, three-wheelers, and four-wheelers."},
+    {"title": "Two-Wheeler Adoption", "tag": "Market share", "body": "Electric two-wheelers currently account for the largest share of EV adoption in India."},
+    {"title": "Three-Wheeler Growth", "tag": "Urban transit", "body": "Electric three-wheelers, including auto-rickshaws, have seen rapid electrification in Indian cities."}]}
+EV_TITLE = "Two and three-wheelers lead current EV adoption due to lower operating costs"
+
+
+def _overlaps(a, b, tol=0.03):
+    return (min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]) > tol
+            and min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > tol)
+
+
+@pytest.mark.parametrize("theme", THEMES_SHOWN + ("modern_light",))
+def test_cards_beside_a_photo_never_collide_or_lose_text(theme):
+    for idx in (1, 2):
+        sc = solver.build_scene({"kind": "content", "title": EV_TITLE, "kicker": "Market segments", "image": {"url": "https://img.example/a.jpg"},
+                                 "blocks": [EV_CARDS]}, theme, idx, 7, "Deck")
+        assert not sc["warnings"], f"{theme}: {sc['warnings']}"
+        texts = [p for p in sc["items"] if p["k"] == "text"]
+        assert not any("…" in p["text"] for p in texts)
+        for it in EV_CARDS["items"]:
+            title = next(p for p in texts if p["text"] == it["title"])
+            body = next(p for p in texts if p["text"] == it["body"])
+            assert not _overlaps(title, body), f"{theme}: '{it['title']}' runs into its body text"
+            from services.deck import fit as F
+            widest_word = max(F.text_width_in(wd, title["size"], True, False) for wd in it["title"].split())
+            assert widest_word <= title["w"] + 0.25, f"{theme}: a word of '{it['title']}' is wider than its column"
+
+
+def test_photo_sits_under_a_short_side_title_so_content_keeps_its_width():
+    sc = solver.build_scene({"kind": "content", "title": "Three forces cut costs", "image": {"url": "https://img.example/a.jpg"},
+                             "blocks": [EV_CARDS]}, "swiss_bauhaus", 1, 7, "Deck")
+    pic = next(p for p in sc["items"] if p["k"] == "image")
+    title = next(p for p in sc["items"] if p["k"] == "text" and p["text"] == "Three forces cut costs")
+    assert pic["y"] > title["y"] + title["h"] - 0.05 and abs(pic["x"] - title["x"]) < 0.3
+    body = next(p for p in sc["items"] if p["k"] == "text" and p["text"] == EV_CARDS["items"][0]["body"])
+    assert body["size"] >= 14
+
+
+def test_lone_callout_is_compact_not_a_slide_high_empty_box():
+    sc = solver.build_scene({"kind": "content", "title": "High battery costs remain a barrier", "blocks": [
+        {"type": "callout", "label": "Key challenge", "text": "High initial purchase costs, driven by battery prices, are a major barrier."}]},
+        "stripe_scale", 3, 7, "Deck")
+    box = max((p for p in sc["items"] if p["k"] == "rect" and p.get("g") == 1), key=lambda p: p["w"] * p["h"])
+    assert box["h"] <= 2.8
+
+
+def test_two_node_diagram_under_a_callout_keeps_its_text():
+    spec = {"kind": "content", "title": "Long-term targets aim to transition a major share of new sales to electric", "blocks": [
+        {"type": "callout", "label": "Long-term goal", "text": "The target for EV penetration in India involves transitioning a significant "
+                                                                 "percentage of new vehicle sales to electric over the coming decade."},
+        {"type": "diagram", "nodes": [{"id": "a", "label": "New Vehicle Sales", "detail": "Baseline sales across vehicle categories"},
+                                      {"id": "b", "label": "Electric Vehicle Target", "detail": "Significant share of new sales converted to EV over coming decade"}],
+         "edges": [{"from": "a", "to": "b", "label": "Decadal transition"}]}]}
+    for theme in THEMES_SHOWN:
+        sc = solver.build_scene(spec, theme, 6, 7, "Deck")
+        assert not sc["warnings"], f"{theme}: {sc['warnings']}"
+        label = next(p for p in sc["items"] if p["k"] == "text" and p["text"] == "Decadal transition")
+        nodes = [p for p in sc["items"] if p["k"] == "rect" and p.get("g") == label["g"] and p["h"] > 0.6 and p["w"] > 1.5]
+        assert not any(_overlaps(label, nd) for nd in nodes), f"{theme}: arrow label is hidden behind a node"
+
+
+def test_slightly_long_text_is_kept_whole_and_long_text_ends_on_a_sentence():
+    from services.deck.blocks import BUDGET, normalize_block
+    body = ("The Faster Adoption and Manufacturing of Hybrid and Electric Vehicles (FAME) scheme was introduced by the Indian "
+            "government to subsidise buyers.")
+    assert BUDGET["step_body"] < len(body) <= int(BUDGET["step_body"] * 1.4)
+    out = normalize_block({"type": "steps", "items": [{"title": "Introduce FAME", "body": body}, {"title": "State policies", "body": "Short."}]})
+    assert out["items"][0]["body"] == body
+    long = "First sentence about subsidies that is reasonably long and complete. " * 6
+    cut = normalize_block({"type": "steps", "items": [{"title": "A", "body": long}, {"title": "B", "body": "x"}]})["items"][0]["body"]
+    assert cut.endswith(".") and "…" not in cut and len(cut) <= int(BUDGET["step_body"] * 1.4)
+
+
+def test_rate_limited_model_is_skipped_on_following_calls(monkeypatch):
+    from app import create_app
+    from services import gemini
+    app = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite://"})
+    monkeypatch.setattr(gemini, "_is_testing_mode", lambda: False)
+    gemini.clear_model_404_cache()
+    calls = []
+
+    def call(model):
+        calls.append(model)
+        if model == "big":
+            raise gemini.GeminiRateLimitError() from RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier limit: 20")
+        return "ok"
+
+    with app.app_context():
+        assert gemini.call_with_model_fallback(call, ["big", "small"], "t") == "ok"
+        assert gemini.call_with_model_fallback(call, ["big", "small"], "t") == "ok"
+    gemini.clear_model_404_cache()
+    assert calls == ["big", "small", "small"]          # the exhausted model is not tried again
+    assert gemini._quota_pause_seconds(RuntimeError("quota ... PerDay ...")) >= 900
+    assert gemini._quota_pause_seconds(RuntimeError("Please retry in 12.4s")) <= 60
+
+
+def test_busy_model_is_retried_after_a_wait_instead_of_failing_the_job(monkeypatch):
+    from app import create_app
+    from services import gemini
+    app = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite://"})
+    monkeypatch.setattr(gemini, "_is_testing_mode", lambda: False)
+    waits = []
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: waits.append(s))
+    gemini.clear_model_404_cache()
+    calls = []
+
+    def call(model):
+        calls.append(model)
+        if model == "quota":
+            raise gemini.GeminiRateLimitError() from RuntimeError("429 RESOURCE_EXHAUSTED quota")
+        if calls.count("lite") < 3:
+            raise gemini.GeminiError("x") from RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+        return "ok"
+
+    with app.app_context():
+        assert gemini.call_with_model_fallback(call, ["lite", "quota"], "t") == "ok"
+    gemini.clear_model_404_cache()
+    assert calls == ["lite", "quota", "lite", "lite"] and waits == [10.0, 20.0]   # only the busy model is retried
+    assert not gemini._is_busy_error(RuntimeError("429 RESOURCE_EXHAUSTED"))
+
+
+@pytest.mark.parametrize("theme", THEMES_SHOWN + ("modern_light",))
+def test_two_wide_blocks_with_a_photo_stay_on_the_slide_and_apart(theme):
+    title = "The mid-19th century marked the historic launch of the first passenger trains."
+    tl = {"type": "timeline", "items": [
+        {"when": "April 16, 1853", "title": "First Passenger Train", "body": "Ran between Bombay and Thane, operated by the Great Indian Peninsula Railway."},
+        {"when": "1854", "title": "Eastern India Launch", "body": "The East Indian Railway Company introduced the first train from Howrah to Hooghly."}]}
+    st = {"type": "stat_row", "items": [{"value": "34", "label": "Kilometers covered"}, {"value": "3", "label": "Locomotives"}]}
+    steps = {"type": "steps", "items": [
+        {"title": "Amalgamation", "body": "Numerous fragmented railway systems were amalgamated into a single, unified nationalized entity."},
+        {"title": "Formal Nationalization", "body": "Indian Railways was formally nationalized in 1951, reorganizing into distinct geographical zones."},
+        {"title": "Manufacturing Self-Sufficiency", "body": "The Chittaranjan Locomotive Works and Integral Coach Factory were established to achieve "
+                                                             "manufacturing self-sufficiency."}]}
+    for blocks, img in (([tl, st], {"url": "https://img.example/a.jpg"}), ([steps, st], None)):
+        for idx in (1, 2):
+            sc = solver.build_scene({"kind": "content", "title": title, "kicker": "Early operations", "image": img, "blocks": blocks}, theme, idx, 6, "D")
+            assert not sc["warnings"], f"{theme}: {sc['warnings']}"
+            texts = [p for p in sc["items"] if p["k"] == "text"]
+            assert all(p["y"] >= 0.2 and p["y"] + p["h"] <= solver.H - 0.2 for p in texts if p.get("g")), f"{theme}: text runs off the slide"
+            pic = next((p for p in sc["items"] if p["k"] == "image"), None)
+            if pic:
+                hit = [p["text"][:30] for p in texts if p.get("g") in (1, 2) and _overlaps(p, pic)]
+                assert not hit, f"{theme}: photo covers {hit}"
+            body = [p for p in texts if p["text"].startswith(("Numerous fragmented", "Ran between"))]
+            assert all(p["w"] >= 1.7 for p in body), f"{theme}: body column only {body[0]['w']:.1f}in wide"
