@@ -927,6 +927,7 @@ def list_presentation_versions(pid):
         .all()
     )
     items = []
+    newest = versions[0].id if versions else None
     for v in versions:
         snap = v.snapshot if isinstance(v.snapshot, dict) else {}
         slides_snap = snap.get("slides")
@@ -937,9 +938,39 @@ def list_presentation_versions(pid):
             "title": snap.get("title") or p.title,
             "slide_count": len(slides_snap) if isinstance(slides_snap, list) else (slides_snap if isinstance(slides_snap, int) else len(p.slides)),
             "restorable": isinstance(slides_snap, list),
+            "is_latest": v.id == newest,
             "created_at": v.created_at.isoformat() if v.created_at else None,
         })
     return ok({"versions": items})
+
+
+@bp.get("/presentation/<pid>/versions/<vid>")
+@require_auth
+def get_presentation_version(pid, vid):
+    """A saved version rendered for viewing (read-only): the same shape as GET /presentation/<pid>."""
+    p = _own(pid)
+    if not p:
+        return fail("not_found", "Presentation not found.", 404)
+    v = PresentationVersion.query.filter_by(id=vid, presentation_id=p.id).first()
+    if not v:
+        return fail("not_found", "Version not found.", 404)
+    snap = v.snapshot if isinstance(v.snapshot, dict) else {}
+    if not isinstance(snap.get("slides"), list):
+        return fail("invalid_request", "This revision only recorded metadata and cannot be shown.", 400)
+    from services import versions as deck_versions
+    from services.deck.adapter import refresh_content_asset_urls
+    view = deck_versions.preview_objects(p, snap)
+    newest = (PresentationVersion.query.filter_by(presentation_id=p.id)
+              .order_by(PresentationVersion.version_number.desc()).first())
+    return ok({
+        "id": p.id, "title": view.title, "status": p.status, "settings": view.settings,
+        "version": {"id": v.id, "number": v.version_number, "reason": v.reason or "saved revision",
+                    "created_at": v.created_at.isoformat() if v.created_at else None,
+                    "is_latest": bool(newest and newest.id == v.id)},
+        "slides": [{"position": s.position, "title": s.title, "content": refresh_content_asset_urls(s.content, p.user_id),
+                    "speaker_notes": s.speaker_notes, "scene": sc}
+                   for s, sc in zip(view.slides, _scenes(view))],
+    })
 
 
 @bp.post("/presentation/<pid>/versions/<vid>/restore")
@@ -960,7 +991,11 @@ def restore_presentation_version(pid, vid):
     if not isinstance(slides_snap, list):
         return fail("invalid_request", "This revision only recorded metadata and cannot be restored.", 400)
 
-    _record_version(p, f"before restore to v{v.version_number}")
+    from services import versions as deck_versions
+    newest = (PresentationVersion.query.filter_by(presentation_id=p.id)
+              .order_by(PresentationVersion.version_number.desc()).first())
+    if not newest or not deck_versions.same_as_live(p, newest.snapshot):
+        _record_version(p, f"before restore to v{v.version_number}")     # unsaved changes stay recoverable
     if snap.get("title"):
         p.title = str(snap["title"])[:255]
     if isinstance(snap.get("settings"), dict):
@@ -980,6 +1015,9 @@ def restore_presentation_version(pid, vid):
     db.session.flush()
     from services.deck import visuals
     visuals.remask_presentation_images(p, flag=True)
+    db.session.commit()
+    db.session.refresh(p)
+    _record_version(p, f"Restored version {v.version_number}")   # the newest version is always the deck as it stands
     db.session.commit()
     db.session.refresh(p)
     sync_result = _sync_google_if_needed(p, g.user)

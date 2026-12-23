@@ -13,6 +13,50 @@ import ErrorBoundary from '../components/ErrorBoundary'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 
+/* Small actions that appear when a message is hovered (always visible on touch screens, which cannot hover). */
+function MessageActions({ text, onEdit, align = 'start' }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text || '')
+    } catch {
+      // older browsers / non-secure pages: fall back to a hidden textarea
+      const ta = document.createElement('textarea')
+      ta.value = text || ''
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try {
+        document.execCommand('copy')
+      } catch {}
+      document.body.removeChild(ta)
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  const btn =
+    'flex h-7 w-7 items-center justify-center rounded-lg text-[#888A90] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#F28C28]'
+  return (
+    <div
+      className={`mt-1 flex items-center gap-0.5 px-1 transition-opacity duration-150 opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 md:focus-within:opacity-100 ${
+        align === 'end' ? 'justify-end' : 'justify-start'
+      }`}
+    >
+      <button type="button" onClick={copy} className={btn} title={copied ? 'Copied' : 'Copy'} aria-label="Copy message">
+        <span className={`material-symbols-outlined text-[15px] ${copied ? 'text-emerald-400' : ''}`}>
+          {copied ? 'check' : 'content_copy'}
+        </span>
+      </button>
+      {onEdit && (
+        <button type="button" onClick={onEdit} className={btn} title="Edit and resend" aria-label="Edit message">
+          <span className="material-symbols-outlined text-[15px]">edit</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
 export default function Chat({
   conversationId,
   onConversationChange,
@@ -35,6 +79,8 @@ export default function Chat({
     openAuthModal,
   } = useApp()
   const navigate = useNavigate()
+  const [draft, setDraft] = useState(null) // { text, nonce }: a message handed back to the composer for editing
+  const [openVersions, setOpenVersions] = useState({}) // message id -> its older deck version is expanded
   const [pendingConfirmation, setPendingConfirmation] = useState(() => {
     try {
       return typeof window !== 'undefined' ? sessionStorage.getItem('sm_pending_prompt') : null
@@ -763,7 +809,7 @@ export default function Chat({
                     <span>{m.content}</span>
                   </div>
                 ) : m.role === 'user' ? (
-                  <div className="flex flex-col items-end max-w-[85%]">
+                  <div className="group/msg flex flex-col items-end max-w-[85%]">
                     <div className="flex items-center gap-1.5 mb-1 px-1">
                       <span className="font-label-sm text-[11px] text-[#888A90] uppercase tracking-wider font-mono">You</span>
                       <div className="w-4 h-4 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-[9px] text-[#F4E6D3] font-medium">
@@ -775,9 +821,14 @@ export default function Chat({
                         {m.content}
                       </p>
                     </div>
+                    <MessageActions
+                      text={m.content}
+                      align="end"
+                      onEdit={() => setDraft({ text: m.content || '', nonce: Date.now() })}
+                    />
                   </div>
                 ) : (
-                  <div className="flex flex-col items-start max-w-[88%] w-full">
+                  <div className="group/msg flex flex-col items-start max-w-[88%] w-full">
                     <div className="flex items-center gap-1.5 mb-1 px-1">
                       <div className="w-4 h-4 rounded-full bg-[#F28C28]/20 border border-[#F28C28]/35 flex items-center justify-center text-[#F28C28]">
                         <span className="material-symbols-outlined text-[11px]">auto_awesome</span>
@@ -870,20 +921,61 @@ export default function Chat({
                           const isLatestForDeck = lastIdxForPres === idx
 
                           if (!isLatestForDeck) {
-                            return (
-                              <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-xs text-[#888A90] backdrop-blur-md">
-                                <div className="flex items-center gap-2">
-                                  <span className="material-symbols-outlined text-sm text-[#F28C28]">history</span>
-                                  <span>Previous presentation revision</span>
+                            const mkey = m.id || idx
+                            const open = Boolean(openVersions[mkey])
+                            if (!m.version?.id) {
+                              // messages from before version history existed have nothing to show
+                              return (
+                                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-xs text-[#888A90] backdrop-blur-md">
+                                  <div className="flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-sm text-[#F28C28]">history</span>
+                                    <span>Earlier revision of this deck</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => scrollToBottom(true)}
+                                    className="text-xs text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer flex items-center gap-1 font-medium"
+                                  >
+                                    <span>View latest slides</span>
+                                    <span className="material-symbols-outlined text-xs">arrow_downward</span>
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => scrollToBottom(true)}
-                                  className="text-xs text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer flex items-center gap-1 font-medium"
-                                >
-                                  <span>View latest slides</span>
-                                  <span className="material-symbols-outlined text-xs">arrow_downward</span>
-                                </button>
+                              )
+                            }
+                            return (
+                              <div className="mt-3.5">
+                                <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-xs text-[#888A90] backdrop-blur-md">
+                                  <div className="flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-sm text-[#F28C28]">history</span>
+                                    <span>
+                                      Version {m.version.number} <span className="text-[#6b6d73]">· the deck as it was here</span>
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    aria-expanded={open}
+                                    onClick={() => setOpenVersions((o) => ({ ...o, [mkey]: !o[mkey] }))}
+                                    className="text-xs text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer flex items-center gap-1 font-medium"
+                                  >
+                                    <span>{open ? 'Hide' : 'View this version'}</span>
+                                    <span className="material-symbols-outlined text-xs">{open ? 'expand_less' : 'expand_more'}</span>
+                                  </button>
+                                </div>
+                                {open && (
+                                  <ErrorBoundary>
+                                    <ChatDeckPreview
+                                      presentationId={m.presentation_id}
+                                      versionId={m.version.id}
+                                      onOpenPresent={(pres, slideIdx) =>
+                                        setPresenterDeck({ presentation: pres, slideIndex: slideIdx })
+                                      }
+                                      onRestored={() => {
+                                        setOpenVersions({})
+                                        scrollToBottom(true)
+                                      }}
+                                    />
+                                  </ErrorBoundary>
+                                )}
                               </div>
                             )
                           }
@@ -903,6 +995,7 @@ export default function Chat({
                         })()}
                       </ErrorBoundary>
                     </div>
+                    {!m.generating && m.content && <MessageActions text={m.content} />}
                   </div>
                 )}
               </motion.div>
@@ -997,6 +1090,7 @@ export default function Chat({
               disabled={busy || Boolean(activeJobId) || loadingConversation}
               onOpenTemplates={onOpenTemplates}
               inConversation={true}
+              draft={draft}
             />
           </div>
         )}

@@ -365,6 +365,11 @@ def _run(app, job_id: str):
                               "issues": check.get("issues", []), "blocking_issues": check.get("blocking_issues", 0),
                               "overall_score": check.get("overall_score"), "grade": check.get("grade"),
                               "citations": ctx.citations[:30], "tool_calls": ctx.calls, "warnings": deck_warnings}
+                from services import versions
+                version_ref = versions.save_original(pid, refresh=True)
+                job = db.session.get(BackgroundJob, job_id)
+                if version_ref:
+                    job.result = {**job.result, "version": version_ref}
                 job.status, job.progress = "done", 100
 
                 # Synchronize to chat conversation if initiated from chat
@@ -383,6 +388,7 @@ def _run(app, job_id: str):
                                     "citations": ctx.citations[:30],
                                     "tool_calls": ctx.calls,
                                     "job_id": job_id,
+                                    "version": version_ref,
                                 }
                             )
                             db.session.add(msg)
@@ -456,6 +462,10 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                 ctx.on_call = lambda name, status: _record(job_id, name, status)
                 ctx.check_cancel = lambda: raise_if_cancelled(job_id)
 
+                from services import versions
+                turn_since = versions.begin_turn(pres_id)    # the deck as it is now stays recoverable
+                turn_request = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+
                 runner = run_agent_fn or run_agent
                 try:
                     reply = runner(
@@ -513,6 +523,16 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                     except Exception as e:
                         log.warning("Design auto-correction / sync in chat edit job: %s", e)
 
+                version_ref = None
+                try:
+                    if active_pid == pres_id:
+                        version_ref = versions.end_turn(active_pid, turn_since, " ".join(str(turn_request).split())[:200] or "Chat edit")
+                    else:      # the turn produced a different deck: its first state is its original
+                        version_ref = versions.save_original(active_pid)
+                except Exception as e:  # noqa: BLE001 - history must never fail the edit itself
+                    db.session.rollback()
+                    log.warning("Could not record deck version for job %s: %s", job_id, e)
+
                 db.session.expire_all()
                 job = db.session.get(BackgroundJob, job_id)
                 if not job or job.status == "cancelled":
@@ -529,6 +549,7 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                         "tool_calls": ctx.calls,
                         "presentation_id": active_pid,
                         "job_id": job_id,
+                        "version": version_ref,
                     },
                 )
                 db.session.add(msg)
@@ -540,6 +561,7 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                     "citations": citations,
                     "tool_calls": ctx.calls,
                     "message_id": msg.id,
+                    "version": version_ref,
                     **({"google_sync": google_sync} if google_sync else {}),
                 }
                 job.status, job.progress = "done", 100
