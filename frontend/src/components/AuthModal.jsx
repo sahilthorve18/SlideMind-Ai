@@ -3,6 +3,7 @@ import { X, Zap, Mail, ArrowRight, ShieldCheck } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import { useApp } from '../context/AppContext'
 
+import { Backdrop, Panel } from '../motion/Overlay'
 export default function AuthModal({ onClose }) {
   const {
     login,
@@ -78,15 +79,11 @@ export default function AuthModal({ onClose }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md animate-in fade-in duration-200"
+    <Backdrop
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onClick={handleClose}
     >
-      {/* Premium Obsidian Glow Effect */}
-      <div className="pointer-events-none fixed -top-24 right-1/4 h-72 w-72 rounded-full bg-[#F28C28]/15 blur-[120px]" />
-      <div className="pointer-events-none fixed -bottom-24 left-1/4 h-72 w-72 rounded-full bg-orange-600/10 blur-[130px]" />
-
-      <div
+      <Panel
         className="liquid-glass-modal relative w-full max-w-md p-6 sm:p-7 shadow-2xl rounded-3xl border border-white/[0.14] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -234,7 +231,7 @@ export default function AuthModal({ onClose }) {
             Cancel
           </button>
         </div>
-      </div>
-    </div>
+      </Panel>
+    </Backdrop>
   )
 }

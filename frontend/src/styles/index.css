@@ -158,7 +158,7 @@ button {
 }
 .liquid-glass-card:hover {
   border-color: var(--hairline-strong);
-  background: rgba(28, 30, 37, 0.72);
+  background-color: rgba(28, 30, 37, 0.72);
 }
 
 /* Tier 3: solid. Popovers and modals sit above everything, so they stay near-opaque and readable */
@@ -192,6 +192,35 @@ button {
   .liquid-glass-nav, .liquid-glass-card, .glass-card, .glass-panel, .prompt-shell {
     background: var(--surface-primary);
   }
+}
+
+/* Glass reflections: a soft light that follows the cursor across the surface, and a lit
+   edge on the side it is nearest to. Variables are written by motion/pointerGlow.js */
+.liquid-glass-card,
+.liquid-glass-nav,
+.prompt-shell,
+.glass-panel,
+.glass-card,
+[data-glass] {
+  background-image: radial-gradient(
+    280px circle at var(--mx, -400px) var(--my, -400px),
+    rgba(255, 244, 228, 0.07),
+    transparent 70%
+  );
+  background-repeat: no-repeat;
+}
+[data-lit] {
+  box-shadow:
+    inset var(--ex, 0px) var(--ey, 1px) 0 rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 var(--edge-light),
+    var(--shadow-raised);
+}
+.liquid-glass-nav[data-lit],
+.prompt-shell[data-lit]:not(:focus-within) {
+  box-shadow:
+    inset var(--ex, 0px) var(--ey, 1px) 0 rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 var(--edge-light),
+    var(--shadow-float);
 }
 
 /* Controls never blur: they sit on glass already, and nested blur is the main cost on slower GPUs */

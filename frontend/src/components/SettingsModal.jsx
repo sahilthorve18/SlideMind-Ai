@@ -23,6 +23,7 @@ import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 import { DESIGN_SYSTEMS, getDesignSystemById } from '../services/designSystems'
 
+import { Backdrop, Panel } from '../motion/Overlay'
 export default function SettingsModal({ onClose, onOpenLogin }) {
   const {
     theme,
@@ -94,8 +95,8 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-      <div className="flex h-[90vh] max-h-[640px] w-full max-w-2xl flex-col overflow-hidden liquid-glass-modal shadow-2xl">
+    <Backdrop className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <Panel className="flex h-[90vh] max-h-[640px] w-full max-w-2xl flex-col overflow-hidden liquid-glass-modal shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -471,7 +472,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
             Done
           </button>
         </div>
-      </div>
-    </div>
+      </Panel>
+    </Backdrop>
   )
 }

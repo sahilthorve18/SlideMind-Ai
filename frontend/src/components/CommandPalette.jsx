@@ -18,6 +18,7 @@ import { useApp } from '../context/AppContext'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import { api } from '../services/api'
 
+import { Backdrop, Panel } from '../motion/Overlay'
 export default function CommandPalette() {
   const {
     commandPaletteOpen,
@@ -217,12 +218,12 @@ export default function CommandPalette() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4 bg-black/75 backdrop-blur-md"
+    <Backdrop
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4 bg-black/75 backdrop-blur-sm"
       onClick={() => setCommandPaletteOpen(false)}
     >
-      <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-in fade-in zoom-in-95 duration-200"
+      <Panel
+        className="w-full max-w-2xl overflow-hidden rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}
@@ -338,7 +339,7 @@ export default function CommandPalette() {
           </div>
           <span className="text-[#DFA36D]">SlideMind Spotlight</span>
         </div>
-      </div>
-    </div>
+      </Panel>
+    </Backdrop>
   )
 }

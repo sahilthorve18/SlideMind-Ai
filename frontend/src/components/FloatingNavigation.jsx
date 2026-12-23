@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
+import Magnetic from '../motion/Magnetic'
+import { pop, spring } from '../motion/tokens'
 import { Menu, X, Sparkles, Layers, FileText, Settings, FolderOpen } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
@@ -104,7 +106,7 @@ export default function FloatingNavigation({
                   <motion.div
                     layoutId="nav-active-capsule"
                     className="absolute inset-0 z-[-1] rounded-full border border-white/[0.12] bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    transition={spring.snappy}
                   />
                 )}
 
@@ -113,7 +115,7 @@ export default function FloatingNavigation({
                   <motion.div
                     layoutId="nav-hover-capsule"
                     className="absolute inset-0 z-[-1] rounded-full bg-white/[0.05]"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                    transition={spring.snappy}
                   />
                 )}
 
@@ -182,12 +184,14 @@ export default function FloatingNavigation({
               >
                 Sign In
               </button>
-              <button
-                onClick={() => onOpenLogin?.()}
-                className="liquid-glass-btn-primary px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                Get Started
-              </button>
+              <Magnetic>
+                <button
+                  onClick={() => onOpenLogin?.()}
+                  className="liquid-glass-btn-primary px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-semibold cursor-pointer"
+                >
+                  Get Started
+                </button>
+              </Magnetic>
             </div>
           )}
 
@@ -203,8 +207,9 @@ export default function FloatingNavigation({
       </div>
 
       {/* Mobile menu */}
+      <AnimatePresence>
       {mobileMenuOpen && (
-        <div className="liquid-glass-popover mt-2 p-2 md:hidden">
+        <motion.div {...pop} style={{ transformOrigin: 'top right' }} className="liquid-glass-popover mt-2 p-2 md:hidden">
           <nav aria-label="Main" className="flex flex-col gap-0.5">
             {navItems.map((item) => {
               const Icon = item.icon
@@ -236,8 +241,9 @@ export default function FloatingNavigation({
               <span>Settings</span>
             </button>
           </nav>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </header>
   )
 }

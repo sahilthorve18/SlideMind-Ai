@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
+import Tooltip from '../motion/Tooltip'
 import { useTypewriterPlaceholder } from '../hooks/useTypewriterPlaceholder'
 
 const ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif'
@@ -131,26 +132,29 @@ export default function ChatInput({
 
           <div className="mt-2 flex items-end justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="composer-ctl"
-                title="Attach a document or image"
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
-                <span className="hidden sm:inline">Attach</span>
-              </button>
+              <Tooltip label="Attach a document or image">
+                <button
+                  type="button"
+                  aria-label="Attach a document or image"
+                  onClick={() => fileRef.current?.click()}
+                  className="composer-ctl"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
+                  <span className="hidden sm:inline">Attach</span>
+                </button>
+              </Tooltip>
 
-              <button
-                type="button"
-                aria-pressed={deepResearch}
-                onClick={() => setDeepResearch(!deepResearch)}
-                className="composer-ctl"
-                title={deepResearch ? 'Deep research is on' : 'Deep research is off'}
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">travel_explore</span>
-                <span>Research</span>
-              </button>
+              <Tooltip label={deepResearch ? 'Web research is on' : 'Web research is off'}>
+                <button
+                  type="button"
+                  aria-pressed={deepResearch}
+                  onClick={() => setDeepResearch(!deepResearch)}
+                  className="composer-ctl"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">travel_explore</span>
+                  <span>Research</span>
+                </button>
+              </Tooltip>
 
               <button
                 ref={styleTriggerRef}
