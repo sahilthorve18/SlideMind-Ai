@@ -716,12 +716,6 @@ export default function Chat({
           <div>
             {/* Hero Section */}
             <section className="home-hero text-center max-w-5xl mx-auto mb-6 sm:mb-8">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/[0.08] bg-white/[0.02] backdrop-blur-md mb-2">
-                <span className="material-symbols-outlined text-[#F28C28] text-sm">auto_awesome</span>
-                <span className="font-label-sm text-[11px] uppercase tracking-widest text-[#888A90] font-mono">
-                  Autonomous Architectural Deck Synthesis
-                </span>
-              </div>
               <h1 className="font-display-xl text-display-xl-mobile md:text-display-xl text-[#F4E6D3] font-normal tracking-tighter leading-[1.1]">
                 Turn your ideas into<br />
                 <span className="italic font-display-xl text-[#F28C28]">extraordinary</span> presentations.
