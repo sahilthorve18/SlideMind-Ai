@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { motion } from 'framer-motion'
+import { duration, ease } from '../motion/tokens'
 import {
   Maximize2,
   Minimize2,
@@ -25,7 +27,15 @@ export default function PresenterModal({
   onClose,
 }) {
   const { setIsPresenting, toast } = useApp()
-  const [idx, setIdx] = useState(initialSlideIndex)
+  const [idx, setIdxRaw] = useState(initialSlideIndex)
+  // which side the next slide enters from
+  const dirRef = useRef(1)
+  const setIdx = (next) =>
+    setIdxRaw((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next
+      if (value !== prev) dirRef.current = value > prev ? 1 : -1
+      return value
+    })
   const [viewMode, setViewMode] = useState('presenter') // 'audience' | 'presenter'
   const [seconds, setSeconds] = useState(0)
   const [timerRunning, setTimerRunning] = useState(true)
@@ -206,12 +216,19 @@ export default function PresenterModal({
           /* AUDIENCE VIEW: Pure 16:9 Canvas */
           <div className="relative flex h-full w-full max-w-6xl items-center justify-center">
             <div className="w-full shadow-2xl rounded-2xl overflow-hidden border border-white/10">
-              <SlideView
-                slide={currentSlide}
-                themeId={currentThemeId}
-                designSystem={currentDesign}
-                first={idx === 0}
-              />
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, x: dirRef.current * 40 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: duration.base, ease }}
+              >
+                <SlideView
+                  slide={currentSlide}
+                  themeId={currentThemeId}
+                  designSystem={currentDesign}
+                  first={idx === 0}
+                />
+              </motion.div>
             </div>
           </div>
         ) : (
@@ -220,12 +237,19 @@ export default function PresenterModal({
             {/* Left: Main Live Slide */}
             <div className="w-full lg:col-span-8 flex flex-col justify-center shrink-0">
               <div className="relative w-full rounded-2xl overflow-hidden border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
-                <SlideView
-                  slide={currentSlide}
-                  themeId={currentThemeId}
-                  designSystem={currentDesign}
-                  first={idx === 0}
-                />
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, x: dirRef.current * 40 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: duration.base, ease }}
+                >
+                  <SlideView
+                    slide={currentSlide}
+                    themeId={currentThemeId}
+                    designSystem={currentDesign}
+                    first={idx === 0}
+                  />
+                </motion.div>
               </div>
             </div>
 
@@ -268,7 +292,7 @@ export default function PresenterModal({
                 </div>
                 {nextSlide ? (
                   <div className="w-full opacity-75 hover:opacity-100 transition-opacity rounded-lg overflow-hidden border border-white/10 scale-95 origin-top">
-                    <SlideView
+                  <SlideView
                       slide={nextSlide}
                       themeId={currentThemeId}
                       designSystem={currentDesign}

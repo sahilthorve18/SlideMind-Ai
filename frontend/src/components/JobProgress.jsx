@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { duration, ease, spring } from '../motion/tokens'
+import { particleField } from '../motion/particleField'
 import { api } from '../services/api'
 
 export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled, onRetry }) {
   const [job, setJob] = useState(null)
   const [netError, setNetError] = useState(false)
   const doneRef = useRef(false)
+  const cardRef = useRef(null)
+
+  // the background particles gather around this card while the job runs
+  useEffect(() => {
+    particleField.setAnchor(cardRef.current)
+    return () => {
+      if (particleField.anchor === cardRef.current) particleField.setAnchor(null)
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -100,43 +112,73 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
   const failed = job?.status === 'failed'
   const cancelled = job?.status === 'cancelled'
   const isEdit = (job?.kind || kind) === 'edit_presentation'
+  const progress = Math.round(job?.progress ?? (isEdit ? 15 : 2))
+  const running = !failed && !cancelled
+  const log = job?.log || []
+
+  // keep the growing card clear of the docked composer
+  const steps = log.length
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [steps])
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4 p-4">
-      <h2 className="text-xl font-semibold text-[#F4E6D3]">
-        {failed
-          ? (isEdit ? 'Failed to apply changes' : 'Generation failed')
-          : cancelled
-            ? (isEdit ? 'Editing cancelled' : 'Generation cancelled')
-            : (isEdit ? 'Updating your presentation' : 'Generating your presentation')}
-      </h2>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
-        <div
-          className={`h-full transition-all duration-500 ${failed ? 'bg-red-500' : cancelled ? 'bg-amber-500' : 'bg-[#F28C28]'}`}
-          style={{ width: `${job?.progress ?? (isEdit ? 15 : 2)}%` }}
-        />
+    <div ref={cardRef} className="glass-panel w-full max-w-xl scroll-mb-52 scroll-mt-28 space-y-4 p-5" role="status" aria-live="polite">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-base font-semibold text-[#F4E6D3]">
+          {failed
+            ? (isEdit ? 'The changes could not be applied' : 'The presentation could not be created')
+            : cancelled
+              ? (isEdit ? 'Editing cancelled' : 'Generation cancelled')
+              : (isEdit ? 'Updating your presentation' : 'Creating your presentation')}
+        </h2>
+        {running && <span className="tabular text-sm text-[#9A9BA1]">{progress}%</span>}
       </div>
-      <div className="text-sm text-[#888A90] font-mono">
-        {job ? `${job.progress}%` : (isEdit ? 'Analyzing requested changes…' : 'Starting…')}
-        {netError && ' · connection problem, retrying…'}
+
+      <div
+        className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+      >
+        <motion.div
+          className={`relative h-full rounded-full ${failed ? 'bg-red-500' : cancelled ? 'bg-white/30' : 'bg-[#F28C28]'}`}
+          initial={false}
+          animate={{ width: `${progress}%` }}
+          transition={spring.gentle}
+        >
+          {running && <span className="progress-sheen absolute inset-0 rounded-full" />}
+        </motion.div>
       </div>
-      <ul className="space-y-1.5 text-sm text-[#C5C0B8]">
-        {(job?.log || []).map((e, i) => (
-          <li key={i} className="flex items-center gap-2">
-            {e.status === 'success' ? (
-              <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-            ) : (
-              <XCircle size={14} className="text-red-400 shrink-0" />
-            )}
-            <span className="text-[#F4E6D3]">{e.label}</span>
-            {e.status !== 'success' && (
-              <span className="text-xs text-[#888A90]">(skipped or failed; the assistant adapted)</span>
-            )}
-          </li>
-        ))}
-        {!failed && !cancelled && job && (
-          <li className="flex items-center gap-2 text-[#F28C28]">
-            <Loader2 size={14} className="animate-spin shrink-0" />
-            <span>{isEdit ? 'Applying edits to slides…' : 'Working…'}</span>
+
+      {netError && <p className="text-[13px] text-[#9A9BA1]">Connection problem. Retrying…</p>}
+
+      <ul className="space-y-2 text-sm">
+        <AnimatePresence initial={false}>
+          {log.map((e, i) => (
+            <motion.li
+              key={`${i}-${e.label}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: duration.base, ease }}
+              className="flex items-start gap-2.5"
+            >
+              {e.status === 'success' ? (
+                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-400" />
+              ) : (
+                <XCircle size={16} className="mt-0.5 shrink-0 text-[#9A9BA1]" />
+              )}
+              <span className={e.status === 'success' ? 'text-[#C9C4BB]' : 'text-[#9A9BA1]'}>
+                {e.label}
+                {e.status !== 'success' && ' (skipped)'}
+              </span>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+        {running && job && (
+          <li className="flex items-center gap-2.5 text-[#F4E6D3]">
+            <Loader2 size={16} className="shrink-0 animate-spin text-[#F28C28]" />
+            <span>{isEdit ? 'Applying your changes' : log.length ? 'Working on the next step' : 'Starting'}</span>
           </li>
         )}
       </ul>
@@ -144,12 +186,12 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
           <div className="flex items-start gap-2">
             <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-400" />
-            <span>{job?.result?.summary || job?.error || 'Cancelled by user.'}</span>
+            <span>{job?.result?.summary || job?.error || 'You stopped this.'}</span>
           </div>
           {onRetry && (
             <button
               onClick={onRetry}
-              className="rounded-lg bg-[#F28C28] px-3 py-1.5 text-[#101114] text-xs font-semibold cursor-pointer hover:bg-[#F28C28]/90 transition"
+              className="liquid-glass-btn cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-medium"
             >
               Retry
             </button>
@@ -160,12 +202,12 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         <div className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
           <div className="flex items-start gap-2">
             <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-400" />
-            <span>{job.error || 'Operation failed'}</span>
+            <span>{job.error || 'Something went wrong.'}</span>
           </div>
           {onRetry && (
             <button
               onClick={onRetry}
-              className="rounded-lg bg-[#F28C28] px-3 py-1.5 text-[#101114] text-xs font-semibold cursor-pointer hover:bg-[#F28C28]/90 transition"
+              className="liquid-glass-btn cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-medium"
             >
               Retry
             </button>

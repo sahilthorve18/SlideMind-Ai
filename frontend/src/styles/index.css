@@ -383,6 +383,36 @@ button {
   background: transparent !important;
 }
 
+/* Three dots that breathe in sequence while the assistant is working */
+.thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.thinking-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--amber);
+  animation: thinkingDot 1.2s var(--ease-out) infinite;
+}
+.thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes thinkingDot {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Light that travels along the progress bar while a deck is being generated */
+.progress-sheen {
+  background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  background-size: 200% 100%;
+  animation: progressSheen 1.6s linear infinite;
+}
+@keyframes progressSheen {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
 /* Typewriter Prompt Composer Cursor */
 @keyframes typewriterCursor {
   0%, 100% {
