@@ -392,13 +392,14 @@ def _guess_image_mime(data: bytes) -> str:
 
 
 def generate_json(prompt: str, system: str | None = None, temperature: float = 0.4, model: str | None = None,
-                  images: list[bytes] | None = None, list_key: str | None = None) -> dict:
+                  images: list[bytes] | None = None, list_key: str | None = None, schema: dict | None = None) -> dict:
     """One-shot call that must return a JSON object. Raises GeminiError if it can't.
 
     model: try this model first (e.g. a stronger planner), then the usual candidates.
     images: optional image bytes sent with the prompt (vision), used for relevance checks and slide critique.
     list_key: the key whose value is the list we asked for. Models sometimes return that list bare, without the
-    object around it; with list_key set the answer is wrapped again instead of being thrown away."""
+    object around it; with list_key set the answer is wrapped again instead of being thrown away.
+    schema: JSON schema the answer must follow. If a model refuses the schema itself, it is asked again without it."""
     import json
     import re
 
@@ -414,15 +415,23 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
         contents = [*parts, prompt]
 
     def _run(cand_model: str) -> dict:
-        def _call():
+        def _call(response_schema=schema):
             return client.models.generate_content(
                 model=cand_model,
                 contents=contents,
                 config=types.GenerateContentConfig(system_instruction=system, temperature=temperature,
-                                                   response_mime_type="application/json"),
+                                                   response_mime_type="application/json",
+                                                   response_json_schema=response_schema),
             )
 
-        resp = _call_with_retry(_call)
+        try:
+            resp = _call_with_retry(_call)
+        except Exception as e:  # noqa: BLE001 - only a refused schema is handled here
+            raw = e.__cause__ or e
+            if schema is None or _extract_error_code_and_status(raw)[0] != 400 or _is_auth_error(raw):
+                raise
+            log.warning("Model %s refused the JSON schema, asking without it: %s", cand_model, str(raw)[:300])
+            resp = _call_with_retry(lambda: _call(None))
         text = (getattr(resp, "text", None) or "").strip()
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
         data = None
