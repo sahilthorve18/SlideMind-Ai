@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 
 /**
  * ROTATING EXAMPLE PROMPTS
- * Curated editorial examples for SlideMind AI Studio.
+ * Example prompts typed into the empty composer.
  */
 const EXAMPLE_PROMPTS = [
-  'Create a premium presentation about Artificial Intelligence.',
-  'Design a cinematic investor pitch deck for a startup.',
-  'Explain quantum computing with beautiful visual diagrams.',
-  'Create a business strategy presentation for 2027.',
-  'Build a presentation about the future of technology.',
+  'A ten-slide introduction to machine learning for new hires',
+  'Investor pitch for a seed-stage climate startup',
+  'Explain how vaccines work to a high-school class',
+  'Our 2027 business strategy for the board',
+  'A project kickoff deck for a website redesign',
 ]
 
 /**

@@ -169,7 +169,7 @@ export default function Presentations({ onEditInChat }) {
               </div>
               <div>
                 <p className="text-xs font-medium text-[#F4E6D3]">Presentation generating in background</p>
-                <p className="text-[11px] text-[#C5C0B8]">You can monitor live progress in Studio or view finished decks here.</p>
+                <p className="text-[11px] text-[#C5C0B8]">Follow progress in the chat, or come back here when it is done.</p>
               </div>
             </div>
             <button
@@ -179,7 +179,7 @@ export default function Presentations({ onEditInChat }) {
               }}
               className="liquid-glass-btn text-xs px-3.5 py-1.5 rounded-full text-[#F4E6D3] font-medium transition-all cursor-pointer"
             >
-              Open in Studio
+              Open chat
             </button>
           </div>
         )}
@@ -222,7 +222,7 @@ export default function Presentations({ onEditInChat }) {
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-[#C5C0B8]">
               {!user
-                ? 'Sign in or continue as guest to create, edit, and manage your architectural presentations.'
+                ? 'Sign in or continue as guest to create and manage your presentations.'
                 : 'Create your first art-directed presentation using our 10+ design systems, or generate one in chat!'}
             </p>
             <button

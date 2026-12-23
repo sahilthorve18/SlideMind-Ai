@@ -1,17 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  Presentation,
-  ShieldCheck,
-  Layers,
-  ArrowRight,
-  Sparkles,
-  Zap,
-  ArrowLeft,
-  Mail,
-  BarChart3,
-  CheckCircle2,
-} from 'lucide-react'
+import { ArrowRight, ArrowLeft, Mail } from 'lucide-react'
 import BrandLogo from '../components/BrandLogo'
 import AmbientParticles from '../components/AmbientParticles'
 import { useApp } from '../context/AppContext'
@@ -85,98 +74,43 @@ export default function Login({ onCancel, onSuccess }) {
   }
 
   return (
-    <div className="home-shell relative flex min-h-screen w-screen items-center justify-center overflow-hidden text-zinc-100 p-4 md:p-8 bg-[#101114]">
-      {/* Obsidian Orange Ambient Animated Particles with Cursor Repulsion */}
+    <div className="home-shell relative flex min-h-screen w-full items-center justify-center overflow-hidden p-4 text-zinc-100 md:p-8">
       <AmbientParticles />
 
-      {/* Ambient Lighting Orbs */}
-      <div className="pointer-events-none fixed -top-40 right-1/4 h-96 w-96 rounded-full bg-[#F28C28]/10 blur-[130px] z-0" />
-      <div className="pointer-events-none fixed -bottom-40 left-1/4 h-96 w-96 rounded-full bg-orange-600/5 blur-[140px] z-0" />
-
-      {/* Top Navigation Back link */}
       <button
         onClick={handleBack}
-        className="absolute top-6 left-6 md:top-8 md:left-8 z-20 flex items-center gap-2 text-xs font-medium text-[#C5C0B8] hover:text-[#F4E6D3] transition-colors bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] px-3.5 py-1.5 rounded-full cursor-pointer"
+        className="absolute left-4 top-4 z-20 flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium text-[#C9C4BB] transition-colors hover:bg-white/[0.06] hover:text-[#F4E6D3] md:left-8 md:top-8"
       >
-        <ArrowLeft size={14} />
-        <span>Back to Studio</span>
+        <ArrowLeft size={16} />
+        <span>Back</span>
       </button>
 
       <div className="relative z-10 grid w-full max-w-5xl items-center gap-12 lg:grid-cols-12">
-        {/* Left Side: Brand & Product Architecture */}
-        <div className="hidden lg:col-span-7 lg:block space-y-8 pr-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] text-[#F28C28]">
-              <BrandLogo size={20} />
-            </div>
-            <span className="text-base font-bold tracking-tight text-[#F4E6D3]">SlideMind AI</span>
-            <span className="rounded-full bg-[#F28C28]/15 border border-[#F28C28]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#F28C28]">
-              Studio
-            </span>
+        <div className="hidden pr-6 lg:col-span-7 lg:block">
+          <div className="flex items-center gap-2.5 text-[#F4E6D3]">
+            <BrandLogo size={22} />
+            <span className="text-base font-semibold tracking-tight">SlideMind AI</span>
           </div>
 
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-[#F4E6D3] leading-tight sm:text-5xl">
-              Deliberate presentation engineering.
-            </h1>
-            <p className="mt-4 text-base text-[#C5C0B8] max-w-lg leading-relaxed">
-              Create executive slide decks with authentic design systems, deep research grounding, intelligent visual selection, and direct Google Slides synchronization.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3.5 pt-2">
-            <div className="liquid-glass-card rounded-xl p-4">
-              <div className="flex items-center gap-2 text-[#F28C28] mb-1.5">
-                <Layers size={16} />
-                <span className="text-xs font-semibold text-[#F4E6D3]">15 Design Systems</span>
-              </div>
-              <p className="text-xs text-[#888A90] leading-relaxed">
-                Swiss International, Keynote, Brutalist, Financial, and Editorial layouts.
-              </p>
-            </div>
-
-            <div className="liquid-glass-card rounded-xl p-4">
-              <div className="flex items-center gap-2 text-[#F28C28] mb-1.5">
-                <ShieldCheck size={16} />
-                <span className="text-xs font-semibold text-[#F4E6D3]">Verified Grounding</span>
-              </div>
-              <p className="text-xs text-[#888A90] leading-relaxed">
-                Source citations from documents and web search without hallucinated metrics.
-              </p>
-            </div>
-
-            <div className="liquid-glass-card rounded-xl p-4">
-              <div className="flex items-center gap-2 text-[#F28C28] mb-1.5">
-                <BarChart3 size={16} />
-                <span className="text-xs font-semibold text-[#F4E6D3]">Visual Intelligence</span>
-              </div>
-              <p className="text-xs text-[#888A90] leading-relaxed">
-                Semantic image search, live Commons retrieval, and focal-point aware layouts.
-              </p>
-            </div>
-
-            <div className="liquid-glass-card rounded-xl p-4">
-              <div className="flex items-center gap-2 text-[#F28C28] mb-1.5">
-                <Presentation size={16} />
-                <span className="text-xs font-semibold text-[#F4E6D3]">Google Slides API</span>
-              </div>
-              <p className="text-xs text-[#888A90] leading-relaxed">
-                Two-way cloud synchronization and PowerPoint/PDF instant downloads.
-              </p>
-            </div>
-          </div>
+          <h1 className="display-title mt-10 !text-[clamp(2.25rem,4vw,3.5rem)]">
+            A finished deck from one <em>prompt</em>.
+          </h1>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-[#C9C4BB]">
+            Sign in to keep your chats and decks, upload your own documents as sources, and export to Google
+            Slides, PowerPoint or PDF.
+          </p>
         </div>
 
         {/* Right Side: Clean Authentication Card */}
         <div className="w-full lg:col-span-5 max-w-md mx-auto">
           <div className="liquid-glass-modal p-7 sm:p-8 shadow-2xl">
             <div className="text-center mb-6">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] text-[#F28C28] lg:hidden">
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center text-[#F4E6D3] lg:hidden">
                 <BrandLogo size={24} />
               </div>
-              <h2 className="text-xl font-bold text-[#F4E6D3] tracking-tight">Access SlideMind Studio</h2>
-              <p className="mt-1 text-xs text-[#888A90]">
-                Choose your preferred way to start creating presentations
+              <h2 className="text-xl font-semibold tracking-tight text-[#F4E6D3]">Sign in to SlideMind</h2>
+              <p className="mt-1.5 text-sm text-[#9A9BA1]">
+                Try it as a guest, or sign in to keep your work.
               </p>
             </div>
 
@@ -185,15 +119,12 @@ export default function Login({ onCancel, onSuccess }) {
               type="button"
               onClick={handleGuestLogin}
               disabled={guestBusy || busy}
-              className="liquid-glass-btn-primary w-full flex items-center justify-between rounded-2xl px-4 py-3 text-xs font-semibold active:scale-98 transition disabled:opacity-50 cursor-pointer mb-3 group text-[#101114]"
+              className="liquid-glass-btn-primary group mb-3 flex w-full cursor-pointer items-center justify-between rounded-xl px-4 py-2.5 disabled:opacity-50"
             >
               <div className="flex items-center gap-2.5">
-                <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#101114]/20">
-                  <Zap size={14} className="text-[#101114]" />
-                </div>
                 <div className="text-left">
-                  <div className="font-semibold text-[#101114]">⚡ 1-Click Guest Pass</div>
-                  <div className="text-[10px] text-[#101114]/80 font-normal">Instant demo access · No setup required</div>
+                  <div className="text-sm font-semibold text-[#14100A]">Continue as guest</div>
+                  <div className="text-xs font-normal text-[#14100A]/75">No account needed</div>
                 </div>
               </div>
               {guestBusy ? (
@@ -208,7 +139,7 @@ export default function Login({ onCancel, onSuccess }) {
               type="button"
               onClick={handleGoogle}
               disabled={googleBusy}
-              className="liquid-glass-btn w-full flex items-center justify-center gap-3 rounded-2xl px-4 py-2.5 text-xs font-medium text-[#F4E6D3] transition active:scale-98 cursor-pointer disabled:opacity-50"
+              className="liquid-glass-btn flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-xl px-4 text-sm font-medium disabled:opacity-50"
             >
               {googleBusy ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-400 border-t-transparent" />
@@ -232,7 +163,7 @@ export default function Login({ onCancel, onSuccess }) {
                   />
                 </svg>
               )}
-              <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
+              <span>{googleBusy ? 'Opening Google…' : 'Continue with Google'}</span>
             </button>
 
             <div className="relative my-4">
@@ -240,25 +171,27 @@ export default function Login({ onCancel, onSuccess }) {
                 <div className="w-full border-t border-white/[0.08]" />
               </div>
               <div className="relative flex justify-center text-[11px]">
-                <span className="bg-[#17191E] px-2.5 text-[#888A90]">or with your email</span>
+                <span className="bg-[#15171B] px-2.5 text-[#9A9BA1]">or use your email</span>
               </div>
             </div>
 
             {/* Option 3: Passwordless Email Form */}
             <form onSubmit={submit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#C5C0B8] mb-1">
-                  Email Address
+                <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-[#C9C4BB]">
+                  Email
                 </label>
                 <div className="relative">
                   <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#888A90]" />
                   <input
+                    id="login-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="friend@company.com"
-                    className="w-full rounded-xl bg-[#1E2026] border border-white/[0.12] pl-9 pr-3.5 py-2.5 text-xs text-[#F4E6D3] placeholder:text-[#888A90] focus:outline-none focus:border-[#F28C28] transition-colors"
+                    placeholder="you@example.com"
+                    className="h-11 w-full rounded-xl border border-white/[0.12] bg-white/[0.03] pl-9 pr-3.5 text-sm text-[#F4E6D3] placeholder:text-[#9A9BA1] transition-colors focus:border-[#F28C28]/70 focus:outline-none"
                   />
                 </div>
               </div>
@@ -266,7 +199,7 @@ export default function Login({ onCancel, onSuccess }) {
               <button
                 type="submit"
                 disabled={busy || guestBusy}
-                className="liquid-glass-btn w-full text-[#F4E6D3] px-4 py-2.5 text-xs font-semibold active:scale-98 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                className="liquid-glass-btn flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-50"
               >
                 {busy ? (
                   <div className="flex items-center justify-center gap-2">
@@ -275,20 +208,20 @@ export default function Login({ onCancel, onSuccess }) {
                   </div>
                 ) : (
                   <>
-                    <span>Continue with Email</span>
+                    <span>Continue with email</span>
                     <ArrowRight size={13} className="text-[#888A90]" />
                   </>
                 )}
               </button>
             </form>
 
-            <p className="mt-4 text-center text-[10px] text-[#888A90] leading-relaxed">
-              By continuing, you agree to our{' '}
-              <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#F28C28] hover:underline font-medium">
-                Terms of Service
+            <p className="mt-5 text-center text-xs leading-relaxed text-[#9A9BA1]">
+              By continuing you agree to the{' '}
+              <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#C9C4BB] underline underline-offset-2 hover:text-[#F4E6D3]">
+                Terms
               </a>{' '}
               and{' '}
-              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#F28C28] hover:underline font-medium">
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#C9C4BB] underline underline-offset-2 hover:text-[#F4E6D3]">
                 Privacy Policy
               </a>.
             </p>
