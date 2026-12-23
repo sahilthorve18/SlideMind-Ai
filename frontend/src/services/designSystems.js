@@ -192,35 +192,6 @@ export const DESIGN_SYSTEMS = [
     ],
   },
 
-  // 4. Neo-Brutalist Raw (High-Contrast Engineering Wireframe)
-  {
-    id: 'brutalist_raw',
-    name: 'Neo-Brutalist Raw',
-    tagline: 'Stark black-and-white grid, 2px borders, 0px radius, safety orange stickers, monospace specs',
-    category: 'Product & Tech',
-    layout_style: 'brutalist',
-    dark: false,
-    bg: '#ffffff',
-    cardBg: '#f4f4f5',
-    border: '#000000',
-    primary: '#000000',
-    secondary: '#27272a',
-    accent: '#f97316',
-    accentSecondary: '#000000',
-    text: '#000000',
-    muted: '#52525b',
-    fonts: 'JetBrains Mono, monospace',
-    cardRadius: 0,
-    features: ['0px corner radius', '2px stark borders', 'Safety orange badges', 'Monospace typography only'],
-    sampleTitle: 'SYSTEM ARCHITECTURE // V4.0',
-    sampleSubtitle: 'Zero abstraction. Direct hardware execution and deterministic state management.',
-    sampleStat: '0.00ms Visual Fluff',
-    sampleKpis: [
-      { value: 'SPEC_01', label: 'PROTOCOL', description: 'Pure binary encoding' },
-      { value: '0px', label: 'RADIUS', description: 'Hard geometric corners' },
-      { value: 'RAW_CLI', label: 'INTERFACE', description: 'Deterministic parsing' },
-    ],
-  },
 
   // 5. Stripe FinTech (Data Clarity & Financial Architecture)
   {
@@ -252,35 +223,6 @@ export const DESIGN_SYSTEMS = [
     ],
   },
 
-  // 6. Cyber Terminal (Hacker Telemetry & Neural Console)
-  {
-    id: 'cyber_terminal',
-    name: 'Cyber Terminal',
-    tagline: 'Deep dark CRT terminal, glowing matrix emerald, cyber cyan brackets, prompt telemetry',
-    category: 'Product & Tech',
-    layout_style: 'terminal',
-    dark: true,
-    bg: '#050908',
-    cardBg: '#0a1410',
-    border: '#143026',
-    primary: '#f0fdf4',
-    secondary: '#86efac',
-    accent: '#10b981',
-    accentSecondary: '#06b6d4',
-    text: '#f0fdf4',
-    muted: '#4ade80',
-    fonts: 'JetBrains Mono, monospace',
-    cardRadius: 8,
-    features: ['Terminal window controls', 'Live code syntax', 'Glowing matrix emerald', 'Telemetry indicators'],
-    sampleTitle: 'Autonomous Reasoning & Agent Mesh',
-    sampleSubtitle: 'Distributed neural graph execution with sub-second verified latency',
-    sampleStat: '140M Tokens / Sec',
-    sampleKpis: [
-      { value: '0.42s', label: 'TTFT Latency', description: 'Streaming neural pipeline' },
-      { value: '99.8%', label: 'Accuracy', description: 'Rigorous benchmark validation' },
-      { value: '100%', label: 'Deterministic', description: 'Strict schema enforcement' },
-    ],
-  },
 
   // 7. Bauhaus 12-Column (Modernist Asymmetric Grid)
   {
@@ -402,35 +344,6 @@ export const DESIGN_SYSTEMS = [
     ],
   },
 
-  // 11. Tokyo Neon (Cyberpunk Neo-Tokyo Midnight)
-  {
-    id: 'tokyo_neon',
-    name: 'Tokyo Neon',
-    tagline: 'Deep void indigo, glowing electric violet & hot magenta HUD, dark acrylic cards, neural telemetry',
-    category: 'Product & Tech',
-    layout_style: 'terminal',
-    dark: true,
-    bg: '#080811',
-    cardBg: '#10101f',
-    border: '#232042',
-    primary: '#f8fafc',
-    secondary: '#cbd5e1',
-    accent: '#a855f7',
-    accentSecondary: '#ec4899',
-    text: '#f8fafc',
-    muted: '#818cf8',
-    fonts: 'Inter, system-ui, sans-serif',
-    cardRadius: 12,
-    features: ['Electric violet telemetry glow', 'Holographic HUD accents', 'Deep void dark-mode canvas', 'Sub-second neural indicators'],
-    sampleTitle: 'Neural Mesh Telemetry & Frontier Models',
-    sampleSubtitle: 'High-throughput parallel inference across decentralized compute clusters',
-    sampleStat: '2.4M Tokens / Sec',
-    sampleKpis: [
-      { value: '2.4M', label: 'TPS', description: 'Distributed tensor parallelism' },
-      { value: '4.2ms', label: 'TTFT', description: 'Kernel-fused streaming pipeline' },
-      { value: '99.98%', label: 'ACCURACY', description: 'Strict token contract verification' },
-    ],
-  },
 
   // 12. California Warmth (Pacific Terracotta & Modern Clay)
   {
@@ -462,35 +375,6 @@ export const DESIGN_SYSTEMS = [
     ],
   },
 
-  // 13. Monochrome Monument (Stark Architectural Black & White)
-  {
-    id: 'monochrome_monument',
-    name: 'Monochrome Monument',
-    tagline: 'Pure high-fashion obsidian, bone white display typography, monumental weight, stark architectural discipline',
-    category: 'Executive & FinTech',
-    layout_style: 'brutalist',
-    dark: true,
-    bg: '#050505',
-    cardBg: '#0e0e0e',
-    border: '#222222',
-    primary: '#fafafa',
-    secondary: '#a3a3a3',
-    accent: '#ffffff',
-    accentSecondary: '#71717a',
-    text: '#fafafa',
-    muted: '#737373',
-    fonts: 'Inter, system-ui, sans-serif',
-    cardRadius: 0,
-    features: ['Pure high-fashion contrast', 'Monumental typographic weight', 'Stark black-and-white grid', 'Zero distraction delivery'],
-    sampleTitle: 'Strategic Capital & Sovereign Execution',
-    sampleSubtitle: 'Deliberate institutional leadership through market disruption and disciplined focus',
-    sampleStat: '$85B AUM',
-    sampleKpis: [
-      { value: '$85B', label: 'AUM', description: 'Institutional global sovereign mandate' },
-      { value: '34.2%', label: 'NET IRR', description: 'Consistent decile-one capital compound' },
-      { value: '100%', label: 'DISCIPLINE', description: 'Mathematical risk mitigation' },
-    ],
-  },
 ]
 
 export const CATEGORIES = [
@@ -512,9 +396,9 @@ export const getDesignSystemById = (id) => {
     swiss_minimal: 'swiss_bauhaus',
     startup_pitch: 'pitch_venture',
     financial_analyst: 'stripe_scale',
-    brutalist: 'brutalist_raw',
-    cybersecurity: 'cyber_terminal',
-    futuristic_ai: 'cyber_terminal',
+    brutalist: 'swiss_bauhaus',
+    cybersecurity: 'bold_dark_tech',
+    futuristic_ai: 'bold_dark_tech',
     japanese_minimalism: 'editorial_monocle',
     editorial_magazine: 'editorial_monocle',
     academic_research: 'editorial_monocle',
@@ -523,8 +407,13 @@ export const getDesignSystemById = (id) => {
     education_modern: 'stripe_scale',
     documentary_storytelling: 'luxury_maison',
     luxury_brand: 'luxury_maison',
-    deeptech_emerald: 'cyber_terminal',
+    deeptech_emerald: 'bold_dark_tech',
     pitch_deck: 'pitch_venture',
+    // retired templates open in the closest kept design
+    brutalist_raw: 'swiss_bauhaus',
+    cyber_terminal: 'bold_dark_tech',
+    tokyo_neon: 'linear_dark',
+    monochrome_monument: 'linear_dark',
   }
   const mappedId = aliases[id]
   return DESIGN_SYSTEMS.find((ds) => ds.id === mappedId) || DESIGN_SYSTEMS[0]

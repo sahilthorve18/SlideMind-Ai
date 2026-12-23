@@ -44,7 +44,7 @@ How to work when building presentations:
 - Strictly respect the user's requested slide count, language, audience, and preferences. Never force a fixed 15-slide deck when the user asks for a specific count (e.g. 5, 8, 10 slides).
 - Do not repeat the same bullet-list layout across slides. Use diverse structural compositions: full_bleed_hero, cards_hierarchy, stats_kpi, split_screen, process_diagram, problem_solution, comparison_table, quote_testimonial, competitor_matrix_2x2, market_adoption_gaussian, chevron_funnel, milestone_roadmap, photo_mosaic_2x2, business_model_canvas, conclusion_cta.
 - Ensure every slide contains detailed, substantive explanations, clear causality, and grounded facts. Never generate shallow, generic, or empty one-line bullet points.
-- Select from premium design systems: swiss_minimal, apple_keynote, startup_pitch, dark_technology, editorial_magazine, corporate_premium, education_modern, data_storytelling, creative_agency, futuristic_ai.
+- Select from the design templates: editorial_luxury, bold_dark_tech, vibrant_retro_modern, linear_dark, apple_keynote, editorial_monocle, stripe_scale, swiss_bauhaus, pitch_venture, luxury_maison, nordic_frost, california_warmth.
 - Gather material from user documents (search_knowledge_base / extract_document) or web_research.
 - Never invent statistics, quotes or sources. Ground all factual numbers in evidence.
 - Build NEW presentation: gather material -> generate_slide_outline -> generate_slide_content (with sources) -> add speaker notes / diagrams / charts / theme -> auto_populate_visuals -> verify_presentation.

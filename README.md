@@ -19,6 +19,14 @@ AI presentation assistant: chat, upload documents, get editable Google Slides.
 
 All 10 project phases are complete. The test suite has 202 comprehensive automated tests (including visual intelligence, composition engine, auth protection, and intent classification) passing cleanly.
 
+## Images
+
+Photos are searched in this order: **Pexels** and **Unsplash** (stock photography; set `PEXELS_API_KEY` and
+`UNSPLASH_ACCESS_KEY`, both free), then Wikipedia article images and Wikimedia Commons (no key). All candidates for a
+slide are scored together by one Gemini vision call and the best one above `IMAGE_MIN_RELEVANCE` (default 65) is used;
+a slide with no good match stays without a photo and the reason is reported. Without the two stock keys only
+encyclopedic images are available, which suit named people, places and things far better than abstract ideas.
+
 ## Run locally
 
 Backend (Python 3.11+):

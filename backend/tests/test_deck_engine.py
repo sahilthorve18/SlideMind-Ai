@@ -531,7 +531,7 @@ def test_section_kicker_no_overlap_and_small_kickers():
         assert len(big_short) == 1 and big_short[0]["size"] >= 72
 
     # Across all placement styles (top, center, rail, band), kickers stay small label text without overlap
-    for theme in ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern", "monochrome_monument"):
+    for theme in ("editorial_luxury", "bold_dark_tech", "vibrant_retro_modern", "corporate_premium"):
         for kind in ("title", "section", "content"):
             s = {
                 "kind": kind,

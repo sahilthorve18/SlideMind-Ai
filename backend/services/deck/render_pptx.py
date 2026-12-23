@@ -127,8 +127,9 @@ def _draw(shapes, p, ids, owner_user_id: str | None = None):
                 cut = (1 - ar_box / ar_img) / 2
                 pic.crop_left = pic.crop_right = cut
             else:
-                cut = (1 - ar_img / ar_box) / 2
-                pic.crop_top = pic.crop_bottom = cut
+                cut = 1 - ar_img / ar_box
+                fy = float(p.get("fy", 0.5))  # share of the vertical overflow cut from the top
+                pic.crop_top, pic.crop_bottom = cut * fy, cut * (1 - fy)
         if p.get("r", 0) > 0.001:
             pic.auto_shape_type = MSO_SHAPE.ROUNDED_RECTANGLE
             av = pic._element.spPr.find(qn("a:prstGeom")).find(qn("a:avLst"))

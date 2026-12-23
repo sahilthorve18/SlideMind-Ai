@@ -1,5 +1,8 @@
-"""Clean, modern visual search engine for SlideMind AI deck generation.
-Queries Wikimedia Commons, Wikipedia, Unsplash, Pexels, and bespoke AI visuals.
+"""Image search for deck generation.
+
+Providers, in the order they are asked: Pexels and Unsplash (stock photography, need API keys),
+then Wikipedia article images and Wikimedia Commons (no key), then a generated image as a last resort.
+A provider that errors is logged and skipped; it never silently looks like "no results".
 """
 from dataclasses import asdict, dataclass
 import hashlib
@@ -7,6 +10,8 @@ import html
 import logging
 import os
 import re
+import threading
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 import requests
@@ -58,6 +63,36 @@ class CandidateImage:
         return asdict(self)
 
 
+# Wikimedia only serves thumbnails at these widths; any other width is answered with HTTP 400.
+WIKIMEDIA_THUMB_WIDTHS = (250, 330, 500, 960, 1280, 1920)
+_WM_THUMB_RE = re.compile(r"/\d+px-")
+
+_STOPWORDS = frozenset("""a an the and or but of in on to for with without that this these those by from as is are was were be been being
+it its their our your his her how why what when where which who whom into than then so such not no can could will would should may might
+must do does did has have had more most less least very much many few now new after before over under between about across per via
+while during against within also just only still even each every all any both either neither other another same own up down out off
+slide slides presentation deck image images photo photos picture pictures add show put use make""".split())
+
+
+def keywords_from_text(text: str, limit: int = 4) -> List[str]:
+    """Content words of a sentence, in order, for use as an image search phrase."""
+    out: List[str] = []
+    for raw in re.findall(r"[^\W\d_][\w'-]*", str(text or ""), flags=re.UNICODE):
+        w = raw.strip("'-")
+        if len(w) < 3 or w.lower() in _STOPWORDS or w.lower() in (o.lower() for o in out):
+            continue
+        out.append(w)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def wikimedia_thumb(url: str, width: int) -> str:
+    """Rewrite a Wikimedia thumbnail URL to one of the widths the server accepts."""
+    w = min(WIKIMEDIA_THUMB_WIDTHS, key=lambda x: abs(x - width))
+    return _WM_THUMB_RE.sub(f"/{w}px-", url.split("?", 1)[0])
+
+
 def _clean_html_text(raw_html: Optional[str]) -> str:
     if not raw_html:
         return ""
@@ -90,13 +125,13 @@ def search_wikipedia_images(query: str, limit: int = 4) -> List[CandidateImage]:
             raw_url = thumb_info["url"]
             full_thumb = "https:" + raw_url if raw_url.startswith("//") else raw_url
 
-            # Skip SVG, flags, icons, coats of arms
-            fl = full_thumb.lower()
-            if any(skip in fl for skip in (".svg", "flag_of_", "coat_of_arms", "symbol", "icon", "logo", "map")):
+            # Skip SVG, flags, icons, coats of arms, logos and maps (judged on the file name only)
+            fl = full_thumb.split("?", 1)[0].rsplit("/", 1)[-1].lower()
+            if any(skip in fl for skip in (".svg", "flag_of_", "coat_of_arms", "symbol", "icon", "logo", "_map", "map_", "locator")):
                 continue
 
-            hi_res_url = re.sub(r"/\d+px-", "/1280px-", full_thumb)
-            medium_url = re.sub(r"/\d+px-", "/640px-", full_thumb)
+            hi_res_url = wikimedia_thumb(full_thumb, 1280)
+            medium_url = wikimedia_thumb(full_thumb, 500)
             pid = p.get("id") or abs(hash(full_thumb)) % 1000000
             title = p.get("title") or clean_query
             desc = p.get("description") or f"{title} — Encyclopedic topic visual"
@@ -128,19 +163,23 @@ def search_wikipedia_images(query: str, limit: int = 4) -> List[CandidateImage]:
         return []
 
 
+_COMMONS_PAUSED_UNTIL = [0.0]
+COMMONS_PAUSE_SECONDS = 300.0
+
+
 def search_wikimedia_commons(query: str, limit: int = 6) -> List[CandidateImage]:
     """Retrieves high-resolution, commercially licensed Creative Commons / Public Domain
     images from the official Wikimedia Commons API with full author & license metadata.
     """
     clean_query = query.strip()
-    if not clean_query:
+    if not clean_query or time.time() < _COMMONS_PAUSED_UNTIL[0]:
         return []
 
     url = "https://commons.wikimedia.org/w/api.php"
     params = {
         "action": "query",
         "generator": "search",
-        "gsrsearch": clean_query,
+        "gsrsearch": f"filetype:bitmap {clean_query}",
         "gsrnamespace": 6,
         "gsrlimit": min(max(limit, 1), 12),
         "prop": "imageinfo",
@@ -151,10 +190,24 @@ def search_wikimedia_commons(query: str, limit: int = 6) -> List[CandidateImage]
     headers = {"User-Agent": USER_AGENT}
 
     try:
-        resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
-        if resp.status_code != 200:
-            return []
-        data = resp.json()
+        data = {}
+        for attempt in range(2):
+            resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
+            if resp.status_code != 200:
+                log.warning("Wikimedia Commons search HTTP %s for '%s'", resp.status_code, clean_query)
+                return []
+            data = resp.json()
+            err = (data.get("error") or {}).get("code")
+            if not err:
+                break
+            # The API reports an overloaded search backend as HTTP 200 with an error body.
+            log.warning("Wikimedia Commons search error '%s' for '%s' (attempt %d)", err, clean_query, attempt + 1)
+            if attempt == 0:
+                time.sleep(0.8)
+            else:
+                # Stop asking for a few minutes so a busy backend does not slow every slide down.
+                _COMMONS_PAUSED_UNTIL[0] = time.time() + COMMONS_PAUSE_SECONDS
+                return []
         pages = data.get("query", {}).get("pages", {})
         candidates: List[CandidateImage] = []
 
@@ -172,6 +225,8 @@ def search_wikimedia_commons(query: str, limit: int = 6) -> List[CandidateImage]
             width = int(imageinfo.get("thumbwidth") or imageinfo.get("width") or 1280)
             height = int(imageinfo.get("thumbheight") or imageinfo.get("height") or 720)
             ar = round(width / max(height, 1), 2)
+            if int(imageinfo.get("width") or width) < 700:
+                continue  # too small to look sharp on a slide
 
             lic = extmeta.get("LicenseShortName", {}).get("value") or "Public Domain / CC"
             lic_url = extmeta.get("LicenseUrl", {}).get("value")
@@ -183,7 +238,7 @@ def search_wikimedia_commons(query: str, limit: int = 6) -> List[CandidateImage]
                     id=f"wiki_{pid}",
                     title=title,
                     image_url=thumb_url,
-                    thumb_url=thumb_url,
+                    thumb_url=wikimedia_thumb(thumb_url, 500) if _WM_THUMB_RE.search(thumb_url) else thumb_url,
                     source="Wikimedia Commons",
                     source_page=imageinfo.get("descriptionurl") or f"https://commons.wikimedia.org/wiki/File:{quote(title)}",
                     artist=artist[:100],
@@ -216,6 +271,7 @@ def search_unsplash(query: str, limit: int = 6) -> List[CandidateImage]:
     try:
         resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
         if resp.status_code != 200:
+            log.warning("Unsplash search HTTP %s for '%s'", resp.status_code, query)
             return []
         data = resp.json()
         results = data.get("results", [])
@@ -263,6 +319,7 @@ def search_pexels(query: str, limit: int = 6) -> List[CandidateImage]:
     try:
         resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
         if resp.status_code != 200:
+            log.warning("Pexels search HTTP %s for '%s'", resp.status_code, query)
             return []
         data = resp.json()
         photos = data.get("photos", [])
@@ -296,6 +353,11 @@ def search_pexels(query: str, limit: int = 6) -> List[CandidateImage]:
         return []
 
 
+_AI_VISUAL_LOCK = threading.Lock()
+_AI_VISUAL_LAST = [0.0]
+AI_VISUAL_MIN_INTERVAL = 46.0  # the keyless service allows one image every 45 seconds per network
+
+
 def generate_ai_visual(
     prompt: str,
     topic: str = "",
@@ -319,10 +381,17 @@ def generate_ai_visual(
     encoded = quote(visual_prompt)
     url = f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=720&model=flux&nologo=true&seed={seed}"
 
+    with _AI_VISUAL_LOCK:
+        if time.time() - _AI_VISUAL_LAST[0] < AI_VISUAL_MIN_INTERVAL:
+            log.info("Generated-image fallback skipped: free limit is one image per 45 seconds")
+            return None
+        _AI_VISUAL_LAST[0] = time.time()
+
     try:
         from services import storage
-        data = storage.get_or_cache_remote_image(url, timeout=12)
+        data = storage.get_or_cache_remote_image(url, timeout=25)
         if not data or len(data) < 3000:
+            log.warning("Generated-image fallback returned no image (rate limited or unavailable)")
             return None
 
         return CandidateImage(
@@ -401,37 +470,33 @@ def retrieve_image_candidates(
         except Exception as e:
             log.warning("User asset retrieval skipped: %s", e)
 
-    keywords = brief.search_keywords or [brief.slide_title]
+    keywords = [k for k in (brief.search_keywords or [brief.slide_title]) if k and str(k).strip()]
+
+    def _take(found):
+        for c in found:
+            if c.image_url and c.image_url not in seen_urls and c.image_url not in already_used:
+                seen_urls.add(c.image_url)
+                aggregated.append(c)
+
+    target = 8
+    # 1. Stock photography (best for concepts: people, work, technology, places)
     for query in keywords:
-        if len(aggregated) >= 12:
+        if len(aggregated) >= target:
             break
+        _take(search_pexels(query, limit=limit_per_provider))
+        _take(search_unsplash(query, limit=limit_per_provider))
 
-        # 1. Wikipedia REST Search
-        for c in search_wikipedia_images(query, limit=limit_per_provider):
-            if c.image_url not in seen_urls and c.image_url not in already_used:
-                seen_urls.add(c.image_url)
-                aggregated.append(c)
-
-        # 2. Wikimedia Commons
-        for c in search_wikimedia_commons(query, limit=limit_per_provider):
-            if c.image_url not in seen_urls and c.image_url not in already_used:
-                seen_urls.add(c.image_url)
-                aggregated.append(c)
-
-        # 3. Unsplash
-        for c in search_unsplash(query, limit=3):
-            if c.image_url not in seen_urls and c.image_url not in already_used:
-                seen_urls.add(c.image_url)
-                aggregated.append(c)
-
-        # 4. Pexels
-        for c in search_pexels(query, limit=3):
-            if c.image_url not in seen_urls and c.image_url not in already_used:
-                seen_urls.add(c.image_url)
-                aggregated.append(c)
+    # 2. Encyclopedic sources (best for named people, places, events, objects)
+    for query in keywords:
+        if len(aggregated) >= target:
+            break
+        _take(search_wikipedia_images(query, limit=limit_per_provider))
+        if len(aggregated) >= target:
+            break
+        _take(search_wikimedia_commons(query, limit=limit_per_provider))
 
     # Bespoke AI fallback if no candidate found
-    if len(aggregated) < 2 and keywords:
+    if not aggregated and keywords:
         ai_visual = generate_ai_visual(keywords[0], slide_title=brief.slide_title)
         if ai_visual and ai_visual.image_url not in seen_urls and ai_visual.image_url not in already_used:
             aggregated.append(ai_visual)
