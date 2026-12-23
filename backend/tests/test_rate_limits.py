@@ -307,3 +307,94 @@ class TestToolExecutionFailures:
             assert result  # Should still return a result
             assert mock_execute.called  # Tool was attempted
             assert mock_generate.call_count == 2  # Model got the failure and responded
+
+
+class TestRateLimitResilience:
+    """Regression tests for 404 model cooldown, retry-delay parsing, and spec-chunk 429 recovery."""
+
+    def test_extract_retry_delay_parses_gemini_hints(self):
+        err1 = Exception("429 RESOURCE_EXHAUSTED. Please retry in 7.5s.")
+        err2 = Exception("quota exceeded, retryDelay: '12s'")
+        err3 = Exception("generic error without hint")
+        assert gemini._extract_retry_delay(err1) == pytest.approx(7.5)
+        assert gemini._extract_retry_delay(err2) == pytest.approx(12.0)
+        assert gemini._extract_retry_delay(err3) is None
+
+    def test_model_404_cooldown_skips_dead_models_in_prod(self, monkeypatch):
+        gemini.clear_model_404_cache()
+        monkeypatch.setattr(gemini, "_is_testing_mode", lambda: False)
+        called = []
+
+        def fake_call(model):
+            called.append(model)
+            if model != "gemini-2.5-flash":
+                err = errors.APIError(404, {"error": {"code": 404, "status": "NOT_FOUND", "message": "not found"}})
+                raise gemini.GeminiError("unavailable") from err
+            return {"ok": True}
+
+        try:
+            res1 = gemini.call_with_model_fallback(
+                fake_call,
+                candidates=["dead-model-1", "dead-model-2", "gemini-2.5-flash"],
+                caller="test_404_cache",
+            )
+            assert res1 == {"ok": True}
+            assert called == ["dead-model-1", "dead-model-2", "gemini-2.5-flash"]
+
+            called.clear()
+            res2 = gemini.call_with_model_fallback(
+                fake_call,
+                candidates=["dead-model-1", "dead-model-2", "gemini-2.5-flash"],
+                caller="test_404_cache",
+            )
+            assert res2 == {"ok": True}
+            # Dead 404 models are skipped on subsequent calls
+            assert called == ["gemini-2.5-flash"]
+        finally:
+            gemini.clear_model_404_cache()
+
+    def test_build_specs_retries_rate_limited_chunk_sequentially(self, monkeypatch):
+        import re
+        from services.deck import pipeline
+
+        monkeypatch.setattr("time.sleep", lambda _s: None)
+        calls = {"n": 0}
+
+        def fake_json(prompt, system=None, temp=0.3, planner=False):
+            calls["n"] += 1
+            nums = [int(m) for m in re.findall(r"SLIDE\s+(\d+)\s+role=", prompt)]
+            # Simulate a transient 429 on the second parallel chunk's first attempt
+            if 6 in nums and calls["n"] <= 2:
+                raise gemini.GeminiRateLimitError("rate limited")
+            return {
+                "slides": [
+                    {
+                        "n": n,
+                        "kind": "title" if n == 1 else "content",
+                        "title": f"Solar energy advantage point {n} improves grid resilience",
+                        "kicker": f"Point {n}",
+                        "tagline": "Clean power" if n == 1 else "",
+                        "blocks": [] if n == 1 else [{"type": "callout", "text": f"Solar fact number {n} lowers emissions."}],
+                        "visual_plan": "none",
+                        "image_query": "",
+                        "notes": "Presenter note.",
+                    }
+                    for n in nums
+                ]
+            }
+
+        monkeypatch.setattr(pipeline, "_json", fake_json)
+        facts = [{"id": f"F{i}", "claim": f"Solar fact number {i} lowers emissions.", "number": None, "source": "general", "kind": "fact"} for i in range(1, 7)]
+        story = {
+            "deck_title": "Solar Energy",
+            "tagline": "Clean power",
+            "archetype": "explain",
+            "slides": [
+                {"n": i, "role": "title" if i == 1 else "content", "message": f"Solar energy advantage point {i} improves grid resilience", "shape": "idea", "fact_ids": [f"F{i}"], "visual": "none"}
+                for i in range(1, 7)
+            ],
+        }
+        params = {"topic": "Solar Energy", "audience": "beginners", "language": "English"}
+        specs, _warnings = pipeline.build_specs(params, facts, story, lambda *a: None)
+        assert sorted(specs.keys()) == [1, 2, 3, 4, 5, 6]
+        assert calls["n"] >= 3

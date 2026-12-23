@@ -263,7 +263,7 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
     for i, s in enumerate(items, 1):
         s["n"] = i
     specs, warnings = {}, []
-    batch = 4
+    batch = 5
     chunks = [items[start:start + batch] for start in range(0, len(items), batch)]
     if len(chunks) == 1:
         if check_cancel:
@@ -280,7 +280,9 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
         except Exception:
             pass
 
+        import time as _time
         chunk_errors = []
+        rate_limited_chunks = []
 
         def _fetch_spec_chunk(chunk):
             def _run_chunk():
@@ -288,8 +290,12 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
                     check_cancel()
                 try:
                     return _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
-                except (gemini.GeminiNotConfigured, gemini.GeminiRateLimitError):
+                except gemini.GeminiNotConfigured:
                     raise
+                except gemini.GeminiRateLimitError as e:
+                    log.warning("Parallel spec generation chunk rate-limited; will retry sequentially: %s", e)
+                    rate_limited_chunks.append((chunk, e))
+                    return {"slides": []}
                 except Exception as e:
                     log.warning("Parallel spec generation chunk failed: %s", e)
                     chunk_errors.append(e)
@@ -303,7 +309,7 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
                         db.session.remove()
             return _run_chunk()
 
-        pool = ThreadPoolExecutor(max_workers=min(len(chunks), 4))
+        pool = ThreadPoolExecutor(max_workers=min(len(chunks), 2))
         futures = [pool.submit(_fetch_spec_chunk, ch) for ch in chunks]
         try:
             for f in as_completed(futures):
@@ -319,6 +325,25 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
                 f.cancel()
             pool.shutdown(wait=False, cancel_futures=True)
             raise
+
+        # Sequentially retry any chunks that hit a transient 429 burst
+        for chunk, orig_err in rate_limited_chunks:
+            if check_cancel:
+                check_cancel()
+            _time.sleep(3.0)
+            if check_cancel:
+                check_cancel()
+            try:
+                data = _json(_spec_prompt(params, facts, story, chunk), SYS, 0.45, planner=True)
+                for sp in (data.get("slides") or []):
+                    if isinstance(sp, dict) and isinstance(sp.get("n"), int):
+                        specs[sp["n"]] = sp
+            except gemini.GeminiRateLimitError as e:
+                chunk_errors.insert(0, e)
+            except Exception as e:
+                log.warning("Sequential retry for spec chunk failed: %s", e)
+                chunk_errors.append(e)
+
         if not specs and chunk_errors:
             if isinstance(chunk_errors[0], gemini.GeminiError):
                 raise chunk_errors[0]
@@ -499,7 +524,7 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
             img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
         return (slide, img, msg)
 
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 4))
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 2))
     futures = [executor.submit(_pick_for_slide, t) for t in targets]
     try:
         for f in concurrent.futures.as_completed(futures):
