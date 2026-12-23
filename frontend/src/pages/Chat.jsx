@@ -134,6 +134,8 @@ export default function Chat({
   })
   const [loadingConversation, setLoadingConversation] = useState(false)
   const [conversationError, setConversationError] = useState(null)
+  // one research setting for the composer, the style cards and Retry
+  const [research, setResearch] = useState(true)
   const [dragging, setDragging] = useState(false)
   const [citation, setCitation] = useState(null)
   const [presenterDeck, setPresenterDeck] = useState(null)
@@ -362,6 +364,7 @@ export default function Chat({
       sessionStorage.removeItem('initialStyle')
       const initDensity = sessionStorage.getItem('initialDensity') || undefined
       sessionStorage.removeItem('initialDeepResearch')
+      setResearch(initDeepResearch)
       sessionStorage.removeItem('initialDensity')
       send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity }, true)
     }
@@ -449,7 +452,8 @@ export default function Chat({
     }
   }
 
-  const send = async (text, options = {}, isInitial = false) => {
+  const send = async (text, sendOptions = {}, isInitial = false) => {
+    const options = { deepResearch: research, ...sendOptions }
     if (isSendingRef.current || (!isInitial && (busy || Boolean(activeJobId))) || !text.trim()) return
     const cleanText = text.replace(/\[Style:[^\]]+\]/gi, '').replace(/\[Deep Research\]/gi, '').trim() || text
 
@@ -824,6 +828,8 @@ export default function Chat({
                 disabled={busy || Boolean(activeJobId)}
                 onOpenTemplates={onOpenTemplates}
                 inConversation={false}
+                research={research}
+                onResearchChange={setResearch}
               />
             </motion.section>
 
@@ -1137,6 +1143,8 @@ export default function Chat({
               disabled={busy || Boolean(activeJobId) || loadingConversation}
               onOpenTemplates={onOpenTemplates}
               inConversation={true}
+              research={research}
+              onResearchChange={setResearch}
               draft={draft}
             />
           </motion.div>

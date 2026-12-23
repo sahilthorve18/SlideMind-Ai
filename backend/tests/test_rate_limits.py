@@ -360,7 +360,7 @@ class TestRateLimitResilience:
         monkeypatch.setattr("time.sleep", lambda _s: None)
         calls = {"n": 0}
 
-        def fake_json(prompt, system=None, temp=0.3, planner=False, list_key=None):
+        def fake_json(prompt, system=None, temp=0.3, planner=False, list_key=None, schema=None):
             calls["n"] += 1
             nums = [int(m) for m in re.findall(r"SLIDE\s+(\d+)\s+role=", prompt)]
             # Simulate a transient 429 on the second parallel chunk's first attempt
