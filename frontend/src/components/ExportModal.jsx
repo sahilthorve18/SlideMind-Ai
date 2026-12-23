@@ -14,6 +14,7 @@ import { api } from '../services/api'
 import { triggerFileDownload } from '../utils/download'
 import { useApp } from '../context/AppContext'
 
+import { Backdrop, Panel } from '../motion/Overlay'
 export default function ExportModal({
   isOpen,
   onClose,
@@ -49,12 +50,12 @@ export default function ExportModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+    <Backdrop
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)] animate-in fade-in zoom-in-95 duration-200"
+      <Panel
+        className="w-full max-w-lg overflow-hidden rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -214,7 +215,7 @@ export default function ExportModal({
             )}
           </button>
         </div>
-      </div>
-    </div>
+      </Panel>
+    </Backdrop>
   )
 }

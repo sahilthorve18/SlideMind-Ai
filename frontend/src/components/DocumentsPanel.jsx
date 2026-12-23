@@ -3,6 +3,7 @@ import { FileText, Loader2, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 
+import { Backdrop, Panel } from '../motion/Overlay'
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
 export default function DocumentsPanel({ onClose }) {
@@ -48,11 +49,11 @@ export default function DocumentsPanel({ onClose }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+    <Backdrop
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div
+      <Panel
         className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl liquid-glass-modal p-6 shadow-2xl border border-white/[0.14]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -136,7 +137,7 @@ export default function DocumentsPanel({ onClose }) {
             </li>
           ))}
         </ul>
-      </div>
-    </div>
+      </Panel>
+    </Backdrop>
   )
 }
