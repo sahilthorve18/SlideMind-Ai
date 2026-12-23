@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { duration, ease } from '../motion/tokens'
 import ChatInput from '../components/ChatInput'
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
@@ -48,7 +50,12 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
       <main className="relative z-10 mx-auto max-w-7xl px-4 pt-24 pb-4 sm:px-6 sm:pt-28 md:px-12">
         <LandingHero />
 
-        <section className="mx-auto max-w-3xl">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: duration.slow, ease, delay: 0.18 }}
+          className="mx-auto max-w-3xl"
+        >
           <ChatInput onSend={startChat} onFiles={handleFileUpload} draft={draft} inConversation={false} />
           <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-1 gap-y-1">
             {SUGGESTIONS.map((s) => (
@@ -63,7 +70,7 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
               </li>
             ))}
           </ul>
-        </section>
+        </motion.section>
 
         <TemplateShowcase
           onOpenAll={() => onNavigate?.('templates')}

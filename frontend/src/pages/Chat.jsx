@@ -14,6 +14,7 @@ import PresenterModal from '../components/PresenterModal'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
+import { particleField } from '../motion/particleField'
 
 /* Small actions that appear when a message is hovered (always visible on touch screens, which cannot hover). */
 function MessageActions({ text, onEdit, align = 'start' }) {
@@ -197,6 +198,12 @@ export default function Chat({
   // A chat URL (/chat/<id>) must never fall back to the landing hero: that stacked the hero composer on the docked one.
   const authPending = Boolean(conversationId) && !authReady
   const signedOutOnConversation = Boolean(conversationId) && authReady && !user && messages.length === 0
+
+  // Background particles: gather into a slide outline while a deck is generated, stay quiet behind a conversation
+  const inConversation = messages.length > 0 || Boolean(conversationId)
+  useEffect(() => {
+    particleField.setMode(activeJobId ? 'assemble' : inConversation ? 'quiet' : 'ambient')
+  }, [activeJobId, inConversation])
 
   const handleNewChat = () => {
     onClearPresentation?.()

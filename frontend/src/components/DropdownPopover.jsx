@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { pop } from '../motion/tokens'
 
 /**
  * DropdownPopover.jsx
@@ -92,32 +94,30 @@ export default function DropdownPopover({
     }
   }, [isOpen, onClose])
 
-  if (!isOpen) return null
-
   return createPortal(
-    <div className="dropdown-portal-root fixed inset-0 z-[9999] pointer-events-auto">
-      {/* Invisible backdrop to dismiss on click outside */}
-      <div
-        className="fixed inset-0 bg-transparent z-[9998]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <AnimatePresence>
+      {isOpen && (
+        <div className="dropdown-portal-root pointer-events-auto fixed inset-0 z-[9999]">
+          {/* Invisible backdrop to dismiss on click outside */}
+          <div className="fixed inset-0 z-[9998] bg-transparent" onClick={onClose} aria-hidden="true" />
 
-      {/* Floating Popover Container */}
-      <div
-        ref={popoverRef}
-        style={{
-          position: 'fixed',
-          ...(style.bottom !== undefined ? { bottom: `${style.bottom}px` } : { top: `${style.top}px` }),
-          left: `${style.left}px`,
-        }}
-        className={`${widthClass} max-w-[calc(100vw-32px)] liquid-glass-popover p-2.5 z-[9999] animate-in fade-in ${
-          style.opensUp ? 'slide-in-from-bottom-2' : 'slide-in-from-top-2'
-        } duration-150`}
-      >
-        {typeof children === 'function' ? children({ maxHeight: style.maxHeight }) : children}
-      </div>
-    </div>,
+          <motion.div
+            ref={popoverRef}
+            {...pop}
+            initial={{ ...pop.initial, y: style.opensUp ? 6 : -6 }}
+            style={{
+              position: 'fixed',
+              ...(style.bottom !== undefined ? { bottom: `${style.bottom}px` } : { top: `${style.top}px` }),
+              left: `${style.left}px`,
+              transformOrigin: style.opensUp ? 'bottom left' : 'top left',
+            }}
+            className={`${widthClass} liquid-glass-popover z-[9999] max-w-[calc(100vw-32px)] p-1.5`}
+          >
+            {typeof children === 'function' ? children({ maxHeight: style.maxHeight }) : children}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
     document.body
   )
 }

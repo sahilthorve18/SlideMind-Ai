@@ -841,7 +841,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={{ rotateX, rotateY, transformPerspective: 1000 }}
-      className="liquid-glass-card group flex flex-col overflow-hidden p-3 select-none"
+      className="liquid-glass-card group flex w-full flex-col overflow-hidden p-3 select-none"
     >
       <button
         type="button"

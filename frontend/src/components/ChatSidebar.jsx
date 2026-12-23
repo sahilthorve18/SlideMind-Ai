@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
+import { spring } from '../motion/tokens'
 
 /**
  * ChatSidebar.jsx
  * Liquid glass sidebar with curved edges for starting a New Chat
  * and accessing/managing previous chat conversations.
  */
+
 export default function ChatSidebar({
   conversationId,
   onSelectConversation,
@@ -94,10 +96,10 @@ export default function ChatSidebar({
       <AnimatePresence>
         {!isOpen && (
           <motion.button
-            initial={{ opacity: 0, scale: 0.85, x: -10 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
-            exit={{ opacity: 0, scale: 0.85, x: -10 }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -8 }}
+            transition={spring.snappy}
             onClick={onToggle}
             title="Show chats"
             aria-label="Show chats"
@@ -126,7 +128,7 @@ export default function ChatSidebar({
               initial={{ x: -320, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -320, opacity: 0 }}
-              transition={{ type: 'spring', damping: 26, stiffness: 240 }}
+              transition={spring.smooth}
               aria-label="Chats"
               className="glass-panel fixed left-[var(--sidebar-inset)] top-24 bottom-6 z-50 flex w-[min(var(--sidebar-w),calc(100vw-2rem))] flex-col overflow-hidden !rounded-2xl"
             >
