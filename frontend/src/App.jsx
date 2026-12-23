@@ -57,22 +57,21 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0C0D0E] text-[#F4E6D3]">
-        <div className="relative mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1E2026] border border-white/[0.08] shadow-2xl">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#F28C28]/20 border-t-[#F28C28]" />
-        </div>
-        <p className="text-xs font-semibold tracking-wider uppercase text-[#888A90]">Connecting to SlideMind AI</p>
-        <p className="mt-1 text-[11px] text-[#888A90]/60">Waking up secure server if idle...</p>
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0E0F12] text-[#F4E6D3]" role="status">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/15 border-t-[#F28C28]" />
+        <p className="mt-4 text-sm text-[#C9C4BB]">Starting SlideMind</p>
+        <p className="mt-1 text-xs text-[#9A9BA1]">The server can take a few seconds to wake up.</p>
       </div>
     )
   }
 
   return (
     <>
-      <div className="min-h-screen bg-[#101114] text-[#F4E6D3] overflow-x-hidden selection:bg-[#F28C28]/30 selection:text-[#F4E6D3] relative">
+      <div className="relative min-h-screen overflow-x-hidden text-[#F4E6D3]">
         {/* Obsidian Orange Ambient Animated Particles */}
         {location.pathname !== '/login' && <AmbientParticles />}
 
+        {location.pathname !== '/login' && (
         <FloatingNavigation
           currentView={viewFromPath(location.pathname)}
           onNavigate={handleNavigate}
@@ -83,6 +82,7 @@ export default function App() {
           }}
           onOpenLogin={() => openAuthModal()}
         />
+        )}
 
         <div className="relative z-10 min-h-screen">
           <Routes>
@@ -140,7 +140,7 @@ export default function App() {
                   <Suspense
                     fallback={
                       <div className="flex h-screen items-center justify-center text-sm text-outline font-mono">
-                        Loading presentation engine…
+                        Loading…
                       </div>
                     }
                   >

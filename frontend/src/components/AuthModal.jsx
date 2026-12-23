@@ -155,7 +155,7 @@ export default function AuthModal({ onClose }) {
               />
             </svg>
           )}
-          <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
+          <span>{googleBusy ? 'Opening Google…' : 'Continue with Google'}</span>
         </button>
 
         {/* Action 2: Continue as Guest (Explicit Opt-in) */}

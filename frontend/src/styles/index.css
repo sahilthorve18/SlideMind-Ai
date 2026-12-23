@@ -3,42 +3,55 @@
 @tailwind utilities;
 
 :root {
-  /* Obsidian Orange Theme 3 Design Tokens */
-  --obsidian: #101114;
-  --surface-primary: #17191E;
-  --surface-secondary: #1E2026;
-  --surface-elevated: #25272D;
+  /* Surfaces */
+  --obsidian: #0E0F12;
+  --surface-primary: #15171B;
+  --surface-secondary: #1B1D22;
+  --surface-elevated: #22242A;
   --graphite: #30323A;
 
+  /* Accent: amber is reserved for the primary action, the active state and focus */
   --amber: #F28C28;
   --amber-deep: #D97706;
   --champagne: #DFA36D;
   --ivory: #F4E6D3;
 
   --text-primary: #F4E6D3;
-  --text-secondary: #C5C0B8;
-  --text-muted: #888A90;
-  --text-disabled: #66686E;
+  --text-secondary: #C9C4BB;
+  --text-muted: #9A9BA1;
+  --text-disabled: #6F7177;
 
-  /* Glass Colors */
-  --glass-bg: rgba(255, 255, 255, 0.055);
-  --glass-elevated-bg: rgba(255, 255, 255, 0.09);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-highlight: rgba(255, 255, 255, 0.20);
-  --glass-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.75), 0 0 35px -8px rgba(242, 140, 40, 0.08);
+  /* Hairlines */
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+  --edge-light: rgba(255, 255, 255, 0.16);
 
-  /* Liquid Glass Surfaces */
-  --liquid-glass-nav-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.03) 35%,
-    rgba(255, 255, 255, 0.01) 100%
-  ), rgba(20, 22, 28, 0.42);
-  --liquid-glass-border: rgba(255, 255, 255, 0.16);
-  --liquid-glass-inner-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-  --liquid-glass-shadow-nav: 0 20px 50px -15px rgba(0, 0, 0, 0.65), 0 0 35px -8px rgba(242, 140, 40, 0.06);
-  --liquid-glass-shadow-card: 0 16px 40px -15px rgba(0, 0, 0, 0.75);
-  --liquid-glass-shadow-popover: 0 24px 60px -10px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  /* Glass, three tiers. chrome = floating bars, panel = cards and sidebar, solid = popovers and modals */
+  --glass-chrome-bg: rgba(20, 22, 27, 0.58);
+  --glass-chrome-blur: blur(22px) saturate(160%);
+  --glass-panel-bg: rgba(24, 26, 32, 0.66);
+  --glass-panel-blur: blur(12px) saturate(130%);
+  --glass-solid-bg: rgba(21, 23, 27, 0.97);
+  --shadow-float: 0 18px 40px -22px rgba(0, 0, 0, 0.85);
+  --shadow-raised: 0 10px 28px -18px rgba(0, 0, 0, 0.8);
+  --shadow-overlay: 0 28px 70px -20px rgba(0, 0, 0, 0.9);
+
+  /* Layout */
+  --sidebar-w: 18rem;
+  --sidebar-inset: 1rem;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+
+  /* Legacy names still referenced by components */
+  --glass-bg: rgba(255, 255, 255, 0.04);
+  --glass-elevated-bg: rgba(255, 255, 255, 0.07);
+  --glass-border: var(--hairline-strong);
+  --glass-highlight: var(--edge-light);
+  --glass-shadow: var(--shadow-float);
+  --liquid-glass-border: var(--hairline-strong);
 }
 
 html, body, #root {
@@ -50,25 +63,46 @@ body {
   margin: 0;
   color: var(--text-primary);
   background:
-    radial-gradient(circle at 18% 15%, rgba(242, 140, 40, 0.07), transparent 38%),
-    radial-gradient(circle at 82% 45%, rgba(217, 119, 6, 0.05), transparent 35%),
-    radial-gradient(circle at 50% 90%, rgba(242, 140, 40, 0.04), transparent 45%),
-    linear-gradient(180deg, #101114 0%, #14161B 50%, #101114 100%);
-  font-family: Inter, Geist, ui-sans-serif, system-ui, sans-serif;
+    radial-gradient(120% 70% at 50% -10%, rgba(242, 140, 40, 0.055), transparent 60%),
+    var(--obsidian);
+  background-attachment: fixed;
+  font-family: Geist, Inter, ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+/* Static film grain: gives the dark surface texture without any animation cost */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 button, textarea, input {
   font: inherit;
 }
 ::placeholder {
-  color: rgba(244, 230, 211, 0.65);
+  color: rgba(244, 230, 211, 0.55);
   font-family: inherit;
-}
-.prompt-shell textarea::placeholder {
-  color: rgba(244, 230, 211, 0.72);
 }
 button {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* One focus treatment for every interactive element */
+:where(a, button, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid rgba(242, 140, 40, 0.85);
+  outline-offset: 2px;
+}
+:where(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 .material-symbols-outlined {
@@ -82,71 +116,117 @@ button {
 .grid-pattern {
   background-size: 38px 38px;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   mask-image: linear-gradient(to bottom, black, transparent 78%);
 }
 
 /* ========================================================================= */
-/* OBSIDIAN ORANGE LIQUID GLASS CORE UTILITY CLASSES                         */
+/* GLASS SYSTEM                                                              */
 /* ========================================================================= */
 
-/* 1. Top Floating Navigation Pill */
-.liquid-glass-nav {
-  background: var(--liquid-glass-nav-bg);
-  backdrop-filter: blur(20px) saturate(170%);
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
-  border: 1px solid var(--liquid-glass-border);
-  border-top: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: var(--liquid-glass-inner-sheen), var(--liquid-glass-shadow-nav);
-  border-radius: 9999px;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+/* Shared edge: a hairline border plus a single lit top edge, the way real glass catches light */
+.liquid-glass-nav,
+.liquid-glass-card,
+.liquid-glass-popover,
+.liquid-glass-modal,
+.prompt-shell,
+.glass-panel,
+.glass-card {
+  border: 1px solid var(--hairline);
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-raised);
 }
-@supports not (backdrop-filter: blur(20px)) {
-  .liquid-glass-nav {
-    background: rgba(20, 22, 28, 0.88);
+
+/* Tier 1: chrome. Floating bars that content scrolls under */
+.liquid-glass-nav {
+  background: var(--glass-chrome-bg);
+  backdrop-filter: var(--glass-chrome-blur);
+  -webkit-backdrop-filter: var(--glass-chrome-blur);
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-float);
+  border-radius: 9999px;
+}
+
+/* Tier 2: panel. Cards and the sidebar */
+.liquid-glass-card,
+.glass-card,
+.glass-panel {
+  background: var(--glass-panel-bg);
+  backdrop-filter: var(--glass-panel-blur);
+  -webkit-backdrop-filter: var(--glass-panel-blur);
+  border-radius: 1.25rem;
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-base) ease, background-color var(--dur-base) ease;
+}
+.liquid-glass-card:hover {
+  border-color: var(--hairline-strong);
+  background: rgba(28, 30, 37, 0.72);
+}
+
+/* Tier 3: solid. Popovers and modals sit above everything, so they stay near-opaque and readable */
+.liquid-glass-popover,
+.liquid-glass-modal {
+  background: var(--glass-solid-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: var(--hairline-strong);
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-overlay);
+}
+.liquid-glass-popover { border-radius: 1rem; }
+.liquid-glass-modal { border-radius: 1.5rem; }
+
+/* Prompt composer: chrome tier */
+.prompt-shell {
+  background: var(--glass-chrome-bg);
+  backdrop-filter: var(--glass-chrome-blur);
+  -webkit-backdrop-filter: var(--glass-chrome-blur);
+  border-color: var(--hairline-strong);
+  border-radius: 1.25rem;
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-float);
+  transition: border-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+}
+.prompt-shell:focus-within {
+  border-color: rgba(242, 140, 40, 0.5);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 0 0 3px rgba(242, 140, 40, 0.1), var(--shadow-float);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass-nav, .liquid-glass-card, .glass-card, .glass-panel, .prompt-shell {
+    background: var(--surface-primary);
   }
 }
 
-/* 2. Frosted Interactive Pills */
-.liquid-glass-pill {
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+/* Controls never blur: they sit on glass already, and nested blur is the main cost on slower GPUs */
+.liquid-glass-pill,
+.glass-pill {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hairline);
   color: var(--text-secondary);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.liquid-glass-pill:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: var(--champagne);
+.liquid-glass-pill:hover,
+.glass-pill:hover {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: var(--hairline-strong);
+  color: var(--ivory);
 }
 .liquid-glass-pill-active {
-  background: rgba(242, 140, 40, 0.16) !important;
-  border-color: rgba(242, 140, 40, 0.38) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 0 16px -4px rgba(242, 140, 40, 0.25) !important;
+  background: rgba(242, 140, 40, 0.14) !important;
+  border-color: rgba(242, 140, 40, 0.4) !important;
   color: var(--ivory) !important;
 }
 
-/* 3. Refined Neutral / Secondary Frosted Button */
 .liquid-glass-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%), rgba(23, 25, 30, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 16px -4px rgba(0, 0, 0, 0.4);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: var(--ivory);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 .liquid-glass-btn:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%), rgba(30, 32, 38, 0.7);
-  border-color: rgba(255, 255, 255, 0.26);
-  color: #ffffff;
-  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 .liquid-glass-btn:active {
-  transform: translateY(0) scale(0.98);
+  transform: scale(0.97);
 }
 .liquid-glass-btn:disabled {
   opacity: 0.4;
@@ -154,216 +234,79 @@ button {
   transform: none;
 }
 
-/* 4. Primary Amber Orange Action Button */
 .liquid-glass-btn-primary {
-  background: #F28C28;
-  color: #101114 !important;
+  background: linear-gradient(180deg, #F69A3D 0%, #F28C28 55%, #E67E1C 100%);
+  color: #14100A !important;
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 20px -2px rgba(242, 140, 40, 0.38);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -10px rgba(242, 140, 40, 0.7);
+  transition: filter var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 .liquid-glass-btn-primary:hover:not(:disabled) {
-  background: #e07f20;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 26px -2px rgba(242, 140, 40, 0.52);
-  transform: translateY(-1px);
+  filter: brightness(1.07);
 }
 .liquid-glass-btn-primary:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
+  transform: scale(0.97);
 }
 .liquid-glass-btn-primary:disabled {
   opacity: 0.4;
   cursor: not-allowed;
   box-shadow: none;
-  transform: none;
 }
 
-/* 5. Liquid Glass Card */
-.liquid-glass-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 100%), rgba(23, 25, 30, 0.7);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border: 1px solid var(--liquid-glass-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--liquid-glass-shadow-card);
-  border-radius: 1.25rem;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+/* Quiet in-composer controls: text first, surface only on hover */
+.composer-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.liquid-glass-card:hover {
-  border-color: rgba(242, 140, 40, 0.38);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.025) 100%), rgba(30, 32, 38, 0.75);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 60px -15px rgba(0, 0, 0, 0.85), 0 0 35px -8px rgba(242, 140, 40, 0.12);
-  transform: translateY(-4px);
+.composer-ctl:hover,
+.composer-ctl[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ivory);
 }
+.composer-ctl[aria-pressed='true'] {
+  color: var(--amber);
+}
+.composer-ctl:active {
+  transform: scale(0.97);
+}
+
 .template-grid {
   perspective: 1200px;
 }
 .template-grid article {
   transform-style: preserve-3d;
 }
-@supports not (backdrop-filter: blur(20px)) {
-  .liquid-glass-card {
-    background: #17191E;
-  }
-}
 
-/* 6. Liquid Glass Popovers & Modals */
-.liquid-glass-popover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(23, 25, 30, 0.94);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 25px 70px -10px rgba(0, 0, 0, 0.9);
-  border-radius: 1rem;
-}
-.liquid-glass-modal {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(23, 25, 30, 0.95);
-  backdrop-filter: blur(32px) saturate(160%);
-  -webkit-backdrop-filter: blur(32px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 30px 80px -10px rgba(0, 0, 0, 0.92);
-  border-radius: 1.5rem;
-}
-@supports not (backdrop-filter: blur(20px)) {
-  .liquid-glass-popover, .liquid-glass-modal {
-    background: #17191E;
-  }
-}
-
-/* 7. Liquid Glass Prompt Composer */
-.prompt-shell {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.03) 40%,
-    rgba(255, 255, 255, 0.01) 100%
-  ), rgba(24, 27, 34, 0.50);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-top: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border-radius: 1.5rem;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
-    0 24px 60px -15px rgba(0, 0, 0, 0.65),
-    0 0 35px -10px rgba(242, 140, 40, 0.06);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
-  overflow: hidden;
-}
-.prompt-shell:focus-within {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.04) 40%,
-    rgba(255, 255, 255, 0.01) 100%
-  ), rgba(28, 31, 38, 0.62);
-  border-color: rgba(242, 140, 40, 0.55) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 24px 70px -15px rgba(0, 0, 0, 0.75),
-    0 0 30px rgba(242, 140, 40, 0.18) !important;
-}
-@supports not (backdrop-filter: blur(20px)) {
-  .prompt-shell {
-    background: #17191E;
-  }
-}
-
-/* Backwards-compatibility aliases for legacy classes */
-.glass-panel {
-  background: rgba(23, 25, 30, 0.88);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--liquid-glass-border);
-}
-.glass-card {
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px);
-  border: 1px solid var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-shadow-card);
-}
-.glass-pill {
-  background: rgba(255, 255, 255, 0.055);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--liquid-glass-border);
-  transition: all 0.2s ease;
-}
-.glass-pill:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-/* SlideMind's Editorial Home Surface */
+/* Page shell shared by the main routes */
 .home-shell {
   min-height: 100vh;
-  border-radius: 0 !important;
-  border: none !important;
-  box-shadow: none !important;
   overflow-x: hidden;
   background: transparent !important;
 }
 
-.home-hero {
-  min-height: auto !important;
-  padding: 0 !important;
-  margin: 0 auto 3rem auto !important;
-  max-width: 54rem !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  text-align: center !important;
-  gap: 1.25rem !important;
-}
-
-.home-hero h1 {
-  font-family: Georgia, 'Times New Roman', serif !important;
-  font-size: clamp(2.4rem, 5.2vw, 4.25rem) !important;
-  line-height: 1.16 !important;
-  letter-spacing: -0.03em !important;
-  color: var(--ivory) !important;
-  margin: 0 auto !important;
-  max-width: 22ch !important;
-  text-align: center !important;
+/* Display type: the serif is for headlines only */
+.display-title {
+  font-family: 'Bodoni Moda', Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(2.5rem, 5.6vw, 4.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--ivory);
   text-wrap: balance;
 }
-
-.home-hero h1 span {
-  color: #F28C28 !important;
-  text-shadow: 0 0 32px rgba(242, 140, 40, 0.35);
-}
-
-.home-hero > p {
-  font-size: clamp(1.05rem, 1.8vw, 1.25rem) !important;
-  line-height: 1.6 !important;
-  color: var(--text-secondary) !important;
-  margin: 0.25rem auto 0 auto !important;
-  max-width: 38rem !important;
-  text-align: center !important;
-}
-
-/* Deep Research Toggle Button */
-#deep-research-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 0.5rem !important;
-  min-width: 9.25rem;
-  padding: 0.45rem 0.85rem !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: 999px !important;
-  color: var(--ivory) !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 16px rgba(0, 0, 0, 0.2) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
-  transition: all 0.2s ease;
-}
-#deep-research-btn:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border-color: rgba(255, 255, 255, 0.26) !important;
-}
-#deep-research-btn > * {
-  flex: 0 0 auto;
+.display-title em {
+  font-style: italic;
+  letter-spacing: -0.02em;
 }
 
 /* Scrollbars */
@@ -379,13 +322,13 @@ button {
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(242, 140, 40, 0.55);
+  background: rgba(255, 255, 255, 0.3);
 }
 
 .prose-invert h1, .prose-invert h2, .prose-invert h3 {
   color: var(--ivory);
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: Geist, Inter, system-ui, sans-serif;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 .prose-invert p {
@@ -426,7 +369,6 @@ button {
   width: 2px;
   height: 1.15em;
   background-color: var(--amber, #F28C28);
-  box-shadow: 0 0 8px rgba(242, 140, 40, 0.4);
   vertical-align: -0.15em;
   margin-left: 3px;
   border-radius: 1px;
@@ -456,6 +398,12 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .typewriter-cursor {
     animation: none;
     opacity: 1;
