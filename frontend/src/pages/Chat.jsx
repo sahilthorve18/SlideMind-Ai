@@ -69,6 +69,7 @@ export default function Chat({
 }) {
   const {
     user,
+    authReady,
     toast,
     activeJobId,
     setActiveJobId,
@@ -190,6 +191,10 @@ export default function Chat({
       setActivePresentationId?.(presentation.id)
     }
   }, [presentation?.id, setActivePresentationId])
+
+  // A chat URL (/chat/<id>) must never fall back to the landing hero: that stacked the hero composer on the docked one.
+  const authPending = Boolean(conversationId) && !authReady
+  const signedOutOnConversation = Boolean(conversationId) && authReady && !user && messages.length === 0
 
   const handleNewChat = () => {
     onClearPresentation?.()
@@ -608,7 +613,7 @@ export default function Chat({
           sidebarOpen ? 'lg:pl-76' : ''
         }`}
       >
-        {loadingConversation && messages.length === 0 ? (
+        {(loadingConversation || authPending) && messages.length === 0 ? (
           <div className="max-w-4xl mx-auto space-y-6 pb-48 pt-6">
             <div className="flex flex-col items-start max-w-[88%] w-full">
               <div className="flex items-center gap-1.5 mb-1 px-1">
@@ -679,7 +684,35 @@ export default function Chat({
               </div>
             </div>
           </div>
-        ) : messages.length === 0 ? (
+        ) : signedOutOnConversation ? (
+          <div className="max-w-2xl mx-auto pt-16 pb-24 text-center">
+            <div className="liquid-glass-card rounded-2xl p-8 shadow-2xl backdrop-blur-xl">
+              <div className="w-12 h-12 rounded-full bg-[#F28C28]/15 border border-[#F28C28]/35 flex items-center justify-center mx-auto mb-4 text-[#F28C28]">
+                <span className="material-symbols-outlined text-2xl">lock</span>
+              </div>
+              <h3 className="text-lg font-headline-sm font-semibold text-[#F4E6D3] mb-2">Sign in to open this chat</h3>
+              <p className="text-sm text-[#C5C0B8] mb-6 max-w-md mx-auto">
+                This conversation belongs to an account. Sign in to pick up where you left off.
+              </p>
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal?.({ message: 'Sign in to view this conversation.' })}
+                  className="liquid-glass-btn-primary px-5 py-2 rounded-full text-[#101114] text-xs font-semibold cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  className="liquid-glass-btn px-5 py-2 rounded-full text-[#F4E6D3] text-xs font-semibold cursor-pointer"
+                >
+                  Start New Chat
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : messages.length === 0 && !conversationId ? (
           <div>
             {/* Hero Section */}
             <section className="home-hero text-center max-w-5xl mx-auto mb-6 sm:mb-8">
@@ -1021,7 +1054,7 @@ export default function Chat({
         )}
 
         {/* Fixed Docked Prompt Composer for Active Conversation / Loading State */}
-        {(messages.length > 0 || Boolean(conversationId) || loadingConversation) && (
+        {(messages.length > 0 || Boolean(conversationId) || loadingConversation) && !signedOutOnConversation && !conversationError && (
           <div
             className={`fixed bottom-6 left-1/2 w-[92%] max-w-4xl z-40 transition-all duration-300 ${
               sidebarOpen
