@@ -152,218 +152,223 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
           </div>
         )
 
-      // 0d. Organic Botanical: Sage Paper, Terracotta Accent & Organic Pebble
+      // 0d. Organic Botanical: Sage Paper, Forest Serif, Terracotta Accent & Pebble Mask
       case 'organic_botanical':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2.5 items-center overflow-hidden bg-[#eef2ec] border border-[#cdd9c8] text-[#1d3b2a]">
-            <div className="col-span-7 flex flex-col justify-center space-y-1.5">
-              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full bg-[#dce6d8] text-[6.5px] font-bold tracking-[0.16em] uppercase text-[#1d3b2a]">
-                ESG 2026
-              </span>
-              <h4
-                className="text-sm font-semibold leading-[1.08] tracking-tight text-[#1d3b2a]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Organic
-                <br />
-                Botanical
-              </h4>
-              <div className="h-[1.5px] w-8 bg-[#c86d4b]" />
-              <div className="flex items-center gap-1 pt-0.5">
-                <span className="w-2 h-2 rounded-full bg-[#1d3b2a]" />
-                <span className="w-2 h-2 rounded-full bg-[#c86d4b]" />
-                <span className="w-2 h-2 rounded-full bg-[#7c9a82]" />
-              </div>
-            </div>
-            <div className="col-span-5 h-full flex items-center justify-center">
-              <div className="w-20 h-20 rounded-[46%_54%_52%_48%/42%_48%_52%_58%] bg-gradient-to-br from-[#1d3b2a] via-[#345c44] to-[#7c9a82] relative overflow-hidden shadow-inner">
-                <div className="absolute inset-0 border-r-2 border-[#c86d4b]/60 translate-x-4 rotate-12" />
-              </div>
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#cdd9c8] bg-[#eef2ec]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="ob-pebble" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#1d3b2a" />
+                  <stop offset="60%" stopColor="#2f5a42" />
+                  <stop offset="100%" stopColor="#6a8d73" />
+                </linearGradient>
+              </defs>
+              <rect width="320" height="180" fill="#eef2ec" />
+              <circle cx="290" cy="24" r="56" fill="#e1e9de" />
+              <path d="M 218 20 C 258 16 298 44 302 90 C 306 136 274 164 234 160 C 198 156 184 122 188 82 C 192 44 196 23 218 20 Z" fill="url(#ob-pebble)" />
+              <path d="M 214 142 Q 242 98 278 62" fill="none" stroke="#c86d4b" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M 244 100 Q 260 94 270 104" fill="none" stroke="#dce6d8" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.65" />
+              <path d="M 232 118 Q 218 106 218 92" fill="none" stroke="#dce6d8" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.65" />
+              <rect x="20" y="22" width="64" height="17" rx="8.5" fill="#d9e4d5" />
+              <text x="52" y="33.5" textAnchor="middle" fontSize="8.5" fontWeight="700" letterSpacing="1.2" fill="#1d3b2a" fontFamily="'DM Sans', sans-serif">ESG 2026</text>
+              <text x="20" y="68" fontSize="24" fontWeight="700" fill="#1d3b2a" fontFamily="'Playfair Display', Georgia, serif">Organic</text>
+              <text x="20" y="95" fontSize="24" fontWeight="700" fill="#1d3b2a" fontFamily="'Playfair Display', Georgia, serif">Botanical</text>
+              <rect x="20" y="106" width="38" height="2.5" rx="1.25" fill="#c86d4b" />
+              <text x="20" y="124" fontSize="9.5" fill="#466050" fontFamily="'DM Sans', sans-serif">Nature-positive strategy &amp;</text>
+              <text x="20" y="137" fontSize="9.5" fill="#466050" fontFamily="'DM Sans', sans-serif">calm editorial storytelling</text>
+              <circle cx="26" cy="158" r="5" fill="#1d3b2a" />
+              <circle cx="42" cy="158" r="5" fill="#c86d4b" />
+              <circle cx="58" cy="158" r="5" fill="#7c9a82" />
+            </svg>
           </div>
         )
 
-      // 0e. Pastel Bento: Soft Tinted Bento Tiles with Cobalt & Coral
+      // 0e. Pastel Bento: Crisp Modular Bento Tiles with Cobalt, Coral & Butter
       case 'pastel_bento':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3 select-none flex flex-col gap-1.5 overflow-hidden bg-[#fafbff] border border-[#dbe4ff] text-[#1e2959]">
-            <div className="grid grid-cols-12 gap-1.5 flex-1">
-              <div className="col-span-7 rounded-lg bg-[#e8eeff] p-2.5 flex flex-col justify-between">
-                <span className="text-[6px] font-bold uppercase tracking-wider text-[#3b5bdb]">STUDIO</span>
-                <h4
-                  className="text-[13px] font-extrabold leading-[1.05] text-[#1e2959]"
-                  style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', sans-serif" }}
-                >
-                  Pastel
-                  <br />
-                  <span className="text-[#3b5bdb]">Bento</span>
-                </h4>
-              </div>
-              <div className="col-span-5 rounded-xl bg-[#ffe6e2] flex items-center justify-center relative">
-                <div className="w-8 h-8 rounded-full bg-[#ff6b6b]" />
-                <div className="w-3.5 h-3.5 rounded-full bg-[#ffd166] -ml-2 -mt-5" />
-              </div>
-            </div>
-            <div className="h-5 rounded-lg bg-[#fff3d6] px-2.5 flex items-center justify-between">
-              <div className="h-1.5 w-16 rounded-full bg-[#3b5bdb]/35" />
-              <div className="flex gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#3b5bdb]" />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#ff6b6b]" />
-              </div>
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#dbe4ff] bg-[#fafbff]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <rect width="320" height="180" fill="#fafbff" />
+              <rect x="16" y="16" width="168" height="96" rx="14" fill="#e8eeff" />
+              <rect x="194" y="16" width="110" height="96" rx="18" fill="#ffe6e2" />
+              <rect x="16" y="122" width="192" height="42" rx="12" fill="#fff3d6" />
+              <rect x="218" y="122" width="86" height="42" rx="12" fill="#e6f7f1" />
+              <rect x="28" y="28" width="52" height="15" rx="7.5" fill="#ffffff" />
+              <text x="54" y="38" textAnchor="middle" fontSize="7.5" fontWeight="700" letterSpacing="1" fill="#3b5bdb" fontFamily="'DM Sans', sans-serif">STUDIO</text>
+              <text x="28" y="69" fontSize="22" fontWeight="800" fill="#1e2959" fontFamily="'Plus Jakarta Sans', 'DM Sans', sans-serif">Pastel</text>
+              <text x="28" y="94" fontSize="22" fontWeight="800" fill="#3b5bdb" fontFamily="'Plus Jakarta Sans', 'DM Sans', sans-serif">Bento</text>
+              <circle cx="249" cy="66" r="26" fill="#ff6b6b" />
+              <circle cx="266" cy="48" r="10" fill="#ffd166" />
+              <circle cx="232" cy="82" r="7" fill="#ffffff" fillOpacity="0.45" />
+              <text x="28" y="140" fontSize="8.5" fontWeight="700" fill="#8a5a00" fontFamily="'DM Sans', sans-serif">MODULAR LEARNING</text>
+              <rect x="28" y="148" width="112" height="5" rx="2.5" fill="#3b5bdb" fillOpacity="0.32" />
+              <text x="261" y="141" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0f6b52" fontFamily="'Plus Jakarta Sans', sans-serif">4.9★</text>
+              <text x="261" y="154" textAnchor="middle" fontSize="7.5" fontWeight="600" fill="#2c8a6e" fontFamily="'DM Sans', sans-serif">ENGAGEMENT</text>
+            </svg>
           </div>
         )
 
-      // 0f. Aurora SaaS: Crisp Light-Mode Indigo-Cyan Product Launch
+      // 0f. Aurora SaaS: Light-Mode Iridescent Indigo-Cyan Product Launch
       case 'aurora_saas':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2.5 items-center overflow-hidden bg-[#f9fafb] border border-[#e0e7ff] text-[#0f172a]">
-            <div className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full bg-[#6366f1]/20 blur-xl" />
-            <div className="col-span-7 flex flex-col justify-center space-y-1.5 relative z-10">
-              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full text-[6px] font-bold tracking-wider uppercase text-white bg-gradient-to-r from-[#4f46e5] to-[#06b6d4]">
-                AI LAUNCH
-              </span>
-              <h4
-                className="text-sm font-bold leading-[1.08] tracking-tight text-[#0f172a]"
-                style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}
-              >
-                Aurora
-                <br />
-                <span className="text-[#4f46e5]">SaaS Light</span>
-              </h4>
-              <div className="flex items-center gap-1 pt-0.5">
-                <span className="w-2 h-2 rounded-full bg-[#4f46e5]" />
-                <span className="w-2 h-2 rounded-full bg-[#06b6d4]" />
-                <span className="w-2 h-2 rounded-full bg-[#0f172a]" />
-              </div>
-            </div>
-            <div className="col-span-5 relative z-10 rounded-xl bg-white border border-[#c7d2fe] p-2 shadow-sm space-y-1.5">
-              <div className="h-7 rounded-md bg-gradient-to-br from-[#4f46e5] to-[#06b6d4]" />
-              <div className="h-1.5 w-3/4 rounded-full bg-[#cbd5e1]" />
-              <div className="h-1.5 w-full rounded-full bg-[#e2e8f0]" />
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#e0e7ff] bg-[#f9fafb]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="au-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#4f46e5" />
+                  <stop offset="100%" stopColor="#06b6d4" />
+                </linearGradient>
+                <radialGradient id="au-glow" cx="76%" cy="34%" r="48%">
+                  <stop offset="0%" stopColor="#6366f1" stopOpacity="0.28" />
+                  <stop offset="55%" stopColor="#06b6d4" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#f9fafb" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="320" height="180" fill="#f9fafb" />
+              <rect width="320" height="180" fill="url(#au-glow)" />
+              <rect x="20" y="22" width="68" height="18" rx="9" fill="url(#au-grad)" />
+              <text x="54" y="34" textAnchor="middle" fontSize="8" fontWeight="700" letterSpacing="1" fill="#ffffff" fontFamily="'Inter', sans-serif">AI LAUNCH</text>
+              <text x="20" y="68" fontSize="24" fontWeight="800" fill="#0f172a" fontFamily="'Space Grotesk', Inter, sans-serif">Aurora</text>
+              <text x="20" y="94" fontSize="24" fontWeight="800" fill="#4f46e5" fontFamily="'Space Grotesk', Inter, sans-serif">SaaS Light</text>
+              <text x="20" y="114" fontSize="9.5" fill="#475569" fontFamily="'Inter', sans-serif">Next-gen product launches</text>
+              <text x="20" y="127" fontSize="9.5" fill="#475569" fontFamily="'Inter', sans-serif">&amp; Series A pitch clarity</text>
+              <rect x="176" y="22" width="124" height="136" rx="14" fill="#ffffff" stroke="#c7d2fe" strokeWidth="1.5" />
+              <rect x="188" y="34" width="100" height="46" rx="9" fill="url(#au-grad)" />
+              <text x="200" y="55" fontSize="13" fontWeight="800" fill="#ffffff" fontFamily="'Space Grotesk', sans-serif">10x Faster</text>
+              <text x="200" y="69" fontSize="8.5" fill="#e0e7ff" fontFamily="'Inter', sans-serif">Automated AI Pipeline</text>
+              <rect x="188" y="92" width="68" height="7" rx="3.5" fill="#cbd5e1" />
+              <rect x="188" y="106" width="96" height="6" rx="3" fill="#e2e8f0" />
+              <rect x="188" y="124" width="46" height="22" rx="6" fill="#eef2ff" />
+              <text x="211" y="138" textAnchor="middle" fontSize="9" fontWeight="700" fill="#4f46e5" fontFamily="'Inter', sans-serif">$14M</text>
+              <rect x="242" y="124" width="46" height="22" rx="6" fill="#ecfeff" />
+              <text x="265" y="138" textAnchor="middle" fontSize="9" fontWeight="700" fill="#0891b2" fontFamily="'Inter', sans-serif">99.9%</text>
+              <circle cx="26" cy="156" r="5" fill="#4f46e5" />
+              <circle cx="42" cy="156" r="5" fill="#06b6d4" />
+              <circle cx="58" cy="156" r="5" fill="#0f172a" />
+            </svg>
           </div>
         )
 
-      // 0g. Broadsheet Press: Newsprint Masthead & Crimson Editorial Accent
+      // 0g. Broadsheet Press: Newsprint Masthead, Double Rule & Editorial Columns
       case 'broadsheet_press':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none flex flex-col justify-between overflow-hidden bg-[#f5f2ea] border border-[#d6cfc0] text-[#141414]">
-            <div>
-              <div className="border-t-2 border-[#141414] pt-[2px] border-b border-[#141414]/60 pb-1 flex items-center justify-between">
-                <span className="text-[6px] font-mono font-bold tracking-widest uppercase text-[#b91c1c]">
-                  SPECIAL REPORT · NO. 04
-                </span>
-              </div>
-              <h4
-                className="mt-1.5 text-sm font-bold leading-tight text-[#141414]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Broadsheet Press
-              </h4>
-            </div>
-            <div className="grid grid-cols-12 gap-2 items-center pt-1 border-t border-[#d6cfc0]">
-              <div className="col-span-5 h-10 bg-[#e5decb] border border-[#cfc6b2]" />
-              <div className="col-span-7 space-y-1">
-                <div className="h-1.5 w-full bg-[#141414]" />
-                <div className="h-1 w-5/6 bg-[#6b665c]" />
-                <div className="h-1 w-4/6 bg-[#b91c1c]" />
-              </div>
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#d6cfc0] bg-[#f5f2ea]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <rect width="320" height="180" fill="#f5f2ea" />
+              <line x1="18" y1="18" x2="302" y2="18" stroke="#141414" strokeWidth="2.4" />
+              <line x1="18" y1="23" x2="302" y2="23" stroke="#141414" strokeWidth="0.9" />
+              <text x="18" y="37" fontSize="8.5" fontWeight="700" letterSpacing="1.2" fill="#b91c1c" fontFamily="'JetBrains Mono', monospace">SPECIAL REPORT · NO. 04</text>
+              <text x="302" y="37" textAnchor="end" fontSize="8" fill="#57534e" fontFamily="'JetBrains Mono', monospace">VOL. XII</text>
+              <text x="18" y="67" fontSize="24" fontWeight="700" fill="#141414" fontFamily="'Playfair Display', Georgia, serif">Broadsheet Press</text>
+              <line x1="18" y1="78" x2="302" y2="78" stroke="#cfc8b8" strokeWidth="1.2" />
+              <rect x="18" y="88" width="124" height="72" fill="#e6dfd0" stroke="#cbc2af" strokeWidth="1" />
+              <rect x="30" y="102" width="100" height="24" fill="#d5cbb6" />
+              <rect x="30" y="134" width="64" height="6" fill="#141414" fillOpacity="0.65" />
+              <rect x="30" y="145" width="82" height="4" fill="#78716c" fillOpacity="0.6" />
+              <text x="156" y="100" fontSize="11" fontWeight="700" fill="#141414" fontFamily="'Playfair Display', Georgia, serif">Investigative Brief</text>
+              <rect x="156" y="109" width="144" height="5" rx="1" fill="#292524" />
+              <rect x="156" y="119" width="132" height="4.5" rx="1" fill="#78716c" />
+              <rect x="156" y="128" width="138" height="4.5" rx="1" fill="#78716c" />
+              <rect x="156" y="137" width="104" height="4.5" rx="1" fill="#78716c" />
+              <rect x="156" y="150" width="54" height="10" rx="2" fill="#b91c1c" />
+              <text x="183" y="157.5" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#ffffff" fontFamily="'Inter', sans-serif">READ BRIEF</text>
+            </svg>
           </div>
         )
 
-      // 0h. Espresso & Chrome: Dark Roasted Espresso, Caramel & Hairlines
+      // 0h. Espresso & Chrome: Dark Roasted Espresso, Caramel & Brushed Cream Hairlines
       case 'espresso_chrome':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none flex flex-col justify-between overflow-hidden bg-[#1c1613] border border-[#42352e] text-[#f2ece6]">
-            <div className="flex items-center justify-between border-b border-[#e6dfd8]/25 pb-1">
-              <span className="text-[6px] font-mono tracking-[0.2em] uppercase text-[#c87d4b]">
-                ATELIER NO. 09
-              </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-[#c87d4b]" />
-            </div>
-            <div className="grid grid-cols-12 gap-2 items-center my-1">
-              <div className="col-span-7">
-                <h4
-                  className="text-sm font-semibold leading-[1.08] text-[#f2ece6]"
-                  style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                >
-                  Espresso &amp;
-                  <br />
-                  <span className="text-[#c87d4b]">Chrome</span>
-                </h4>
-              </div>
-              <div className="col-span-5 h-12 rounded-xl bg-[#29201c] border border-[#c87d4b]/60 flex items-center justify-center">
-                <div className="w-6 h-6 rounded-full bg-[#c87d4b]/80" />
-              </div>
-            </div>
-            <div className="border-t border-[#e6dfd8]/25 pt-1 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#e6dfd8]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#c87d4b]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#6b594e]" />
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#42352e] bg-[#1c1613]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="ec-glow" cx="76%" cy="52%" r="45%">
+                  <stop offset="0%" stopColor="#c87d4b" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#1c1613" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="320" height="180" fill="#1c1613" />
+              <rect width="320" height="180" fill="url(#ec-glow)" />
+              <line x1="20" y1="30" x2="300" y2="30" stroke="#e6dfd8" strokeWidth="0.9" strokeOpacity="0.38" />
+              <line x1="20" y1="150" x2="300" y2="150" stroke="#e6dfd8" strokeWidth="0.9" strokeOpacity="0.38" />
+              <text x="20" y="23" fontSize="8.5" fontWeight="600" letterSpacing="2" fill="#c87d4b" fontFamily="'JetBrains Mono', monospace">ATELIER NO. 09</text>
+              <text x="300" y="23" textAnchor="end" fontSize="8" fill="#b8aba0" fontFamily="'JetBrains Mono', monospace">2026</text>
+              <text x="20" y="74" fontSize="23" fontWeight="700" fill="#f2ece6" fontFamily="'Playfair Display', Georgia, serif">Espresso &amp;</text>
+              <text x="20" y="101" fontSize="23" fontWeight="700" fill="#c87d4b" fontFamily="'Playfair Display', Georgia, serif">Chrome</text>
+              <text x="20" y="121" fontSize="9.5" fill="#b8aba0" fontFamily="'Manrope', Inter, sans-serif">Boutique dark hospitality</text>
+              <text x="20" y="134" fontSize="9.5" fill="#b8aba0" fontFamily="'Manrope', Inter, sans-serif">&amp; executive brand craft</text>
+              <rect x="188" y="44" width="112" height="92" rx="22" fill="#29201c" stroke="#c87d4b" strokeWidth="1.4" />
+              <circle cx="244" cy="90" r="24" fill="#c87d4b" fillOpacity="0.82" />
+              <circle cx="244" cy="90" r="34" fill="none" stroke="#e6dfd8" strokeWidth="0.8" strokeOpacity="0.35" />
+              <circle cx="26" cy="164" r="4.5" fill="#f2ece6" />
+              <circle cx="40" cy="164" r="4.5" fill="#c87d4b" />
+              <circle cx="54" cy="164" r="4.5" fill="#6b594e" />
+              <text x="300" y="167" textAnchor="end" fontSize="8" fill="#9b8d82" fontFamily="'Manrope', sans-serif">09 FLAGSHIPS · 94% LOYALTY</text>
+            </svg>
           </div>
         )
 
-      // 0i. Kyoto Matcha: Wabi-Sabi Rice Paper, Oat Rail & Matcha Arch
+      // 0i. Kyoto Matcha: Wabi-Sabi Rice Paper, Oat Rail & Ceremonial Matcha Arch
       case 'kyoto_matcha':
         return (
-          <div className="relative aspect-video w-full rounded-xl select-none grid grid-cols-12 overflow-hidden bg-[#f4f1ea] border border-[#d8cfc1] text-[#2f2924]">
-            <div className="col-span-7 p-3.5 flex flex-col justify-between">
-              <span className="text-[6px] font-mono tracking-[0.18em] uppercase text-[#4a6b4e]">
-                01 / STILLNESS
-              </span>
-              <h4
-                className="text-sm font-semibold leading-[1.08] text-[#2f2924]"
-                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
-              >
-                Kyoto
-                <br />
-                <span className="text-[#4a6b4e]">Matcha</span>
-              </h4>
-              <div className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#4a6b4e]" />
-                <span className="w-2 h-2 rounded-full bg-[#2f2924]" />
-                <span className="w-2 h-2 rounded-full bg-[#d5cbb8]" />
-              </div>
-            </div>
-            <div className="col-span-5 bg-[#e6dfd3] border-l border-[#4a6b4e]/30 flex items-end justify-center pt-3 px-2.5">
-              <div className="w-full h-full rounded-t-full bg-gradient-to-b from-[#4a6b4e] to-[#2e4732] flex items-start justify-center pt-3">
-                <div className="w-4 h-4 rounded-full bg-[#d9e2d2]/35" />
-              </div>
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#d8cfc1] bg-[#f4f1ea]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="km-arch" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#4a6b4e" />
+                  <stop offset="100%" stopColor="#2c4630" />
+                </linearGradient>
+              </defs>
+              <rect width="320" height="180" fill="#f4f1ea" />
+              <rect x="184" y="0" width="136" height="180" fill="#e6dfd3" />
+              <line x1="184" y1="14" x2="184" y2="166" stroke="#4a6b4e" strokeWidth="1.1" strokeOpacity="0.45" />
+              <path d="M 206 164 V 68 A 46 46 0 0 1 298 68 V 164 Z" fill="url(#km-arch)" />
+              <circle cx="252" cy="76" r="18" fill="#d9e2d2" fillOpacity="0.32" />
+              <path d="M 218 148 Q 252 126 286 144 V 164 H 218 Z" fill="#1e3221" fillOpacity="0.45" />
+              <text x="20" y="34" fontSize="8.5" fontWeight="600" letterSpacing="1.6" fill="#4a6b4e" fontFamily="'JetBrains Mono', monospace">01 / STILLNESS</text>
+              <text x="20" y="72" fontSize="25" fontWeight="700" fill="#2f2924" fontFamily="'Fraunces', Georgia, serif">Kyoto</text>
+              <text x="20" y="100" fontSize="25" fontWeight="700" fill="#4a6b4e" fontFamily="'Fraunces', Georgia, serif">Matcha</text>
+              <text x="20" y="122" fontSize="9.5" fill="#6b6258" fontFamily="'DM Sans', sans-serif">Wabi-sabi rice paper &amp;</text>
+              <text x="20" y="135" fontSize="9.5" fill="#6b6258" fontFamily="'DM Sans', sans-serif">calm editorial balance</text>
+              <circle cx="26" cy="158" r="5" fill="#4a6b4e" />
+              <circle cx="42" cy="158" r="5" fill="#2f2924" />
+              <circle cx="58" cy="158" r="5" fill="#d5cbb8" />
+            </svg>
           </div>
         )
 
-      // 0j. Cloud Lilac: Dreamy Lavender Aura & Tall Studio Pill
+      // 0j. Cloud Lilac: Dreamy Lavender Aura, Periwinkle & Tall Studio Pill
       case 'cloud_lilac':
         return (
-          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2 items-center overflow-hidden bg-[#f5f2fc] border border-[#ddd6fe] text-[#1e1b4b]">
-            <div className="pointer-events-none absolute -top-6 right-2 w-24 h-24 rounded-full bg-[#a78bfa]/30 blur-xl" />
-            <div className="col-span-7 flex flex-col justify-center space-y-1.5 relative z-10">
-              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full bg-[#e4ddfb] text-[6px] font-bold tracking-wider uppercase text-[#5b46e8]">
-                STUDIO 26
-              </span>
-              <h4
-                className="text-sm font-bold leading-[1.08] text-[#1e1b4b]"
-                style={{ fontFamily: "'Syne', 'Space Grotesk', sans-serif" }}
-              >
-                Cloud
-                <br />
-                <span className="text-[#6d5dfc]">Lilac</span>
-              </h4>
-              <div className="flex items-center gap-1 pt-0.5">
-                <span className="w-2 h-2 rounded-full bg-[#6d5dfc]" />
-                <span className="w-2 h-2 rounded-full bg-[#f7b2a6]" />
-                <span className="w-2 h-2 rounded-full bg-[#c4b5fd]" />
-              </div>
-            </div>
-            <div className="col-span-5 h-full flex items-center justify-center relative z-10">
-              <div className="w-12 h-20 rounded-full bg-gradient-to-b from-[#6d5dfc] to-[#8b5cf6] flex items-start justify-center pt-3 shadow-sm">
-                <div className="w-5 h-5 rounded-full bg-[#f7b2a6]" />
-              </div>
-            </div>
+          <div className="relative aspect-video w-full rounded-xl overflow-hidden select-none border border-[#ddd6fe] bg-[#f5f2fc]">
+            <svg viewBox="0 0 320 180" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="cl-aura" cx="72%" cy="38%" r="54%">
+                  <stop offset="0%" stopColor="#a78bfa" stopOpacity="0.38" />
+                  <stop offset="55%" stopColor="#f7b2a6" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#f5f2fc" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="cl-pill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#6d5dfc" />
+                  <stop offset="100%" stopColor="#9370ff" />
+                </linearGradient>
+              </defs>
+              <rect width="320" height="180" fill="#f5f2fc" />
+              <rect width="320" height="180" fill="url(#cl-aura)" />
+              <rect x="208" y="20" width="90" height="140" rx="45" fill="url(#cl-pill)" />
+              <circle cx="253" cy="64" r="22" fill="#f7b2a6" />
+              <circle cx="253" cy="122" r="14" fill="#ffffff" fillOpacity="0.22" />
+              <rect x="20" y="22" width="70" height="18" rx="9" fill="#e4ddfb" />
+              <text x="55" y="34" textAnchor="middle" fontSize="8" fontWeight="700" letterSpacing="1.2" fill="#5b46e8" fontFamily="'DM Sans', sans-serif">STUDIO 26</text>
+              <text x="20" y="70" fontSize="25" fontWeight="800" fill="#1e1b4b" fontFamily="'Syne', 'Space Grotesk', sans-serif">Cloud</text>
+              <text x="20" y="98" fontSize="25" fontWeight="800" fill="#6d5dfc" fontFamily="'Syne', 'Space Grotesk', sans-serif">Lilac</text>
+              <text x="20" y="119" fontSize="9.5" fill="#4f4982" fontFamily="'DM Sans', sans-serif">Dreamy creator decks &amp;</text>
+              <text x="20" y="132" fontSize="9.5" fill="#4f4982" fontFamily="'DM Sans', sans-serif">modern brand identity</text>
+              <circle cx="26" cy="158" r="5" fill="#6d5dfc" />
+              <circle cx="42" cy="158" r="5" fill="#f7b2a6" />
+              <circle cx="58" cy="158" r="5" fill="#c4b5fd" />
+            </svg>
           </div>
         )
 
