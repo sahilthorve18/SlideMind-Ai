@@ -1,4 +1,6 @@
-import ModernTemplateCard from '../components/ModernTemplateCard'
+import LandingHero from '../components/landing/LandingHero'
+import TemplateShowcase from '../components/landing/TemplateShowcase'
+import SiteFooter from '../components/landing/SiteFooter'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -254,8 +256,8 @@ export default function Chat({
                 role: 'assistant',
                 content:
                   activeJob.kind === 'edit_presentation'
-                    ? 'Updating presentation with requested changes...'
-                    : 'Generating presentation...',
+                    ? 'Updating the presentation…'
+                    : 'Creating your presentation…',
                 job_id: activeJob.job_id,
                 kind: activeJob.kind,
                 generating: true,
@@ -314,8 +316,10 @@ export default function Chat({
       const initStyle = sessionStorage.getItem('initialStyle')
       const initDeepResearch = sessionStorage.getItem('initialDeepResearch') === '1'
       sessionStorage.removeItem('initialStyle')
+      const initDensity = sessionStorage.getItem('initialDensity') || undefined
       sessionStorage.removeItem('initialDeepResearch')
-      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch }, true)
+      sessionStorage.removeItem('initialDensity')
+      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity }, true)
     }
   }, [])
 
@@ -459,8 +463,8 @@ export default function Chat({
             content:
               res.reply ||
               (res.kind === 'edit_presentation'
-                ? 'Updating presentation with requested changes...'
-                : 'Generating your presentation...'),
+                ? 'Updating the presentation…'
+                : 'Creating your presentation…'),
             job_id: res.job_id,
             kind: res.kind || 'edit_presentation',
             generating: true,
@@ -582,17 +586,10 @@ export default function Chat({
         uploadFiles([...e.dataTransfer.files])
       }}
     >
-      {/* Ambient Under-Glow & Micro Dotted Canvas */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute -top-40 -left-40 w-[650px] h-[650px] bg-[#F28C28]/15 rounded-full blur-[180px]" />
-        <div className="absolute -top-40 -right-40 w-[650px] h-[650px] bg-[#DFA36D]/10 rounded-full blur-[190px]" />
-        <div className="absolute inset-0 grid-pattern opacity-60" />
-      </div>
-
       {/* Drag & Drop Upload Overlay */}
       {dragging && (
         <div className="fixed inset-6 z-50 flex flex-col items-center justify-center rounded-3xl bg-[#101114]/90 border-2 border-dashed border-[#F28C28] text-[#F28C28] backdrop-blur-xl">
-          <span className="material-symbols-outlined text-5xl mb-3 animate-bounce">upload_file</span>
+          <span className="material-symbols-outlined text-5xl mb-3">upload_file</span>
           <p className="text-xl font-headline-sm text-[#F4E6D3] font-medium">Drop documents or images here</p>
           <p className="mt-1 text-sm text-[#888A90]">Supported formats: PDF, DOCX, PPTX, TXT, PNG, JPG, WEBP</p>
         </div>
@@ -609,10 +606,11 @@ export default function Chat({
 
       {/* Main Viewport Container */}
       <div
-        className={`relative z-10 flex-1 pt-20 sm:pt-24 pb-16 max-w-7xl mx-auto px-4 sm:px-6 md:px-12 w-full transition-all duration-300 ${
-          sidebarOpen ? 'lg:pl-76' : ''
+        className={`relative z-10 flex flex-1 flex-col transition-[padding] duration-300 ease-out-expo ${
+          sidebarOpen ? 'lg:pl-[calc(var(--sidebar-w)+var(--sidebar-inset))]' : ''
         }`}
       >
+      <div className="mx-auto w-full max-w-7xl flex-1 px-4 pt-36 pb-16 sm:px-6 md:px-12 xl:pt-24">
         {(loadingConversation || authPending) && messages.length === 0 ? (
           <div className="max-w-4xl mx-auto space-y-6 pb-48 pt-6">
             <div className="flex flex-col items-start max-w-[88%] w-full">
@@ -628,7 +626,7 @@ export default function Chat({
                 <div className="flex items-center gap-2.5 text-[#C5C0B8]">
                   <div className="w-4 h-4 rounded-full border-2 border-[#F28C28] border-t-transparent animate-spin" />
                   <span className="font-mono text-xs uppercase tracking-wider text-[#888A90]">
-                    Loading conversation stream…
+                    Loading chat…
                   </span>
                 </div>
                 <div className="space-y-2.5 pt-1 animate-pulse">
@@ -714,19 +712,10 @@ export default function Chat({
           </div>
         ) : messages.length === 0 && !conversationId ? (
           <div>
-            {/* Hero Section */}
-            <section className="home-hero text-center max-w-5xl mx-auto mb-6 sm:mb-8">
-              <h1 className="font-display-xl text-display-xl-mobile md:text-display-xl text-[#F4E6D3] font-normal tracking-tighter leading-[1.1]">
-                Turn your ideas into<br />
-                <span className="italic font-display-xl text-[#F28C28]">extraordinary</span> presentations.
-              </h1>
-              <p className="font-headline-sm text-sm sm:text-base text-[#C5C0B8] max-w-2xl mx-auto font-normal tracking-normal mt-2">
-                Research deeply. Design intelligently. Present beautifully.
-              </p>
-            </section>
+            <LandingHero />
 
             {/* Central Prompt Composer */}
-            <section className="max-w-4xl mx-auto mb-6 sm:mb-8">
+            <section className="max-w-3xl mx-auto">
               {user && pendingConfirmation && (
                 <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl animate-in fade-in slide-in-from-bottom-2">
                   <div className="flex items-center gap-2 truncate pr-2">
@@ -792,32 +781,7 @@ export default function Chat({
               />
             </section>
 
-            {/* Editorial Spacing */}
-            <div className="h-4 sm:h-6" />
-
-            {/* Template Discovery Section */}
-            <section>
-              <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-2">
-                <h2 className="font-headline-md text-headline-md text-[#F4E6D3] font-normal tracking-tight">
-                  Explore creative directions
-                </h2>
-                <p className="font-body-md text-body-md text-[#888A90]">
-                  Curated architectural aesthetics for high-stakes narratives.
-                </p>
-              </div>
-
-              {/* 6 Modern Aesthetic Direction Cards (1 col mobile, 2 col tablet, 3 col desktop) */}
-              <div className="template-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-                {DESIGN_SYSTEMS.slice(0, 6).map((tmpl) => (
-                  <ModernTemplateCard
-                    key={tmpl.id}
-                    tmpl={tmpl}
-                    onInspect={onOpenTemplates}
-                    onUse={() => handleUseTemplateCard(tmpl)}
-                  />
-                ))}
-              </div>
-            </section>
+            <TemplateShowcase onOpenAll={onOpenTemplates} onUse={handleUseTemplateCard} />
           </div>
         ) : (
           /* Active Conversation Stream */
@@ -1050,12 +1014,11 @@ export default function Chat({
         {/* Fixed Docked Prompt Composer for Active Conversation / Loading State */}
         {(messages.length > 0 || Boolean(conversationId) || loadingConversation) && !signedOutOnConversation && !conversationError && (
           <div
-            className={`fixed bottom-6 left-1/2 w-[92%] max-w-4xl z-40 transition-all duration-300 ${
-              sidebarOpen
-                ? 'lg:left-[calc(50%+9.5rem)] -translate-x-1/2'
-                : '-translate-x-1/2'
+            className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-[#0E0F12] via-[#0E0F12]/85 to-transparent pt-10 pb-4 transition-[padding] duration-300 ease-out-expo sm:pb-6 ${
+              sidebarOpen ? 'lg:pl-[calc(var(--sidebar-w)+var(--sidebar-inset))]' : ''
             }`}
           >
+          <div className="pointer-events-auto mx-auto w-[92%] max-w-4xl">
             {user && pendingConfirmation && (
               <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl animate-in fade-in slide-in-from-bottom-2">
                 <div className="flex items-center gap-2 truncate pr-2">
@@ -1120,36 +1083,11 @@ export default function Chat({
               draft={draft}
             />
           </div>
+          </div>
         )}
 
-        {/* Minimal Editorial Footer - Only on Empty Hero Page */}
-        {!loadingConversation && !conversationError && !conversationId && messages.length === 0 && (
-          <footer className="border-t border-outline-variant/20 bg-surface-container-lowest text-primary py-8 mt-24">
-            <div className="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-2 md:px-6 w-full gap-4">
-              <div className="font-label-sm text-label-sm text-outline text-center md:text-left">
-                © 2025 SlideMind AI Studio. Architectural presentation intelligence. Model v4.2.
-              </div>
-              <div className="flex items-center gap-6 font-label-sm text-label-sm text-outline">
-                <a className="hover:text-on-surface transition-colors duration-200" href="#">
-                  Legal & Privacy
-                </a>
-                <a className="hover:text-on-surface transition-colors duration-200" href="#">
-                  System Telemetry
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setCommandPaletteOpen?.(true)}
-                  className="hover:text-[#F4E6D3] transition-colors duration-200 font-mono cursor-pointer"
-                >
-                  Shortcuts [⌘K]
-                </button>
-                <a className="hover:text-on-surface transition-colors duration-200" href="#">
-                  Documentation
-                </a>
-              </div>
-            </div>
-          </footer>
-        )}
+      </div>
+        {!loadingConversation && !conversationError && !conversationId && messages.length === 0 && <SiteFooter />}
       </div>
 
       {/* Citation Detail Modal */}

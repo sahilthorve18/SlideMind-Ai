@@ -93,7 +93,7 @@ export default function CommandPalette() {
       id: 'new-chat',
       category: 'Quick Actions',
       title: 'Start Fresh Conversation',
-      subtitle: 'Open an empty Studio workspace session',
+      subtitle: 'Start a new chat',
       icon: MessageSquare,
       badge: 'Chat',
       onSelect: () => {
@@ -106,7 +106,7 @@ export default function CommandPalette() {
       id: 'explore-templates',
       category: 'Navigation',
       title: 'Explore Creative Directions',
-      subtitle: 'Browse 9 curated architectural aesthetic systems',
+      subtitle: 'Browse all deck styles',
       icon: Layers,
       badge: 'View',
       onSelect: () => {

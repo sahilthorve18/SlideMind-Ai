@@ -103,7 +103,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
               <Settings size={18} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#F4E6D3]">Studio Settings</h2>
+              <h2 className="text-base font-bold text-[#F4E6D3]">Settings</h2>
               <p className="text-xs text-[#888A90]">Configure presentation design preferences and connected accounts</p>
             </div>
           </div>
@@ -229,7 +229,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#F4E6D3]">
                   <Cpu size={14} className="text-[#F28C28]" />
-                  <span>Intelligence Engine: Gemini 3.5 Flash Lite</span>
+                  <span>Model: Gemini 3.5 Flash Lite</span>
                 </div>
                 <p className="mt-1 text-xs text-[#888A90]">
                   Structured multi-turn tool calling, RAG embeddings with pgvector / SQLite, and automated visual enrichment.
@@ -274,7 +274,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                         : 'liquid-glass-btn-primary text-[#101114]'
                     }`}
                   >
-                    {googleBusy ? 'Processing...' : user?.google_connected ? 'Disconnect Google' : 'Connect Google Slides'}
+                    {googleBusy ? 'Working…' : user?.google_connected ? 'Disconnect Google' : 'Connect Google Slides'}
                   </button>
                 </div>
               </div>
@@ -359,7 +359,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                   </div>
                   <div className="text-xs text-[#888A90]">{user?.email}</div>
                   <span className="mt-1 inline-block rounded-md bg-[#F28C28]/15 border border-[#F28C28]/30 px-2 py-0.5 text-[10px] font-semibold text-[#F28C28]">
-                    {user?.email?.startsWith('guest_') ? 'Guest Explorer' : 'Studio Workspace'}
+                    {user?.email?.startsWith('guest_') ? 'Guest account' : 'Signed in'}
                   </span>
                 </div>
               </div>
@@ -407,7 +407,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                     className="flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.05] hover:bg-white/[0.1] px-3 py-1.5 text-xs text-[#F4E6D3] transition disabled:opacity-50 cursor-pointer"
                   >
                     <Download size={13} className="text-[#F28C28]" />
-                    <span>{exporting ? 'Exporting JSON...' : 'Download My Data (JSON)'}</span>
+                    <span>{exporting ? 'Exporting…' : 'Download my data (JSON)'}</span>
                   </button>
 
                   {!confirmDelete ? (
@@ -427,7 +427,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                         disabled={deleting}
                         className="rounded px-2 py-0.5 text-[11px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
                       >
-                        {deleting ? 'Erasing...' : 'Yes, Erase Everything'}
+                        {deleting ? 'Deleting…' : 'Yes, delete everything'}
                       </button>
                       <button
                         onClick={() => setConfirmDelete(false)}
@@ -463,7 +463,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
 
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#101114]/50 px-6 py-3">
-          <span className="text-[11px] text-[#888A90]">SlideMind Studio · v2.5</span>
+          <span className="text-[11px] text-[#888A90]">SlideMind AI</span>
           <button
             onClick={onClose}
             className="liquid-glass-btn-primary rounded-full px-5 py-2 text-xs font-semibold text-[#101114] cursor-pointer"
