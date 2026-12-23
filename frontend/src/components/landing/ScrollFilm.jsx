@@ -10,7 +10,7 @@ const STEPS = [
 ]
 
 /* Captions for the particle film. The section is tall and its content sticks, so scrolling plays the steps. */
-const ScrollFilm = forwardRef(function ScrollFilm(_, outerRef) {
+const ScrollFilm = forwardRef(function ScrollFilm({ captionClass = 'pt-28' }, outerRef) {
   const ref = useRef(null)
   useImperativeHandle(outerRef, () => ref.current)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
@@ -25,7 +25,7 @@ const ScrollFilm = forwardRef(function ScrollFilm(_, outerRef) {
 
   return (
     <section ref={ref} aria-label="How SlideMind makes a deck" className="relative mt-24 h-[440vh] sm:mt-32">
-      <div className="sticky top-0 flex h-screen items-start pt-28 sm:items-center sm:pt-0">
+      <div className={`sticky top-0 flex h-screen items-start sm:items-center sm:pt-0 ${captionClass}`}>
         <ol className="relative h-56 w-full sm:h-72 sm:w-[44%]">
           {STEPS.map((step, i) => {
             const on = i === active

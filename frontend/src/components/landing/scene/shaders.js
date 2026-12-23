@@ -73,6 +73,7 @@ void main() {
   gl_PointSize = base * (1.0 + blur * 1.7) * (DIST / depth) * uDpr;
 
   vec2 ndc = gl_Position.xy / gl_Position.w;
+  ndc.x -= uOffset.x * 3.0 / (uAspect * DIST); // the quiet zone follows the scene's centre
   float hero = 1.0 - smoothstep(0.0, 0.6, uStep);
   float clear = mix(1.0, mix(uAspect < 1.0 ? 0.1 : 0.16, 1.0, smoothstep(0.45, 0.95, length(ndc * vec2(uAspect < 1.0 ? 0.5 : 1.0, 0.95)))), hero);
   float twinkle = 0.75 + 0.25 * sin(uTime * (1.0 + seed.z * 2.0) + seed.x * 60.0);
