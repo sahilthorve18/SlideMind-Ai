@@ -64,7 +64,7 @@ export default function ChatSidebar({
   }
 
   const filtered = conversations.filter((c) =>
-    (c.title || 'Untitled conversation').toLowerCase().includes(search.toLowerCase())
+    (c.title || 'Untitled chat').toLowerCase().includes(search.toLowerCase())
   )
 
   const formatTimestamp = (isoString) => {
@@ -99,20 +99,12 @@ export default function ChatSidebar({
             exit={{ opacity: 0, scale: 0.85, x: -10 }}
             transition={{ duration: 0.2 }}
             onClick={onToggle}
-            title="Open Conversations (Old Chats)"
-            className="fixed left-5 top-24 z-40 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] hover:border-[#F28C28]/40 shadow-[0_8px_30px_rgb(0,0,0,0.4)] backdrop-blur-2xl text-[#F4E6D3] transition-all cursor-pointer group"
+            title="Show chats"
+            aria-label="Show chats"
+            className="fixed left-4 top-24 z-40 flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-white/[0.1] bg-[#15171B]/80 px-3 text-[13px] font-medium text-[#C9C4BB] backdrop-blur-md transition-colors hover:bg-[#1B1D22] hover:text-[#F4E6D3]"
           >
-            <span className="material-symbols-outlined text-[#F28C28] text-xl transition-transform duration-200 group-hover:scale-110">
-              history
-            </span>
-            <span className="text-xs font-label-md text-[#C5C0B8] group-hover:text-[#F4E6D3] tracking-wide">
-              Chats
-            </span>
-            {conversations.length > 0 && (
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-[#F28C28]/20 text-[#F28C28] border border-[#F28C28]/35 font-mono">
-                {conversations.length}
-              </span>
-            )}
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+            <span>Chats</span>
           </motion.button>
         )}
       </AnimatePresence>
@@ -135,27 +127,18 @@ export default function ChatSidebar({
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -320, opacity: 0 }}
               transition={{ type: 'spring', damping: 26, stiffness: 240 }}
-              className="fixed left-4 top-24 bottom-6 w-72 z-50 flex flex-col rounded-3xl bg-[#101114]/90 border border-white/[0.12] shadow-[0_20px_60px_rgba(0,0,0,0.8)] backdrop-blur-2xl overflow-hidden before:absolute before:inset-0 before:rounded-3xl before:bg-gradient-to-b before:from-white/[0.07] before:to-transparent before:pointer-events-none"
+              aria-label="Chats"
+              className="glass-panel fixed left-[var(--sidebar-inset)] top-24 bottom-6 z-50 flex w-[min(var(--sidebar-w),calc(100vw-2rem))] flex-col overflow-hidden !rounded-2xl"
             >
               {/* Header Bar */}
-              <div className="relative z-10 flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/[0.06]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#F28C28]/30 to-[#DFA36D]/20 border border-[#F28C28]/35 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[#F28C28] text-sm">
-                      chat_bubble
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-semibold text-[#F4E6D3] tracking-wide uppercase font-mono">
-                      Conversations
-                    </h3>
-                  </div>
-                </div>
+              <div className="flex items-center justify-between pl-4 pr-2.5 pt-3 pb-2">
+                <h3 className="text-sm font-semibold text-[#F4E6D3]">Chats</h3>
 
                 <button
                   onClick={onToggle}
-                  title="Collapse sidebar"
-                  className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center justify-center text-[#888A90] hover:text-[#F4E6D3] transition-colors cursor-pointer"
+                  title="Hide chats"
+                  aria-label="Hide chats"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#9A9BA1] transition-colors hover:bg-white/[0.07] hover:text-[#F4E6D3]"
                 >
                   <span className="material-symbols-outlined text-base">
                     dock_to_left
@@ -164,53 +147,44 @@ export default function ChatSidebar({
               </div>
 
               {/* Action Button: NEW CHAT */}
-              <div className="relative z-10 p-4 pb-3">
+              <div className="px-3 pb-3">
                 <button
                   onClick={onNewChat}
-                  className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl liquid-glass-btn-primary text-[#101114] font-semibold text-xs tracking-wide cursor-pointer group"
+                  className="liquid-glass-btn flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-[13px] font-medium"
                 >
-                  <span className="material-symbols-outlined text-[#101114] text-lg transition-transform duration-200 group-hover:rotate-90">
-                    add
-                  </span>
-                  <span>New Presentation Chat</span>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                  <span>New chat</span>
                 </button>
               </div>
 
               {/* Search Filter for Old Chats */}
               {conversations.length > 5 && (
-                <div className="relative z-10 px-4 pb-2">
+                <div className="px-3 pb-2">
                   <div className="relative flex items-center">
                     <span className="material-symbols-outlined absolute left-2.5 text-[#888A90] text-sm pointer-events-none">
                       search
                     </span>
                     <input
                       type="text"
-                      placeholder="Filter chats…"
+                      placeholder="Search chats"
+                      aria-label="Search chats"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      className="w-full rounded-xl bg-[#1E2026] border border-white/[0.10] pl-8 pr-3 py-1.5 text-xs text-[#F4E6D3] placeholder-[#888A90] focus:outline-none focus:border-[#F28C28] transition-colors"
+                      className="h-8 w-full rounded-lg border border-white/[0.08] bg-white/[0.03] pl-8 pr-3 text-[13px] text-[#F4E6D3] placeholder-[#9A9BA1] transition-colors focus:border-[#F28C28]/60 focus:outline-none"
                     />
                   </div>
                 </div>
               )}
 
               {/* Old Chats List */}
-              <div className="relative z-10 flex-1 px-3 py-2 overflow-y-auto space-y-1.5 custom-scrollbar">
-                <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#888A90]">
-                  <span>Recent Chats</span>
-                  <span>{filtered.length}</span>
-                </div>
-
+              <div className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
                 {loading && conversations.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-[#888A90] text-xs">
-                    <span className="material-symbols-outlined animate-spin text-[#F28C28] mb-2">
-                      autorenew
-                    </span>
-                    <span>Loading history…</span>
+                    <span>Loading chats…</span>
                   </div>
                 ) : filtered.length === 0 ? (
                   <div className="text-center py-10 px-3 text-[#888A90] text-xs">
-                    {search ? 'No matching chats found' : 'No previous conversations yet.'}
+                    {search ? 'No chats match that search.' : 'Your chats will appear here.'}
                   </div>
                 ) : (
                   filtered.map((c) => {
@@ -220,37 +194,31 @@ export default function ChatSidebar({
                     return (
                       <div
                         key={c.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-current={isActive ? 'true' : undefined}
                         onClick={() => handleSelectConversation(c.id)}
-                        className={`group relative flex items-center justify-between p-2.5 rounded-2xl border transition-all duration-200 cursor-pointer ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleSelectConversation(c.id)
+                          }
+                        }}
+                        className={`group relative flex cursor-pointer items-center justify-between rounded-lg py-2 pl-3 pr-1.5 transition-colors ${
                           isActive
-                            ? 'bg-white/[0.08] border-[#F28C28]/50 shadow-[0_4px_16px_rgba(242,140,40,0.20)] text-[#F4E6D3]'
-                            : 'bg-white/[0.02] hover:bg-white/[0.06] border-white/[0.05] hover:border-white/15 text-[#C5C0B8] hover:text-[#F4E6D3]'
+                            ? 'bg-white/[0.08] text-[#F4E6D3]'
+                            : 'text-[#C9C4BB] hover:bg-white/[0.05] hover:text-[#F4E6D3]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span
-                            className={`material-symbols-outlined text-base flex-shrink-0 ${
-                              isActive ? 'text-[#F28C28]' : 'text-[#888A90] group-hover:text-[#C5C0B8]'
-                            }`}
-                          >
-                            {c.active_presentation_id ? 'slideshow' : 'forum'}
-                          </span>
-
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium truncate leading-tight">
-                              {c.title || 'Untitled conversation'}
-                            </p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-[10px] text-[#888A90] font-mono">
-                                {formatTimestamp(c.updated_at)}
-                              </span>
-                              {c.active_presentation_id && (
-                                <span className="text-[9px] px-1 py-0.2 rounded bg-[#F28C28]/20 text-[#F28C28] border border-[#F28C28]/30 font-mono uppercase">
-                                  Deck
-                                </span>
-                              )}
-                            </div>
-                          </div>
+                        {isActive && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-[#F28C28]" />}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-medium leading-snug">
+                            {c.title || 'Untitled chat'}
+                          </p>
+                          <p className="tabular mt-0.5 text-xs text-[#9A9BA1]">
+                            {formatTimestamp(c.updated_at)}
+                            {c.active_presentation_id && ' · has a deck'}
+                          </p>
                         </div>
 
                         {/* Delete button on hover */}
@@ -258,7 +226,8 @@ export default function ChatSidebar({
                           onClick={(e) => handleDelete(e, c.id)}
                           disabled={isDeleting}
                           title="Delete chat"
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-red-500/20 text-[#888A90] hover:text-red-400 transition-all cursor-pointer ml-1 flex-shrink-0"
+                          aria-label="Delete chat"
+                          className="ml-1 flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md text-[#9A9BA1] opacity-0 transition-opacity hover:bg-red-500/15 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"
                         >
                           <span className="material-symbols-outlined text-sm">
                             {isDeleting ? 'autorenew' : 'delete'}
@@ -270,13 +239,6 @@ export default function ChatSidebar({
                 )}
               </div>
 
-              {/* Liquid Glass Footer Island */}
-              <div className="relative z-10 p-3 pt-2 border-t border-white/[0.06] bg-black/30 flex items-center justify-between text-[11px] text-[#888A90]">
-                <span className="font-mono">SlideMind Studio</span>
-                <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[#C5C0B8]">
-                  AI v4.2
-                </span>
-              </div>
             </motion.aside>
           </>
         )}

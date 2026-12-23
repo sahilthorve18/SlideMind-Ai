@@ -1,17 +1,5 @@
 import { useState } from 'react'
-import {
-  Sparkles,
-  Zap,
-  ArrowRight,
-  Eye,
-  Type,
-  X,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  Check,
-  Search,
-} from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { DESIGN_SYSTEMS, CATEGORIES } from '../services/designSystems'
 import SlideView from '../components/SlideView'
 import ModernTemplateCard from '../components/ModernTemplateCard'
@@ -44,7 +32,7 @@ export default function Templates({ onUseTemplate, onBack }) {
       },
     },
     {
-      title: 'Architectural Hierarchy & Systems',
+      title: 'How the layout is built',
       content: {
         layout: 'cards_hierarchy',
         cards: tmpl.sampleKpis.map((k, i) => ({
@@ -56,7 +44,7 @@ export default function Templates({ onUseTemplate, onBack }) {
       },
     },
     {
-      title: 'Verified Performance & Traction',
+      title: 'Numbers at a glance',
       content: {
         layout: 'stats_kpi',
         kpis: tmpl.sampleKpis,
@@ -64,34 +52,28 @@ export default function Templates({ onUseTemplate, onBack }) {
       },
     },
     {
-      title: 'Strategic Takeaway & Horizon',
+      title: 'The takeaway',
       content: {
         layout: 'quote_testimonial',
         quote: {
-          text: `“Applying ${tmpl.name} design philosophy establishes immediate visual authority and narrative conviction.”`,
-          author: 'SlideMind Creative Direction',
+          text: `“This is how a quote slide looks in ${tmpl.name}.”`,
+          author: 'Sample speaker',
           role: tmpl.tagline,
         },
-        bullets: [{ text: 'Final strategic alignment', source_ids: [] }],
+        bullets: [{ text: 'Closing point', source_ids: [] }],
       },
     },
   ]
 
   return (
-    <div className="home-shell relative min-h-screen overflow-y-auto text-on-surface p-3 sm:p-6 md:p-8 pt-20 sm:pt-28 md:pt-36">
+    <div className="home-shell relative min-h-screen text-on-surface px-4 pb-16 pt-6 sm:px-6 sm:pt-8 md:px-12">
       <div className="mx-auto max-w-7xl">
         {/* Studio Header */}
         <div className="mb-6 sm:mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-[#F4E6D3] shadow-xs backdrop-blur-md">
-              <Layers size={13} className="text-[#F28C28]" />
-              <span>Modern Presentation Architecture</span>
-            </div>
-            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#F4E6D3] md:text-3xl">
-              Explore Aesthetic Directions
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-[#888A90]">
-              Curated linear design systems, high-utility minimalism, and bold visual storytelling.
+            <h1 className="text-2xl font-semibold tracking-tight text-[#F4E6D3] md:text-3xl">Deck styles</h1>
+            <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-[#9A9BA1]">
+              {DESIGN_SYSTEMS.length} styles. Each one sets the type, colour and layout of the whole deck.
             </p>
           </div>
 
@@ -104,10 +86,11 @@ export default function Templates({ onUseTemplate, onBack }) {
               />
               <input
                 type="text"
-                placeholder="Search systems (Linear, Keynote, Stripe...)"
+                placeholder="Search styles"
+                aria-label="Search styles"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] py-2 pl-9 pr-4 text-xs font-medium text-[#F4E6D3] placeholder:text-[#888A90] focus:border-[#F28C28] focus:outline-hidden backdrop-blur-md transition-colors"
+                className="h-9 w-full rounded-lg border border-white/[0.1] bg-white/[0.04] pl-9 pr-4 text-sm text-[#F4E6D3] placeholder:text-[#9A9BA1] transition-colors focus:border-[#F28C28]/60 focus:outline-none"
               />
             </div>
           </div>
@@ -119,10 +102,11 @@ export default function Templates({ onUseTemplate, onBack }) {
             <button
               key={cat}
               onClick={() => setSelectedCat(cat)}
-              className={`shrink-0 rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              aria-pressed={selectedCat === cat}
+              className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-[13px] font-medium ${
                 selectedCat === cat
                   ? 'liquid-glass-pill-active'
-                  : 'liquid-glass-pill text-[#C5C0B8] hover:text-[#DFA36D]'
+                  : 'liquid-glass-pill'
               }`}
             >
               {cat}
@@ -161,15 +145,16 @@ export default function Templates({ onUseTemplate, onBack }) {
                 />
                 <div>
                   <h2 className="text-sm sm:text-base font-bold text-[#F4E6D3]">
-                    {previewTemplate.name} Design System
+                    {previewTemplate.name}
                   </h2>
-                  <p className="text-[11px] text-[#DFA36D]">
+                  <p className="text-xs text-[#9A9BA1]">
                     {previewTemplate.fonts} · {previewTemplate.category}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setPreviewTemplate(null)}
+                aria-label="Close preview"
                 className="rounded-lg p-1.5 text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] cursor-pointer transition-colors"
               >
                 <X size={18} />
@@ -202,12 +187,12 @@ export default function Templates({ onUseTemplate, onBack }) {
                       Slide {previewSlideIdx + 1} of 4:
                       <span className="ml-1 text-[#F4E6D3] font-semibold">
                         {previewSlideIdx === 0
-                          ? 'Hero Cover'
+                          ? 'Cover'
                           : previewSlideIdx === 1
-                          ? 'Structured Cards'
+                          ? 'Cards'
                           : previewSlideIdx === 2
-                          ? 'Metrics & Data'
-                          : 'Conclusion & Quote'}
+                          ? 'Metrics'
+                          : 'Quote'}
                       </span>
                     </span>
                     <button
@@ -224,6 +209,7 @@ export default function Templates({ onUseTemplate, onBack }) {
                     {[0, 1, 2, 3].map((idx) => (
                       <button
                         key={idx}
+                        aria-label={`Go to slide ${idx + 1}`}
                         onClick={() => setPreviewSlideIdx(idx)}
                         className={`h-2 rounded-full transition-all cursor-pointer ${
                           previewSlideIdx === idx
@@ -257,7 +243,7 @@ export default function Templates({ onUseTemplate, onBack }) {
                   }}
                   className="liquid-glass-btn-primary flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer"
                 >
-                  <Zap size={13} className="text-[#101114]" /> <span>Create Deck With This System</span>
+                  <span>Use this style</span>
                 </button>
               </div>
             </div>

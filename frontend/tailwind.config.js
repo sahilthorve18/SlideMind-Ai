@@ -70,6 +70,17 @@ export default {
           950: '#451a03',
         },
       },
+      spacing: {
+        4.5: '1.125rem',
+        76: '19rem',
+        92: '23rem',
+      },
+      borderRadius: {
+        xs: '0.125rem',
+      },
+      transitionTimingFunction: {
+        'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
       fontFamily: {
         'display-xl': ['"Bodoni Moda"', 'serif'],
         'display-lg': ['"Bodoni Moda"', 'serif'],

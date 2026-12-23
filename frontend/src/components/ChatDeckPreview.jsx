@@ -125,7 +125,7 @@ export default function ChatDeckPreview({
     return (
       <div className="my-4 flex items-center justify-center rounded-2xl border border-white/10 bg-white/[0.02] p-8 text-xs text-outline font-mono gap-2 backdrop-blur-md">
         <Loader2 size={16} className="animate-spin text-primary" />
-        <span>Rendering architectural slide canvas…</span>
+        <span>Loading slides…</span>
       </div>
     )
   }
@@ -150,7 +150,7 @@ export default function ChatDeckPreview({
           </div>
           <div className="min-w-0">
             <h4 className="font-medium text-sm text-white truncate max-w-xs md:max-w-md">
-              {data.title || 'Architectural Presentation'}
+              {data.title || 'Untitled presentation'}
             </h4>
             <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono">
               <span>{slides.length} slides</span>

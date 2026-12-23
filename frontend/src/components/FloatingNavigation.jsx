@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Menu, X, Sparkles, Layers, FileText, Settings, FolderOpen, ArrowRight } from 'lucide-react'
+import { Menu, X, Sparkles, Layers, FileText, Settings, FolderOpen } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
 export default function FloatingNavigation({
@@ -64,8 +64,8 @@ export default function FloatingNavigation({
           onClick={() => handleNav('home')}
           className="flex items-center gap-2.5 group text-left cursor-pointer"
         >
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-white/20 bg-white/[0.06] flex items-center justify-center transition-all duration-300 group-hover:border-[#F28C28]/60 group-hover:bg-[#F28C28]/12 group-hover:scale-105 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
-            <span className="material-symbols-outlined text-[#F4E6D3] text-sm sm:text-base group-hover:text-[#F28C28] transition-colors" data-icon="deployed_code">
+          <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.05] sm:h-8 sm:w-8">
+            <span className="material-symbols-outlined text-[#F4E6D3] text-sm sm:text-base" data-icon="deployed_code">
               deployed_code
             </span>
           </div>
@@ -77,7 +77,8 @@ export default function FloatingNavigation({
         {/* Desktop Middle Navigation Cluster with Luxury Spring Sliding Capsule */}
         <nav
           onMouseLeave={() => setHoveredTab(null)}
-          className="hidden md:flex items-center gap-1 bg-white/[0.03] border border-white/[0.09] rounded-full p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.35),0_4px_16px_rgba(0,0,0,0.2)] relative"
+          aria-label="Main"
+          className="relative hidden items-center gap-0.5 md:flex"
         >
           {navItems.map((item) => {
             const Icon = item.icon
@@ -89,7 +90,8 @@ export default function FloatingNavigation({
                 key={item.id}
                 onClick={item.onClick}
                 onMouseEnter={() => setHoveredTab(item.id)}
-                className={`group relative px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 select-none z-10 ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`group relative z-10 flex cursor-pointer select-none items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
                   isActive
                     ? 'text-[#F4E6D3] font-semibold'
                     : isHovered
@@ -101,7 +103,7 @@ export default function FloatingNavigation({
                 {isActive && (
                   <motion.div
                     layoutId="nav-active-capsule"
-                    className="absolute inset-0 rounded-full bg-[#F28C28]/18 border border-[#F28C28]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_0_16px_rgba(242,140,40,0.28)] z-[-1]"
+                    className="absolute inset-0 z-[-1] rounded-full border border-white/[0.12] bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -110,7 +112,7 @@ export default function FloatingNavigation({
                 {isHovered && !isActive && (
                   <motion.div
                     layoutId="nav-hover-capsule"
-                    className="absolute inset-0 rounded-full bg-white/[0.08] border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_16px_rgba(0,0,0,0.35),0_0_12px_rgba(242,140,40,0.12)] backdrop-blur-md z-[-1]"
+                    className="absolute inset-0 z-[-1] rounded-full bg-white/[0.05]"
                     transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                   />
                 )}
@@ -118,23 +120,13 @@ export default function FloatingNavigation({
                 {/* Micro Icon with Dynamic Hover Physics */}
                 <Icon
                   size={13}
-                  className={`transition-all duration-200 ${
-                    isActive
-                      ? 'text-[#F28C28] scale-105'
-                      : isHovered
-                      ? 'text-[#F28C28] scale-115 rotate-3 drop-shadow-[0_0_8px_rgba(242,140,40,0.6)]'
-                      : 'text-[#888A90] group-hover:text-[#DFA36D]'
-                  }`}
+                  className={isActive ? 'text-[#F28C28]' : 'text-[#9A9BA1] transition-colors group-hover:text-[#C9C4BB]'}
                 />
 
                 <span className="relative tracking-tight font-medium">
                   {item.label}
                 </span>
 
-                {/* Active Indicator Dot */}
-                {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#F28C28] shadow-[0_0_8px_#F28C28] animate-pulse" />
-                )}
               </button>
             )
           })}
@@ -144,11 +136,12 @@ export default function FloatingNavigation({
         <div className="flex items-center gap-2 sm:gap-3">
           {user ? (
             <>
-              {/* Google Slides Live Status Badge (Desktop) */}
-              <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.1] text-[#C5C0B8] text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] animate-pulse" />
-                <span>{user?.google_connected ? 'Google Slides Synced' : 'Google Slides Connected'}</span>
-              </div>
+              {user?.google_connected && (
+                <div className="hidden items-center gap-2 text-xs text-[#9A9BA1] lg:flex">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span>Google Slides connected</span>
+                </div>
+              )}
 
               {/* Guest Upgrade / Sign In CTA */}
               {user?.email?.startsWith('guest_') && (
@@ -163,7 +156,7 @@ export default function FloatingNavigation({
               <button
                 onClick={onOpenSettings}
                 aria-label="Settings"
-                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full flex items-center justify-center border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.1] hover:border-white/25 transition-all duration-200 text-[#C5C0B8] hover:text-[#F4E6D3] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#C9C4BB] transition-colors hover:bg-white/[0.08] hover:text-[#F4E6D3]"
               >
                 <span className="material-symbols-outlined text-base sm:text-lg" data-icon="tune">
                   tune
@@ -176,7 +169,7 @@ export default function FloatingNavigation({
                 className="relative cursor-pointer"
                 title={user?.email || 'Profile'}
               >
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden border border-white/25 ring-1 ring-[#F28C28]/25 bg-white/[0.08] flex items-center justify-center text-xs font-medium text-[#F4E6D3] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+                <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border border-white/[0.16] bg-white/[0.08] text-xs font-medium text-[#F4E6D3] sm:h-8 sm:w-8">
                   {(user?.name || user?.email || 'U')[0].toUpperCase()}
                 </div>
               </div>
@@ -209,64 +202,38 @@ export default function FloatingNavigation({
         </div>
       </div>
 
-      {/* Mobile Drawer Dropdown */}
+      {/* Mobile menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden mt-2 rounded-2xl liquid-glass-popover p-3 shadow-2xl animate-in fade-in slide-in-from-top-3 duration-200">
-          <nav className="flex flex-col gap-1.5">
+        <div className="liquid-glass-popover mt-2 p-2 md:hidden">
+          <nav aria-label="Main" className="flex flex-col gap-0.5">
             {navItems.map((item) => {
               const Icon = item.icon
-              const isActive = item.active
-
               return (
                 <button
                   key={item.id}
+                  aria-current={item.active ? 'page' : undefined}
                   onClick={() => {
                     setMobileMenuOpen(false)
                     item.onClick()
                   }}
-                  className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer ${
-                    isActive
-                      ? 'bg-[#F28C28]/16 border border-[#F28C28]/40 text-[#F4E6D3] font-semibold shadow-[0_0_12px_rgba(242,140,40,0.2)]'
-                      : 'text-[#C5C0B8] border border-transparent hover:border-white/[0.12] hover:bg-white/[0.06] hover:text-[#F4E6D3] hover:translate-x-1'
+                  className={`flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-[15px] font-medium transition-colors ${
+                    item.active ? 'bg-white/[0.08] text-[#F4E6D3]' : 'text-[#C9C4BB] hover:bg-white/[0.05] hover:text-[#F4E6D3]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <span
-                      className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-all ${
-                        isActive
-                          ? 'bg-[#F28C28]/20 border-[#F28C28]/50 text-[#F28C28]'
-                          : 'bg-white/[0.04] border-white/[0.08] text-[#888A90] group-hover:bg-[#F28C28]/15 group-hover:border-[#F28C28]/40 group-hover:text-[#F28C28]'
-                      }`}
-                    >
-                      <Icon size={14} />
-                    </span>
-                    <span className="tracking-tight">{item.label}</span>
-                  </span>
-                  <ArrowRight
-                    size={14}
-                    className="opacity-40 group-hover:opacity-100 group-hover:text-[#F28C28] group-hover:translate-x-0.5 transition-all"
-                  />
+                  <Icon size={16} className={item.active ? 'text-[#F28C28]' : 'text-[#9A9BA1]'} />
+                  <span>{item.label}</span>
                 </button>
               )
             })}
-
             <button
               onClick={() => {
                 setMobileMenuOpen(false)
                 onOpenSettings?.()
               }}
-              className="group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#C5C0B8] border border-transparent hover:border-white/[0.12] hover:bg-white/[0.06] hover:text-[#F4E6D3] hover:translate-x-1 transition-all cursor-pointer mt-1 pt-2 border-t border-white/[0.08]"
+              className="mt-1 flex h-11 cursor-pointer items-center gap-3 rounded-lg border-t border-white/[0.07] px-3 text-[15px] font-medium text-[#C9C4BB] transition-colors hover:bg-white/[0.05] hover:text-[#F4E6D3]"
             >
-              <span className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#888A90] group-hover:bg-[#F28C28]/15 group-hover:border-[#F28C28]/40 group-hover:text-[#F28C28] transition-all">
-                  <Settings size={14} />
-                </span>
-                <span>Preferences & Google Auth</span>
-              </span>
-              <ArrowRight
-                size={14}
-                className="opacity-40 group-hover:opacity-100 group-hover:text-[#F28C28] group-hover:translate-x-0.5 transition-all"
-              />
+              <Settings size={16} className="text-[#9A9BA1]" />
+              <span>Settings</span>
             </button>
           </nav>
         </div>

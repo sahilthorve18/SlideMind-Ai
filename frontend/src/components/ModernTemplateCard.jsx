@@ -1,30 +1,32 @@
-import { useState, useRef } from 'react'
-import { Eye, Zap, ArrowRight, Sparkles } from 'lucide-react'
+import { useRef } from 'react'
+import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion'
+import { ArrowRight } from 'lucide-react'
+import { spring } from '../motion/tokens'
+
+const MAX_TILT = 3.5
 
 /**
- * ModernTemplateCard: Renders an authentically distinct, highly polished 16:9 visual preview
- * for each individual design system. Includes a luxury 3D interactive spotlight, ambient halo bloom,
- * specular gleam sweep, and floating frosted action capsule on hover.
+ * ModernTemplateCard: a 16:9 preview drawn in each deck style, on a card that tilts
+ * a few degrees toward the cursor. The tilt runs on motion values, so it never re-renders React.
  */
 export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0, tiltX: 0, tiltY: 0, isHovered: false })
   const cardRef = useRef(null)
+  const reduceMotion = useReducedMotion()
+  const rotateX = useSpring(useMotionValue(0), spring.smooth)
+  const rotateY = useSpring(useMotionValue(0), spring.smooth)
 
   const handleMouseMove = (e) => {
-    if (!cardRef.current) return
+    if (reduceMotion || !cardRef.current) return
     const rect = cardRef.current.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    const centerX = rect.width / 2
-    const centerY = rect.height / 2
-    // Smooth micro tilt: max 3.5 degrees
-    const tiltX = Math.max(-3.5, Math.min(3.5, ((y - centerY) / centerY) * -3.5))
-    const tiltY = Math.max(-3.5, Math.min(3.5, ((x - centerX) / centerX) * 3.5))
-    setMousePos({ x, y, tiltX, tiltY, isHovered: true })
+    const px = (e.clientX - rect.left) / rect.width - 0.5
+    const py = (e.clientY - rect.top) / rect.height - 0.5
+    rotateX.set(-py * 2 * MAX_TILT)
+    rotateY.set(px * 2 * MAX_TILT)
   }
 
   const handleMouseLeave = () => {
-    setMousePos({ x: 0, y: 0, tiltX: 0, tiltY: 0, isHovered: false })
+    rotateX.set(0)
+    rotateY.set(0)
   }
   // Render bespoke 16:9 canvas per design system
   const renderBespokeCanvas = () => {
@@ -834,175 +836,60 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
   }
 
   return (
-    <article
+    <motion.article
       ref={cardRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      style={{
-        transform: mousePos.isHovered
-          ? `perspective(1000px) rotateX(${mousePos.tiltX.toFixed(2)}deg) rotateY(${mousePos.tiltY.toFixed(2)}deg) translateY(-8px)`
-          : 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0px)',
-        transition: mousePos.isHovered
-          ? 'transform 0.15s ease-out, box-shadow 0.3s ease, border-color 0.3s ease'
-          : 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.5s ease, border-color 0.5s ease',
-      }}
-      className="group relative flex flex-col justify-between overflow-hidden liquid-glass-card rounded-2xl p-4 sm:p-5 select-none transition-all duration-300 hover:shadow-[0_24px_50px_-12px_rgba(0,0,0,0.85),0_0_40px_-10px_rgba(242,140,40,0.18)] hover:border-[#F28C28]/40"
+      style={{ rotateX, rotateY, transformPerspective: 1000 }}
+      className="liquid-glass-card group flex flex-col overflow-hidden p-3 select-none"
     >
-      {/* 1. Ambient Accent Bloom behind/around the card */}
-      <div
-        className="pointer-events-none absolute -inset-2 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700 blur-2xl z-0"
-        style={{
-          background: `radial-gradient(circle at 50% 25%, ${tmpl.accent || '#F28C28'}22 0%, transparent 70%)`,
-        }}
-      />
-
-      {/* 2. Interactive Radial Cursor Spotlight across glass surface */}
-      {mousePos.isHovered && (
-        <div
-          className="pointer-events-none absolute -inset-px rounded-2xl z-10 transition-opacity duration-200"
-          style={{
-            background: `radial-gradient(360px circle at ${mousePos.x}px ${mousePos.y}px, rgba(255, 255, 255, 0.08), transparent 70%)`,
-          }}
-        />
-      )}
-
-      {/* 3. Razor-thin Border Spotlight Highlight */}
-      {mousePos.isHovered && (
-        <div
-          className="pointer-events-none absolute -inset-px rounded-2xl z-10"
-          style={{
-            background: `radial-gradient(220px circle at ${mousePos.x}px ${mousePos.y}px, ${tmpl.accent || '#F28C28'}70, transparent 70%)`,
-            mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-            WebkitMaskComposite: 'xor',
-            maskComposite: 'exclude',
-            padding: '1px',
-          }}
-        />
-      )}
-
-      {/* 4. Top Rim Specular Line */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 group-hover:via-[#F28C28]/90 to-transparent transition-all duration-500 z-20" />
-
-      {/* Main Content Area */}
-      <div className="relative z-10">
-        {/* Top: Bespoke 16:9 Canvas */}
-        <div
-          onClick={() => onInspect?.(tmpl)}
-          className="relative mb-4 cursor-pointer overflow-hidden rounded-xl shadow-md border border-white/[0.08] group-hover:border-white/[0.22] transition-all duration-500 group-hover:shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
-        >
-          {/* Canvas container with micro scale */}
-          <div className="transition-transform duration-500 ease-out group-hover:scale-[1.025]">
-            {renderBespokeCanvas()}
-          </div>
-
-          {/* Diagonal Light Gleam Sweep on Hover */}
-          <div className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden rounded-xl">
-            <div className="absolute -inset-full top-0 block -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.12] to-transparent group-hover:animate-card-gleam" />
-          </div>
-
-          {/* Quick 16:9 Studio Tag in Top Right */}
-          <div className="pointer-events-none absolute top-2.5 right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-all duration-300 scale-90 group-hover:scale-100 bg-[#101114]/85 backdrop-blur-md border border-white/20 text-[#F4E6D3] px-2 py-0.5 rounded-full text-[9px] font-mono tracking-wider uppercase flex items-center gap-1 shadow-lg">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F28C28] animate-pulse" />
-            <span>16:9 Studio</span>
-          </div>
-
-          {/* Subtle bottom gradient vignette for button contrast (keeps design fully visible!) */}
-          <div className="pointer-events-none absolute inset-0 z-15 bg-gradient-to-t from-[#101114]/85 via-[#101114]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl" />
-
-          {/* Floating Glass Action Capsule */}
-          <div className="absolute inset-x-0 bottom-2.5 z-20 flex items-center justify-center p-1 pointer-events-none">
-            <div className="flex items-center gap-2 bg-[#17191E]/95 border border-white/[0.18] p-1.5 rounded-full shadow-[0_12px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-300 ease-out">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onInspect?.(tmpl)
-                }}
-                className="flex items-center gap-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/[0.12] px-3.5 py-1.5 text-xs font-semibold text-[#F4E6D3] transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
-              >
-                <Eye size={13} className="text-[#DFA36D]" />
-                <span>Inspect</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onUse?.(tmpl)
-                }}
-                className="flex items-center gap-1.5 rounded-full bg-[#F28C28] hover:bg-[#ff9a3c] px-3.5 py-1.5 text-xs font-bold text-[#101114] shadow-[0_0_16px_rgba(242,140,40,0.45)] hover:shadow-[0_0_24px_rgba(242,140,40,0.7)] transition-all hover:scale-105 active:scale-95 cursor-pointer"
-              >
-                <Zap size={13} />
-                <span>Use System</span>
-              </button>
-            </div>
-          </div>
+      <button
+        type="button"
+        onClick={() => onInspect?.(tmpl)}
+        aria-label={`Preview the ${tmpl.name} style`}
+        className="block w-full cursor-pointer overflow-hidden rounded-xl border border-white/[0.08] text-left"
+      >
+        <div className="transition-transform duration-500 ease-out-expo group-hover:scale-[1.02]">
+          {renderBespokeCanvas()}
         </div>
+      </button>
 
-        {/* Metadata Details */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm sm:text-base font-bold text-[#F4E6D3] group-hover:text-white transition-colors tracking-tight">
-              {tmpl.name}
-            </h3>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#DFA36D] px-2 py-0.5 rounded-md border border-white/[0.08] bg-white/[0.03] group-hover:border-[#F28C28]/35 group-hover:text-[#F28C28] transition-colors">
-              {tmpl.category}
-            </span>
-          </div>
+      <div className="flex flex-1 flex-col px-2 pt-4 pb-1.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-base font-semibold tracking-tight text-[#F4E6D3]">{tmpl.name}</h3>
+          <span className="shrink-0 text-xs text-[#9A9BA1]">{tmpl.category}</span>
+        </div>
+        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[#9A9BA1]">{tmpl.tagline}</p>
 
-          <p className="line-clamp-2 text-xs text-[#888A90] group-hover:text-[#C5C0B8] transition-colors leading-relaxed">
-            {tmpl.tagline}
-          </p>
-
-          {/* Feature Badges */}
-          <div className="mt-3 flex flex-wrap gap-1.5 pt-1">
-            {tmpl.features.slice(0, 3).map((f, i) => (
+        <div className="mt-auto flex items-center justify-between pt-4">
+          <div className="flex items-center -space-x-1" aria-hidden="true">
+            {[tmpl.bg, tmpl.cardBg, tmpl.accent].map((c, i) => (
               <span
                 key={i}
-                className="rounded-md border border-white/[0.08] group-hover:border-white/[0.18] bg-white/[0.03] group-hover:bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#C5C0B8] group-hover:text-[#F4E6D3] transition-all"
-              >
-                {f}
-              </span>
+                className="h-4 w-4 rounded-full border border-white/25"
+                style={{ backgroundColor: c }}
+              />
             ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onInspect?.(tmpl)}
+              className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-[#C9C4BB] transition-colors hover:bg-white/[0.06] hover:text-[#F4E6D3]"
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => onUse?.(tmpl)}
+              className="group/btn flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-[#F28C28] transition-colors hover:bg-[#F28C28]/10"
+            >
+              <span>Use style</span>
+              <ArrowRight size={14} className="transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+            </button>
           </div>
         </div>
       </div>
-
-      {/* Footer Swatches & Actions */}
-      <div className="relative z-10 mt-4 flex items-center justify-between border-t border-white/[0.08] group-hover:border-white/[0.16] transition-colors pt-3">
-        {/* Color Palette Swatches */}
-        <div className="flex items-center gap-1.5">
-          {[tmpl.bg, tmpl.cardBg, tmpl.accent].map((c, i) => (
-            <div
-              key={i}
-              className="h-4 w-4 rounded-full border border-white/20 shadow-xs transition-all duration-200 group-hover:scale-110 hover:scale-135 hover:ring-2 hover:ring-white/50 cursor-pointer"
-              style={{ backgroundColor: c }}
-              title={`Palette hex: ${c}`}
-            />
-          ))}
-          <span className="text-[10px] font-mono text-[#888A90] ml-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
-            Palette
-          </span>
-        </div>
-
-        {/* Quick Footer Links */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => onInspect?.(tmpl)}
-            className="text-xs font-medium text-[#C5C0B8] hover:text-[#F4E6D3] transition-colors cursor-pointer"
-          >
-            Inspect
-          </button>
-          <button
-            onClick={() => onUse?.(tmpl)}
-            className="group/btn flex items-center gap-1 text-xs font-semibold text-[#F28C28] hover:text-[#ff9a3c] transition-colors cursor-pointer"
-          >
-            <span>Use</span>
-            <ArrowRight size={13} className="transition-transform duration-200 group-hover/btn:translate-x-1" />
-          </button>
-        </div>
-      </div>
-    </article>
+    </motion.article>
   )
 }
