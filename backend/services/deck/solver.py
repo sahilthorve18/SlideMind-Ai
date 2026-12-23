@@ -100,6 +100,18 @@ def r_headline(c, b, r):
         text(c, x, y + h - 0.55, w, 0.4, b["sub"], 14, t.muted)
 
 
+def _one_line_size(s, w, max_size, min_size, serif, h=None):
+    """Largest size at which `s` fits on ONE line of width w (and height h). Big numbers must never wrap."""
+    size = float(max_size)
+    if h:
+        size = min(size, h * 72.0 / 1.2)
+    # 12% safety margin: digits and capitals run wider than the average glyph the estimate is based on,
+    # and a number that wraps collides with its label
+    while size > min_size and F.text_width_in(s, size, True, serif) > w * 0.88:
+        size -= 1
+    return max(size, float(min_size))
+
+
 def r_stat_row(c, b, r):
     x, y, w, h = r
     t = c.t
@@ -107,33 +119,46 @@ def r_stat_row(c, b, r):
     n = len(items)
     gap = 0.3 * t.comp.gap
     cw = (w - gap * (n - 1)) / n
-    if cw < 2.6:  # narrow area: stack the stats as rows (big value left, label right)
-        rh = min((h - gap * (n - 1)) / n, 1.8)
+    if cw < 2.6:  # narrow area: one stat per row, the number large on top and its label beneath
+        rh = min((h - gap * (n - 1)) / n, 1.9)
         oy = y + (h - (rh * n + gap * (n - 1))) / 2
+        pad = 0.22
+        iw = w - 2 * pad
+        vh = min(0.85, rh * 0.5)
+        # one shared value size, so the column of numbers reads as a set
+        vsize = min(_one_line_size(it["value"], iw, 48, 22, t.title_serif, vh) for it in items)
         for i, it in enumerate(items):
             ry = oy + i * (rh + gap)
             tc, mc, pad = card(c, x, ry, w, rh)
             vc = tc if t.comp.card_style == "accent" else t.accent
-            vw = w * 0.38
-            vsize, _, _ = F.fit(it["value"], vw - pad, rh - 0.2, 54, 32, True, t.title_serif)
-            text(c, x + pad, ry, vw - pad, rh, it["value"], vsize, vc, True, font=t.font_title, valign="m")
-            lw_ = w - vw - pad
-            used = fit_text(c, x + vw, ry + 0.12, lw_, rh * 0.5, it["label"], 20, 18, tc, True, valign="b" if it.get("note") else "m")
-            if it.get("note"):
-                fit_text(c, x + vw, ry + 0.12 + rh * 0.5 + 0.04, lw_, rh * 0.5 - 0.2, it["note"], 16, 14, mc)
+            text(c, x + pad, ry + 0.1, iw, vh, it["value"], vsize, vc, True, font=t.font_title, valign="m")
+            ly = ry + 0.1 + vh + 0.02
+            room = ry + rh - 0.1 - ly
+            has_note = bool(it.get("note")) and room >= 0.8
+            used = fit_text(c, x + pad, ly, iw, max(room * (0.55 if has_note else 1.0), 0.26), it["label"], 18, 13, tc, True)
+            if has_note:
+                ny = ly + max(used, 0.26) + 0.03
+                fit_text(c, x + pad, ny, iw, max(ry + rh - 0.08 - ny, 0.22), it["note"], 14, 12, mc)
         return
-    ch = min(h, 3.6)
+    ch = min(h, 3.4)
     y0 = y + (h - ch) / 2
+    pad = 0.22
+    iw = cw - 2 * pad
+    vh = min(1.3, ch * 0.44)
+    vsize = min(_one_line_size(it["value"], iw, 66, 28, t.title_serif, vh) for it in items)
     for i, it in enumerate(items):
         cx = x + i * (cw + gap)
         tc, mc, pad = card(c, cx, y0, cw, ch)
         vc = tc if t.comp.card_style == "accent" else t.accent
-        iw = cw - 2 * pad
-        vsize, _, _ = F.fit(it["value"], iw, 1.2, 66, 34, True, t.title_serif)
-        text(c, cx + pad, y0 + 0.2, iw, 1.3, it["value"], vsize, vc, True, font=t.font_title, valign="m")
-        used = fit_text(c, cx + pad, y0 + 1.55, iw, 0.9, it["label"], 22, 18, tc, True)
-        if it.get("note"):
-            fit_text(c, cx + pad, y0 + 1.55 + max(used, 0.4) + 0.08, iw, ch - (1.55 + max(used, 0.4) + 0.2), it["note"], 16, 14, mc)
+        text(c, cx + pad, y0 + 0.16, iw, vh, it["value"], vsize, vc, True, font=t.font_title, valign="m")
+        ly = y0 + 0.16 + vh + 0.06
+        room = y0 + ch - 0.16 - ly           # everything below the number stays inside the card
+        has_note = bool(it.get("note")) and room >= 0.95
+        lab_room = room * 0.56 if has_note else room
+        used = fit_text(c, cx + pad, ly, iw, max(lab_room, 0.28), it["label"], 22, 14, tc, True)
+        if has_note:
+            ny = ly + max(used, 0.28) + 0.06
+            fit_text(c, cx + pad, ny, iw, max(y0 + ch - 0.14 - ny, 0.24), it["note"], 16, 12, mc)
 
 
 def r_steps(c, b, r):
@@ -311,12 +336,13 @@ def r_timeline(c, b, r):
             line(c, cx, ym - 0.16, cx, ym - 0.45, t.accent, 1.5)
         else:
             line(c, cx, ym + 0.16, cx, ym + 0.45, t.accent, 1.5)
+        big = n <= 4 and cw >= 2.4
         paras = []
         if it["when"]:
-            paras.append((it["when"], 20, 18, t.accent, True, t.font_title))
-        paras.append((it["title"], 20, 18, t.title, True, t.font_title))
+            paras.append((it["when"], 26 if big else 20, 18, t.accent, True, t.font_title))
+        paras.append((it["title"], 22 if big else 20, 18, t.title, True, t.font_title))
         if it["body"]:
-            paras.append((it["body"], 16, 14, t.body, False, t.font_body))
+            paras.append((it["body"], 18 if big else 16, 14, t.body, False, t.font_body))
         # measure paragraph heights to stack them
         sizes = []
         for s, mx, mn, col, bd, fnt in paras:
@@ -340,6 +366,8 @@ def r_table(c, b, r):
     rh = min(0.9, h / (len(rows) + 1))
     cx = [x + sum(widths[:i]) for i in range(nc)]
     for j, hd in enumerate(hdr):
+        if j == 0 and not str(hd).strip():
+            continue
         rect(c, cx[j], y, widths[j], rh, fill=t.accent if j else t.title if not t.dark else t.card, line=None)
         fit_text(c, cx[j] + 0.12, y, widths[j] - 0.24, rh, hd, 20, 16, t.on_accent if j else (t.bg if not t.dark else t.title), True, valign="m",
                  font=t.font_title)
@@ -527,6 +555,7 @@ def _add_image(c, src, x, y, w, h, framed=False, alt=""):
         "alt": alt or (src.get("alt", "") if isinstance(src, dict) else ""),
         "r": 0 if masked else (t.radius if framed else 0),
         "line": None if masked else (t.border if framed else None),
+        "fy": 0.36,
     }
     if masked:
         p["fit"] = "contain"
@@ -575,6 +604,13 @@ def _place(blocks, rect_, gap, mirror=False):
         return [(blocks[0], rect_)]
     small = [b for b in blocks if b["type"] in SMALL]
     rest = [b for b in blocks if b["type"] not in SMALL]
+    if len(small) == 1 and len(rest) == 1 and rest[0]["type"] in ("chart", "matrix_2x2") and w >= 9.0:
+        # A chart with one takeaway: chart takes the height, the takeaway sits beside it (never a thin strip above)
+        sw = w * 0.34
+        sh = min(max(_need_height(small[0], sw) + 0.25, 1.6), h)
+        chart_rect = (x, y, w - sw - gap, h) if not mirror else (x + sw + gap, y, w - sw - gap, h)
+        small_rect = (x + w - sw, y + (h - sh) / 2, sw, sh) if not mirror else (x, y + (h - sh) / 2, sw, sh)
+        return [(rest[0], chart_rect), (small[0], small_rect)]
     if small and rest:
         sh = min(max(_need_height(b, w) for b in small), h * 0.34)
         out = []
@@ -590,11 +626,19 @@ def _place(blocks, rect_, gap, mirror=False):
     if n == 2:
         a, b = blocks
         a_wide, b_wide = a["type"] in WIDE, b["type"] in WIDE
+        types = {a["type"], b["type"]}
+        if types == {"stat_row", "chart"} and w >= 6.5:
+            # Numbers down one side, the chart large beside them: the chart is never squeezed under the stat cards
+            st, chb = (a, b) if a["type"] == "stat_row" else (b, a)
+            sw = min(3.9, max(2.5, w * 0.34))
+            if mirror:
+                return [(chb, (x, y, w - sw - gap, h)), (st, (x + w - sw, y, sw, h))]
+            return [(st, (x, y, sw, h)), (chb, (x + sw + gap, y, w - sw - gap, h))]
         if (a_wide or b_wide) and not (a_wide and b_wide and w / h < 2):
             wt = {"steps": 0.7, "timeline": 0.9}
             wa_, wb_ = wt.get(a["type"], 1.3 if a_wide else 0.7), wt.get(b["type"], 1.3 if b_wide else 0.7)
             ha = h * wa_ / (wa_ + wb_)
-            sr = min(3.0, max(2.4, h * 0.4))
+            sr = min(2.3, max(1.9, h * 0.38))
             if a["type"] == "stat_row":
                 ha = sr
             elif b["type"] == "stat_row":
@@ -704,7 +748,7 @@ def _frame(c, title, tagline, kicker, side_bleed=None):
         t_used = fit_text(c, tx, yy + 0.02, tw, 0.42, tagline, 16, 13, t.muted, align=al)
         yy += t_used + 0.06
     _footer(c)
-    top = max(yy + 0.28, 2.0)
+    top = max(yy + 0.3, 1.8)
     return (m, top, W - 2 * m, H - top - 0.75)
 
 
@@ -914,7 +958,7 @@ def _title_slide(c, spec, img):
             fit_text(c, 0.6, 0.7, pw - 1.0, 0.6, kicker, 12, 10, t.on_accent, True, upper=True)
         text(c, 0.6, H - 1.3, pw - 1, 0.6, f"{c.total} slides", 14, t.on_accent)
         tw = W - pw - (5.2 if img else 1.6)
-        fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 38, tcol, True, font=t.font_title, valign="m")
+        fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 28, tcol, True, font=t.font_title, valign="m")
         if tag:
             fit_text(c, pw + 0.8, 4.9, tw, 1.5, tag, 22, 18, mcol)
         if img:
@@ -923,11 +967,11 @@ def _title_slide(c, spec, img):
     # top: big title, framed hero at right
     if kicker:
         fit_text(c, 0.9, 0.85, 7.0, 0.38, kicker, 12, 10, t.accent, True, upper=True)
-    fit_text(c, 0.9, 1.3, 7.2, 3.0, title, max(t.comp.title_max, 50), 40, tcol, True, font=t.font_title, valign="m")
+    fit_text(c, 0.9, 1.3, 6.3, 3.0, title, max(t.comp.title_max, 50), 36, tcol, True, font=t.font_title, valign="m")
     rect(c, 0.9, 4.5, 1.2, 0.08, fill=t.accent)
     if tag:
-        fit_text(c, 0.9, 4.85, 7.0, 1.6, tag, 22, 18, mcol)
-    _hero_panel(c, img, (8.6, 0.9, W - 8.6 - 0.9, H - 1.8), framed=True)
+        fit_text(c, 0.9, 4.85, 6.2, 1.6, tag, 22, 18, mcol)
+    _hero_panel(c, img, (7.75, 0.75, W - 7.75 - 0.75, H - 1.5), framed=True)
 
 
 def _hero_panel(c, img, r, framed=False):
@@ -1034,7 +1078,8 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
         flip = t.comp.mirror and idx % 2 == 1
         has_wide = any(b["type"] in WIDE for b in blocks)
         iw = min(3.2, (W - 1.5) * 0.30) if has_wide else min(4.6, (W - 1.5) * 0.38)
-        has_bleed_img = bool(img and blocks and t.comp.image_style == "bleed")
+        img_style = "framed" if (t.comp.title_place == "rail" and t.comp.image_style == "bleed") else t.comp.image_style
+        has_bleed_img = bool(img and blocks and img_style == "bleed")
         side_bleed = (iw, flip) if has_bleed_img else None
         area = _frame(c, spec.get("title", ""), spec.get("tagline", ""), spec.get("kicker", ""), side_bleed=side_bleed)
         x, y, w, h = area
@@ -1047,7 +1092,7 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
                 c.gid = 90
                 r_image(c, {"src": img, "caption": ""}, (x, y + h - ih, w, ih), style="framed")
                 h -= ih + 0.3
-            elif t.comp.image_style == "bleed":
+            elif img_style == "bleed":
                 iw = min(3.2, w * 0.30) if has_wide else min(4.6, w * 0.38)
                 ix = (W - iw) if not flip else 0
                 c.gid = 90

@@ -59,9 +59,10 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
             if k in ("rect", "ellipse"):
                 x, y, w, h = p["x"] * PT, H - (p["y"] + p["h"]) * PT, p["w"] * PT, p["h"] * PT
                 c.saveState()
-                c.setFillAlpha(p.get("alpha", 1) if p.get("fill") else 1)
                 if p.get("fill"):
                     c.setFillColor(_col(p["fill"]))
+                    # after setFillColor: reportlab resets the fill alpha to the colour's own (opaque) alpha
+                    c.setFillAlpha(p.get("alpha", 1))
                 if p.get("line"):
                     c.setStrokeColor(_col(p["line"]))
                     c.setLineWidth(p.get("lw", 1))
@@ -139,7 +140,8 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                     else:
                         pth.rect(x, y, w, h)
                     c.clipPath(pth, stroke=0, fill=0)
-                    c.drawImage(ImageReader(io.BytesIO(data)), x - (dw - w) / 2, y - (dh - h) / 2, dw, dh, mask="auto")
+                    fy = float(p.get("fy", 0.5))  # share of the vertical overflow cut from the top
+                    c.drawImage(ImageReader(io.BytesIO(data)), x - (dw - w) / 2, y - (dh - h) * (1 - fy), dw, dh, mask="auto")
                 c.restoreState()
             elif k == "chart":
                 _chart(c, p, H)
@@ -176,19 +178,37 @@ def _chart(c, p, H):
             c.setFillColor(fg)
             c.drawString(x + 2 * r + 58, yy + 1, f"{l}  {vals[i]:g}")
         return
+    import math
     allv = [v for s in series for v in s["values"]]
     vmax, vmin = max(allv + [0]), min(allv + [0])
+    # round axis ticks (0, 5, 10 ... rather than 1.725, 3.45 ...)
+    raw = ((vmax - vmin) or 1) / 4
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw - 1e-12)
+    vmin, vmax = math.floor(vmin / step) * step, math.ceil(vmax / step) * step
     span = (vmax - vmin) or 1
-    left, bottom = x + 34, y + 26
-    cw, ch = w - 44, h - 40
+    named = [s for s in series if s.get("name")]
+    legend_h = 18 if len(series) > 1 and named else 0
+    left, bottom = x + 38, y + 26
+    cw, ch = w - 48, h - 40 - legend_h
+    if legend_h:
+        lx = left
+        c.setFont("Helvetica", 11)
+        for si, s in enumerate(series):
+            c.setFillColor(_col(cols[si % len(cols)]))
+            c.rect(lx, y + h - 13, 10, 10, stroke=0, fill=1)
+            c.setFillColor(fg)
+            c.drawString(lx + 15, y + h - 12, s.get("name") or f"Series {si + 1}")
+            lx += 15 + c.stringWidth(s.get("name") or f"Series {si + 1}", "Helvetica", 11) + 18
     c.setStrokeColor(_col(p["grid"]))
     c.setLineWidth(0.6)
     c.setFont("Helvetica", 11)
     c.setFillColor(fg)
-    for g in range(5):
-        gy = bottom + ch * g / 4
+    ticks = int(round(span / step))
+    for g in range(ticks + 1):
+        gy = bottom + ch * g / max(ticks, 1)
         c.line(left, gy, left + cw, gy)
-        c.drawRightString(left - 5, gy - 3, f"{vmin + span * g / 4:g}")
+        c.drawRightString(left - 5, gy - 3, f"{vmin + step * g:g}")
     slot = cw / n
     zero = bottom + ch * (0 - vmin) / span
     for si, s in enumerate(series):

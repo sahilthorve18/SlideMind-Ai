@@ -3,17 +3,20 @@
 Drafts are real persisted records (Presentation/Slide). Publishing them to Google
 Slides happens in Phase 5/6; these tools never claim a Google presentation exists.
 """
+import logging
+
 from flask import current_app
 from agents.registry import ToolError, tool
 from database import db
 from models import Conversation, Presentation, PresentationVersion, Slide, User
 from services import gemini
 
+log = logging.getLogger(__name__)
+
 THEMES = [
     # Studio Modern Design Systems (2026 Aesthetic)
-    "linear_dark", "apple_keynote", "editorial_monocle", "brutalist_raw", "stripe_scale",
-    "cyber_terminal", "swiss_bauhaus", "pitch_venture", "luxury_maison",
-    "nordic_frost", "tokyo_neon", "california_warmth", "monochrome_monument",
+    "linear_dark", "apple_keynote", "editorial_monocle", "stripe_scale", "swiss_bauhaus", "pitch_venture", "luxury_maison",
+    "nordic_frost", "california_warmth",
     "editorial_luxury", "bold_dark_tech", "vibrant_retro_modern",
     # Additional Design Systems from catalog
     "brutalist", "japanese_minimalism", "financial_analyst", "academic_research",
@@ -786,26 +789,31 @@ def add_speaker_notes(ctx, a):
 
 @tool(
     "auto_populate_visuals",
-    "Select, relevance-check, and attach photos/images to slides in a presentation using the relevance gate. Does not add charts or diagrams.",
+    "Find, relevance-check, and attach photos/images to slides. Use this for ANY request to add, change, replace or "
+    "remove-and-re-add pictures. Does not add charts or diagrams.",
     {
         "presentation_id": {"type": "string", "description": "ID of the draft presentation to add images to."},
         "slide_numbers": {
             "type": "array",
             "items": {"type": "integer"},
-            "description": "Optional list of slide numbers (1-based). Defaults to all slides except the title slide.",
+            "description": "Optional list of slide numbers (1-based) when the user named specific slides. Defaults to every slide that has no image yet.",
         },
         "query": {
             "type": "string",
-            "description": "Optional user wording/subject describing the desired image; used instead of the slide title when provided.",
+            "description": "What the picture should show, in the user's words (e.g. 'a bengal tiger', 'team meeting in an office'). "
+                           "Only pass this when the user named a subject; leave empty to choose a picture that fits each slide.",
         },
         "replace_existing": {
             "type": "boolean",
-            "description": "Whether to replace existing images on the targeted slides. Defaults to false.",
+            "description": "Replace images already on the targeted slides. Set true ONLY when the user asks to change/replace/swap an "
+                           "image, or names a subject for a specific slide that already has one. For a general 'add images' request "
+                           "leave it false so existing pictures are kept. Defaults to false.",
         },
     },
     ["presentation_id"],
 )
 def auto_populate_visuals(ctx, a):
+    import concurrent.futures
     import copy
     from services.deck import adapter, solver, visuals
     from sqlalchemy.orm.attributes import flag_modified
@@ -813,15 +821,24 @@ def auto_populate_visuals(ctx, a):
     p = get_presentation(ctx, a["presentation_id"])
     ordered = sorted(p.slides, key=lambda sl: sl.position)
     raw_nums = a.get("slide_numbers")
-    if isinstance(raw_nums, list) and raw_nums:
+    explicit = isinstance(raw_nums, list) and bool(raw_nums)
+    if explicit:
         target_set = {int(n) for n in raw_nums if isinstance(n, (int, float)) and not isinstance(n, bool)}
         targets = [s for s in ordered if s.position in target_set]
+        missing = sorted(target_set - {s.position for s in ordered})
     else:
-        targets = [s for s in ordered if s.position != 1]
+        targets = list(ordered)
+        missing = []
 
     user_query = str(a.get("query") or "").strip()
     replace_existing = bool(a.get("replace_existing", False))
     theme = (p.settings or {}).get("theme", "swiss_minimal")
+
+    def _has_image(sl) -> bool:
+        c = sl.content or {}
+        sp = c.get("spec") if isinstance(c.get("spec"), dict) else {}
+        return bool((isinstance(c.get("image"), dict) and c["image"].get("url"))
+                    or (isinstance(sp.get("image"), dict) and sp["image"].get("url")))
 
     # Never reuse an image URL already present anywhere in the deck
     used_urls: set[str] = set()
@@ -835,24 +852,68 @@ def auto_populate_visuals(ctx, a):
                         used_urls.add(img_cand[u_key])
 
     enriched = 0
-    slide_results = []
+    slide_results = [{"slide_number": n, "status": "slide_not_found"} for n in missing]
     pos_to_idx = {sl.position: idx for idx, sl in enumerate(ordered)}
 
+    todo = []
     for s in targets:
-        c = dict(s.content or {})
-        sp = dict(c.get("spec") or {}) if isinstance(c.get("spec"), dict) else {}
-        has_existing = bool(
-            (isinstance(c.get("image"), dict) and c["image"].get("url"))
-            or (isinstance(sp.get("image"), dict) and sp["image"].get("url"))
-        )
-        if has_existing and not replace_existing:
-            slide_results.append({"slide_number": s.position, "status": "kept_existing"})
+        if _has_image(s) and not replace_existing:
+            # A deck-wide "add images" keeps what is already there; say so only when the user named the slide.
+            if explicit:
+                slide_results.append({"slide_number": s.position, "status": "kept_existing",
+                                      "hint": "call again with replace_existing=true to swap this image"})
             continue
-
+        sp = (s.content or {}).get("spec") if isinstance((s.content or {}).get("spec"), dict) else {}
         search_query = user_query or sp.get("image_query") or s.title or p.title
-        img = visuals.pick_image(s.title or p.title, search_query, p.title, used_urls, ctx.user_id)
+        todo.append((s, s.title or p.title, search_query))
+
+    # Search and judge in parallel (network + one vision call per slide); attach on this thread afterwards.
+    app = None
+    try:
+        from flask import current_app
+        app = current_app._get_current_object()
+    except Exception:  # noqa: BLE001
+        app = None
+    deck_title = p.title or ""
+    user_id = ctx.user_id
+
+    def _pick(item, exclude):
+        _slide, message, search_query = item
+        diag: dict = {}
+        if app is not None:
+            with app.app_context():
+                try:
+                    img = visuals.pick_image(message, search_query, deck_title, exclude, user_id, subject=user_query, diag=diag)
+                finally:
+                    db.session.remove()
+        else:
+            img = visuals.pick_image(message, search_query, deck_title, exclude, user_id, subject=user_query, diag=diag)
+        return img, diag
+
+    picks: dict[int, tuple] = {}
+    if len(todo) > 1 and app is not None and not app.config.get("TESTING"):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(todo))) as ex:
+            futs = {ex.submit(_pick, item, set(used_urls)): item for item in todo}
+            for f in concurrent.futures.as_completed(futs):
+                item = futs[f]
+                try:
+                    picks[item[0].position] = f.result()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("image pick failed for slide %s: %s", item[0].position, e)
+                    picks[item[0].position] = (None, {"reason": "image search failed"})
+
+    for item in todo:
+        s = item[0]
+        if s.position in picks:
+            img, diag = picks[s.position]
+            if img and img.get("url") in used_urls:  # two slides chose the same picture in parallel: pick again
+                img, diag = visuals.pick_image(item[1], item[2], deck_title, used_urls, user_id, subject=user_query, diag={}), {}
+        else:
+            diag = {}
+            img = visuals.pick_image(item[1], item[2], deck_title, used_urls, user_id, subject=user_query, diag=diag)
         if not img or not img.get("url"):
-            slide_results.append({"slide_number": s.position, "status": "no_relevant_image_found"})
+            slide_results.append({"slide_number": s.position, "status": "no_relevant_image_found",
+                                  "reason": (diag or {}).get("reason") or "no candidate was relevant enough"})
             continue
 
         prev_content = copy.deepcopy(s.content)
@@ -874,10 +935,12 @@ def auto_populate_visuals(ctx, a):
         slide_results.append({
             "slide_number": s.position,
             "status": "added",
+            "shows": img.get("title") or "",
             "source": img.get("source") or "",
             "credit": credit,
         })
 
+    slide_results.sort(key=lambda r: r["slide_number"])
     if enriched:
         _commit(p, "auto populated visuals")
 

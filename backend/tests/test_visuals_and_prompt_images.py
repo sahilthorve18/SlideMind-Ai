@@ -75,8 +75,10 @@ def test_auto_populate_visuals_params_scene_and_reporting(app, monkeypatch):
         db.session.commit()
 
         queries_seen = []
+        subjects_seen = []
 
-        def fake_pick(message, query, topic, used_urls, user_id):
+        def fake_pick(message, query, topic, used_urls, user_id, subject="", diag=None):
+            subjects_seen.append(subject)
             queries_seen.append((message, query, set(used_urls)))
             if "Obscure" in message:
                 return None
@@ -91,14 +93,16 @@ def test_auto_populate_visuals_params_scene_and_reporting(app, monkeypatch):
         monkeypatch.setattr(visuals, "pick_image", fake_pick)
         ctx = ToolContext(user_id=u.id)
 
-        # 1. Default slide_numbers omits slide 1; replace_existing=False keeps slide 2; slide 3 gets chart+photo; slide 4 returns no_relevant_image_found
+        # 1. Default targets every slide without an image (cover included); slide 2 keeps its image silently;
+        #    slide 3 gets chart+photo; slide 4 returns no_relevant_image_found
         res1 = registry.execute("auto_populate_visuals", {"presentation_id": p.id, "query": "utility solar array"}, ctx)
         assert res1["ok"] is True
-        assert res1["enriched_slides"] == 1
+        assert res1["enriched_slides"] == 2
         assert "Image search is limited: add UNSPLASH_ACCESS_KEY and PEXELS_API_KEY" in res1.get("warning", "")
         by_pos1 = {row["slide_number"]: row for row in res1["slides"]}
-        assert 1 not in by_pos1
-        assert by_pos1[2]["status"] == "kept_existing"
+        assert by_pos1[1]["status"] == "added"
+        assert 2 not in by_pos1  # untouched: it already had an image and no replace was asked for
+        assert subjects_seen and all(sj == "utility solar array" for sj in subjects_seen)
         assert by_pos1[3]["status"] == "added"
         assert by_pos1[3]["source"] == "Wikimedia"
         assert by_pos1[3]["credit"] == "Bob Photographer"
