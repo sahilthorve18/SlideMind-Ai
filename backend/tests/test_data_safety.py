@@ -18,6 +18,8 @@ from services import storage
 
 
 def _app(url="sqlite:///:memory:", **over):
+    if url.startswith("postgresql"):
+        over["SQLALCHEMY_ENGINE_OPTIONS"] = {}  # the defaults were chosen for SQLite
     return create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": url, **over})
 
 
