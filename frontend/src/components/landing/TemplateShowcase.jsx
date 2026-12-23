@@ -1,8 +1,8 @@
-import ModernTemplateCard from '../ModernTemplateCard'
 import { DESIGN_SYSTEMS } from '../../services/designSystems'
-import { Reveal, RevealGroup, RevealItem } from '../../motion/Reveal'
+import { Reveal } from '../../motion/Reveal'
+import StyleCarousel from './StyleCarousel'
 
-/* Six deck styles with a link to the full gallery. Shared by the home page and the empty chat screen. */
+/* A 3D carousel of deck styles with a link to the full gallery. Shared by the home page and the empty chat screen. */
 export default function TemplateShowcase({ onUse, onOpenAll }) {
   return (
     <section className="pt-10 sm:pt-16">
@@ -24,13 +24,7 @@ export default function TemplateShowcase({ onUse, onOpenAll }) {
           </button>
         )}
       </Reveal>
-      <RevealGroup className="template-grid grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {DESIGN_SYSTEMS.slice(0, 6).map((tmpl) => (
-          <RevealItem key={tmpl.id} className="flex">
-            <ModernTemplateCard tmpl={tmpl} onInspect={onOpenAll} onUse={() => onUse?.(tmpl)} />
-          </RevealItem>
-        ))}
-      </RevealGroup>
+      <StyleCarousel items={DESIGN_SYSTEMS} onUse={onUse} onInspect={onOpenAll} />
     </section>
   )
 }
