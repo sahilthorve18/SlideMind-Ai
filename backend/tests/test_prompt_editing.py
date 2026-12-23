@@ -120,7 +120,7 @@ def test_edit_existing_slide_replaces_stale_cards_in_scene(app):
 
 
 def test_respec_slide_tool_accepts_user_numbers_and_updates_scene(app, monkeypatch):
-    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None):
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
         return {
             "slides": [{
                 "n": 2,
@@ -240,7 +240,7 @@ def test_cancel_job_endpoint_and_gemini_fallbacks(app):
     with app.app_context():
         models = gemini.get_model_candidates()
         assert len(models) > 0
-        retired_models = {"gemini-" + "2.0-flash", "gemini-" + "2.5-flash-lite"}
+        retired_models = {"gemini-" + "2.0-flash", "gemini-" + "2.5-flash-lite", "gemini-" + "2.5-flash"}
         assert not (retired_models & set(models))
         expected_first = app.config.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
         assert models[0] == expected_first
@@ -248,7 +248,7 @@ def test_cancel_job_endpoint_and_gemini_fallbacks(app):
             "gemini-3.5-flash-lite",
             "gemini-3.8-flash",
             "gemini-3.6-flash",
-            "gemini-2.5-flash",
+            "gemini-3.1-flash-lite",
         ]
 
     with app.test_client() as c:
@@ -621,7 +621,7 @@ def test_pipeline_tolerates_null_fact_ids_and_resolves_display_theme(app, monkey
     assert resolve_theme_id("Linear Precision") == "linear_dark"
     assert resolve_theme_id("neon") is None
 
-    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None):
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
         if "Extract the atomic facts" in prompt:
             return {"facts": [{"id": "F1", "claim": "Solar power capacity grew steadily.", "number": None, "source": "general", "kind": "fact"}], "gaps": []}
         if "Return JSON: {\"deck_title\"" in prompt:
