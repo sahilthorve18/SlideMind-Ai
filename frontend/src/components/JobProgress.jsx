@@ -1,9 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertCircle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import { duration, ease, spring } from '../motion/tokens'
 import { particleField } from '../motion/particleField'
 import { api } from '../services/api'
+
+/* Checkbox that draws its own tick when a step completes */
+function StepBox({ status }) {
+  const done = status === 'done'
+  const color = done ? '#34D399' : status === 'running' ? '#F28C28' : '#6B6D73'
+  return (
+    <svg viewBox="0 0 14 14" className="mt-[3px] h-3.5 w-3.5 shrink-0" aria-hidden="true">
+      <rect
+        x="1" y="1" width="12" height="12" rx="3.5"
+        fill={color} fillOpacity={done ? 0.14 : 0}
+        stroke={color} strokeWidth="1.4"
+        className={status === 'running' ? 'step-pulse' : undefined}
+      />
+      {done && (
+        <path
+          className="step-draw" d="M 3.5 7.5 L 6 10 L 10.5 4.5" pathLength="1" strokeDasharray="1 1"
+          fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+        />
+      )}
+      {status === 'skipped' && (
+        <path d="M 4.5 7 L 9.5 7" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
+      )}
+    </svg>
+  )
+}
 
 export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled, onRetry }) {
   const [job, setJob] = useState(null)
@@ -131,7 +156,12 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
               ? (isEdit ? 'Editing cancelled' : 'Generation cancelled')
               : (isEdit ? 'Updating your presentation' : 'Creating your presentation')}
         </h2>
-        {running && <span className="tabular text-sm text-[#9A9BA1]">{progress}%</span>}
+        {running && (
+          <span className="tabular text-sm text-[#9A9BA1]">
+            {log.length > 0 && `${log.length} steps · `}
+            {progress}%
+          </span>
+        )}
       </div>
 
       <div
@@ -153,32 +183,32 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
 
       {netError && <p className="text-[13px] text-[#9A9BA1]">Connection problem. Retrying…</p>}
 
-      <ul className="space-y-2 text-sm">
+      <ul className="text-sm">
         <AnimatePresence initial={false}>
-          {log.map((e, i) => (
-            <motion.li
-              key={`${i}-${e.label}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: duration.base, ease }}
-              className="flex items-start gap-2.5"
-            >
-              {e.status === 'success' ? (
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-400" />
-              ) : (
-                <XCircle size={16} className="mt-0.5 shrink-0 text-[#9A9BA1]" />
-              )}
-              <span className={e.status === 'success' ? 'text-[#C9C4BB]' : 'text-[#9A9BA1]'}>
-                {e.label}
-                {e.status !== 'success' && ' (skipped)'}
-              </span>
-            </motion.li>
-          ))}
+          {log.map((e, i) => {
+            const ok = e.status === 'success'
+            return (
+              <motion.li
+                key={`${i}-${e.label}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: ok ? 0.7 : 0.55, y: 0 }}
+                transition={{ duration: duration.base, ease }}
+                className="flex items-start gap-2.5 py-1"
+              >
+                <StepBox status={ok ? 'done' : 'skipped'} />
+                <span className="min-w-0 flex-1 text-[#C9C4BB]">{e.label}</span>
+                {!ok && <span className="shrink-0 text-xs text-[#9A9BA1]">skipped</span>}
+              </motion.li>
+            )
+          })}
         </AnimatePresence>
         {running && job && (
-          <li className="flex items-center gap-2.5 text-[#F4E6D3]">
-            <Loader2 size={16} className="shrink-0 animate-spin text-[#F28C28]" />
-            <span>{isEdit ? 'Applying your changes' : log.length ? 'Working on the next step' : 'Starting'}</span>
+          <li className="relative flex items-start gap-2.5 py-1 text-[#F4E6D3]">
+            <StepBox status="running" />
+            <span className="min-w-0 flex-1">
+              {isEdit ? 'Applying your changes' : log.length ? 'Working on the next step' : 'Starting'}
+            </span>
+            <span className="step-underline" aria-hidden="true" />
           </li>
         )}
       </ul>

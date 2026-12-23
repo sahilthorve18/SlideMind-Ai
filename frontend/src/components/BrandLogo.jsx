@@ -1,6 +1,6 @@
 export default function BrandLogo({ size = 18, className = "text-brand-400" }) {
   return (
-    <svg 
+    <svg aria-hidden="true" 
       width={size} 
       height={size} 
       viewBox="0 0 24 24" 

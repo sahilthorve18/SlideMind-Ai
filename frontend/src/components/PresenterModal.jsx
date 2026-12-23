@@ -151,7 +151,7 @@ export default function PresenterModal({
               {presentation.title || 'Live Presentation'}
             </span>
           </div>
-          <span className="rounded-full bg-white/[0.06] border border-white/[0.1] px-2 py-0.5 text-[10px] sm:text-xs font-mono text-[#888A90] shrink-0">
+          <span className="rounded-full bg-white/[0.06] border border-white/[0.1] px-2 py-0.5 text-xs sm:text-xs font-mono text-[#888A90] shrink-0">
             {idx + 1} / {totalSlides}
           </span>
         </div>
@@ -288,7 +288,7 @@ export default function PresenterModal({
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 backdrop-blur-md">
                 <div className="flex items-center justify-between text-xs text-[#888A90] font-mono mb-2">
                   <span>NEXT SLIDE ({idx + 2 <= totalSlides ? `${idx + 2}/${totalSlides}` : 'END'})</span>
-                  <span className="text-[10px] text-[#888A90]">Auto-cued</span>
+                  <span className="text-xs text-[#888A90]">Auto-cued</span>
                 </div>
                 {nextSlide ? (
                   <div className="w-full opacity-75 hover:opacity-100 transition-opacity rounded-lg overflow-hidden border border-white/10 scale-95 origin-top">
@@ -354,7 +354,7 @@ export default function PresenterModal({
             <button
               key={i}
               onClick={() => setIdx(i)}
-              className={`h-2 rounded-full transition-all cursor-pointer ${
+              className={`h-2 rounded-full transition-[width,height,background-color] cursor-pointer ${
                 i === idx
                   ? 'w-6 bg-[#F28C28]'
                   : 'w-2 bg-white/20 hover:bg-white/40'

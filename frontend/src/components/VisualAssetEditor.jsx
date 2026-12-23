@@ -169,12 +169,12 @@ export default function VisualAssetEditor({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
-        <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-400">
+        <div className="flex items-center gap-1.5 font-bold text-slate-400">
           <ImageIcon size={13} />
           <span>Visual Asset Studio</span>
         </div>
         {currentImage && (
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
             Active Visual
           </span>
         )}
@@ -194,11 +194,11 @@ export default function VisualAssetEditor({
             <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
               {currentImage.title || currentImage.alt || 'Slide Photograph'}
             </div>
-            <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+            <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
               <span className="truncate">
                 {currentImage.artist ? `By ${currentImage.artist}` : currentImage.source}
               </span>
-              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[9px] dark:bg-slate-800">
+              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800">
                 {currentImage.source || 'Curated'}
               </span>
             </div>
@@ -300,7 +300,7 @@ export default function VisualAssetEditor({
           </div>
 
           {brief && (
-            <div className="mb-2.5 rounded-lg bg-white/80 p-2 text-[10px] text-slate-600 dark:bg-slate-900/80 dark:text-slate-400">
+            <div className="mb-2.5 rounded-lg bg-white/80 p-2 text-xs text-slate-600 dark:bg-slate-900/80 dark:text-slate-400">
               <span className="font-semibold text-brand-600 dark:text-brand-400">
                 Visual Intent:
               </span>{' '}
@@ -338,22 +338,22 @@ export default function VisualAssetEditor({
                         <span className="truncate text-xs font-bold text-slate-800 dark:text-white">
                           {cand.title}
                         </span>
-                        <span className="shrink-0 rounded bg-brand-100 px-1.5 py-0.5 text-[9px] font-extrabold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+                        <span className="shrink-0 rounded bg-brand-100 px-1.5 py-0.5 text-xs font-extrabold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
                           {Math.round(cand.score || 85)}% match
                         </span>
                       </div>
-                      <p className="line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">
+                      <p className="line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
                         {cand.relevance_rationale || cand.description}
                       </p>
                     </div>
 
                     <div className="mt-1 flex items-center justify-between">
-                      <span className="text-[9px] text-slate-400">
+                      <span className="text-xs text-slate-400">
                         {cand.source} • {cand.artist || 'CC'}
                       </span>
                       <button
                         onClick={() => handleSelectCandidate(cand)}
-                        className="rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-bold text-white hover:bg-brand-600 dark:bg-white dark:text-slate-900 dark:hover:bg-brand-400"
+                        className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-bold text-white hover:bg-brand-600 dark:bg-white dark:text-slate-900 dark:hover:bg-brand-400"
                       >
                         Apply
                       </button>
@@ -401,7 +401,7 @@ export default function VisualAssetEditor({
                     <div className="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
                       {asset.title}
                     </div>
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {asset.visual_category} • {Math.round(asset.size_bytes / 1024)} KB
                     </div>
                   </div>
@@ -421,7 +421,7 @@ export default function VisualAssetEditor({
                         score: 95,
                       })
                     }
-                    className="rounded-md bg-brand-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-brand-500"
+                    className="rounded-md bg-brand-600 px-2 py-1 text-xs font-bold text-white hover:bg-brand-500"
                   >
                     Select
                   </button>
