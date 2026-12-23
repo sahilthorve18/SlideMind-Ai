@@ -66,7 +66,6 @@ COMP = {
     "editorial_magazine":   Comp("top", "underline", "rule", "framed", 44, 1.0, "fade", "fade", False, "plain", True),
     "editorial_monocle":    Comp("top", "underline", "rule", "framed", 44, 1.0, "fade", "fade", False, "plain", True),
     "brutalist":            Comp("band", "outline", "block", "framed", 44, 0.9, "none", "wipe", True, "solid"),
-    "brutalist_raw":        Comp("band", "outline", "block", "framed", 44, 0.9, "none", "wipe", True, "solid"),
     "japanese_minimalism":  Comp("rail", "underline", "stripe", "framed", 36, 1.3, "fade", "fade", False, "plain"),
     "startup_pitch":        Comp("top", "filled", "block", "overlay", 48, 1.0, "push", "fade", True, "solid"),
     "financial_analyst":    Comp("band", "filled", "none", "framed", 36, 0.9, "fade", "wipe", True, "solid"),
@@ -74,7 +73,6 @@ COMP = {
     "architecture_portfolio": Comp("rail", "outline", "stripe", "bleed", 42, 1.1, "wipe", "wipe", True, "outline"),
     "creative_agency":      Comp("top", "accent", "corner", "bleed", 52, 1.0, "push", "wipe", True, "solid", True),
     "cybersecurity":        Comp("band", "outline", "dots", "overlay", 38, 0.9, "wipe", "wipe", True, "outline"),
-    "cyber_terminal":       Comp("band", "outline", "dots", "overlay", 38, 0.9, "wipe", "wipe", True, "outline"),
     "futuristic_ai":        Comp("center", "glass", "dots", "overlay", 48, 1.1, "fade", "fade", True, "outline"),
     "luxury_brand":         Comp("center", "outline", "rule", "bleed", 46, 1.25, "fade", "fade", True, "plain"),
     "luxury_maison":        Comp("center", "outline", "rule", "bleed", 46, 1.25, "fade", "fade", True, "plain"),
@@ -84,12 +82,10 @@ COMP = {
     "data_storytelling":    Comp("top", "filled", "rule", "framed", 40, 0.95, "fade", "wipe", True, "solid"),
     "dark_technology":      Comp("top", "glass", "dots", "overlay", 44, 1.0, "wipe", "wipe", True, "outline"),
     "nordic_frost":         Comp("rail", "underline", "rule", "framed", 40, 1.05, "fade", "wipe", True, "plain"),
-    "tokyo_neon":           Comp("top", "outline", "dots", "overlay", 46, 1.0, "wipe", "wipe", True, "outline"),
     "california_warmth":    Comp("top", "filled", "block", "framed", 48, 1.1, "push", "fade", True, "solid"),
     "editorial_luxury":     Comp("top", "filled", "rule", "framed", 48, 1.15, "fade", "fade", True, "plain", True),
     "bold_dark_tech":       Comp("top", "glass", "dots", "framed", 50, 1.05, "push", "wipe", True, "outline"),
     "vibrant_retro_modern": Comp("rail", "accent", "corner", "bleed", 52, 1.1, "push", "fade", False, "solid", True),
-    "monochrome_monument":  Comp("band", "outline", "block", "framed", 48, 0.9, "none", "wipe", True, "solid"),
 }
 
 

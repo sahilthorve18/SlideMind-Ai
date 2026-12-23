@@ -484,13 +484,17 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
         c = dict(s.content or {})
         spec = dict(c.get("spec") or {})
 
-        # Enrich slides with relevant visuals:
-        # 1. Slide 1 (title slide) ALWAYS gets an editorial cover hero image
-        # 2. Slides with visual_plan == "photo"
-        # 3. Content and closing slides to guarantee authentic visual storytelling
+        # Which slides get a photo:
+        # 1. Slide 1 (title slide) always gets a cover image
+        # 2. Slides the planner marked visual_plan == "photo"
+        # 3. Every other light slide (cards, bullets, callouts). Slides that already carry a chart, diagram,
+        #    table, timeline or steps are left alone: a photo there would squeeze the main visual.
+        from .blocks import WIDE, kind_of
         is_title = (s.position == 1)
         wants_photo = (spec.get("visual_plan") == "photo")
-        can_enrich = (not c.get("image") and (s.position % 2 == 0 or s.position == len(slides)))
+        block_types = [kind_of(b) for b in (spec.get("blocks") or []) if isinstance(b, dict)]
+        is_light = len(block_types) <= 2 and not any(bt in WIDE for bt in block_types)
+        can_enrich = (not c.get("image") and is_light and (s.position % 2 == 0 or s.position == len(slides)))
 
         if not (wants_photo or is_title or can_enrich):
             continue
@@ -514,15 +518,16 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
         slide, msg, query = item
         with lock:
             used_snapshot = set(used)
+        diag = {}
         if app:
             with app.app_context():
                 try:
-                    img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
+                    img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id, diag=diag)
                 finally:
                     db.session.remove()
         else:
-            img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id)
-        return (slide, img, msg)
+            img = visuals.pick_image(msg, query, topic, used_snapshot, ctx.user_id, diag=diag)
+        return (slide, img, diag.get("reason") or "no sufficiently relevant photo found")
 
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(targets), 2))
     futures = [executor.submit(_pick_for_slide, t) for t in targets]
@@ -539,7 +544,7 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
                             used.add(img["url"])
                         visuals.attach_image(slide, img, flag=True)
             if not img:
-                notes.append(f"No sufficiently relevant photo found for slide {slide.position}; the slide is shown without one.")
+                notes.append(f"Slide {slide.position} has no photo ({msg}); it is shown without one.")
         executor.shutdown(wait=True)
     except BaseException:
         for f in futures:

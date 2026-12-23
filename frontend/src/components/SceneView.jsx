@@ -100,6 +100,8 @@ function Item({ p }) {
           style={{
             ...base,
             objectFit: p.fit || 'cover',
+            // when a photo is cropped vertically keep its upper part (faces, horizons), same as the PPTX/PDF export
+            objectPosition: `50% ${Math.round((p.fy ?? 0.5) * 100)}%`,
             borderRadius: (p.r || 0) * PX,
             border: p.line ? `1px solid #${p.line}` : 'none',
           }}
