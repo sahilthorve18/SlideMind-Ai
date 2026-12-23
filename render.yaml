@@ -41,12 +41,18 @@ services:
         sync: false
       - key: PEXELS_API_KEY
         sync: false
-      - key: STORAGE_PROVIDER
-        value: local
+      - key: STORAGE_PROVIDER  # Render's free disk is wiped on every restart, so files live in the database
+        value: database
       - key: S3_BUCKET
         sync: false
       - key: S3_REGION
         value: us-east-1
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
       - key: GCS_BUCKET
         sync: false
 
