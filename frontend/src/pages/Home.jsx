@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { duration, ease } from '../motion/tokens'
 import ChatInput from '../components/ChatInput'
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
 import HowItWorks from '../components/landing/HowItWorks'
+import ScrollFilm from '../components/landing/ScrollFilm'
+import ParticleScene, { canPlayScene } from '../components/landing/scene/ParticleScene'
+import { particleField } from '../motion/particleField'
 import SiteFooter from '../components/landing/SiteFooter'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
@@ -19,6 +22,14 @@ const SUGGESTIONS = [
 export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) {
   const { toast, user } = useApp()
   const [draft, setDraft] = useState(null)
+  const filmRef = useRef(null)
+  // without WebGL, or with reduced motion, the page shows the simpler step-by-step section instead
+  const [scene, setScene] = useState(canPlayScene)
+
+  useEffect(() => {
+    particleField.setMode(scene ? 'quiet' : 'ambient')
+    return () => particleField.setMode('ambient')
+  }, [scene])
 
   // The chat page picks these up on mount and sends the prompt
   const startChat = (text, options = {}) => {
@@ -48,6 +59,7 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
 
   return (
     <div className="home-shell relative min-h-screen text-[#F4E6D3] antialiased">
+      {scene && <ParticleScene filmRef={filmRef} onFail={() => setScene(false)} />}
       <main className="relative z-10 mx-auto max-w-7xl px-4 pt-24 pb-4 sm:px-6 sm:pt-28 md:px-12">
         <LandingHero />
 
@@ -73,7 +85,7 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
           </ul>
         </motion.section>
 
-        <HowItWorks />
+        {scene ? <ScrollFilm ref={filmRef} /> : <HowItWorks />}
 
         <TemplateShowcase
           onOpenAll={() => onNavigate?.('templates')}
