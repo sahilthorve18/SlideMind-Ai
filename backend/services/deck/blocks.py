@@ -25,9 +25,14 @@ LIMIT = {"cards": (2, 6), "steps": (2, 6), "timeline": (2, 6), "stat_row": (1, 4
 
 def _s(v, n):
     v = re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
-    if len(v) <= n:
-        return v
-    cut = v[:n].rsplit(" ", 1)[0].rstrip(",;:- ")
+    if len(v) <= n or (n >= 30 and len(v) <= int(n * 1.4)):
+        return v          # a little over budget: the layout shrinks the type instead of chopping the sentence
+    hard = int(n * 1.4) if n >= 30 else n
+    head = v[:hard]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head)]
+    if ends and ends[-1] >= n * 0.5:
+        return head[:ends[-1]].strip()      # end on a whole sentence
+    cut = head.rsplit(" ", 1)[0].rstrip(",;:- ")
     return cut + "…" if cut else v[:n]
 
 
