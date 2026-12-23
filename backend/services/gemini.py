@@ -86,7 +86,7 @@ FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
-    "gemini-2.5-flash",
+    "gemini-3.1-flash-lite",
 ]
 
 SAFE_UNAVAILABLE_MSG = "The AI service is temporarily unavailable. Please try again in a moment."
@@ -392,11 +392,13 @@ def _guess_image_mime(data: bytes) -> str:
 
 
 def generate_json(prompt: str, system: str | None = None, temperature: float = 0.4, model: str | None = None,
-                  images: list[bytes] | None = None) -> dict:
+                  images: list[bytes] | None = None, list_key: str | None = None) -> dict:
     """One-shot call that must return a JSON object. Raises GeminiError if it can't.
 
     model: try this model first (e.g. a stronger planner), then the usual candidates.
-    images: optional image bytes sent with the prompt (vision), used for relevance checks and slide critique."""
+    images: optional image bytes sent with the prompt (vision), used for relevance checks and slide critique.
+    list_key: the key whose value is the list we asked for. Models sometimes return that list bare, without the
+    object around it; with list_key set the answer is wrapped again instead of being thrown away."""
     import json
     import re
 
@@ -435,6 +437,11 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
                     data = None
             if data is None:
                 raise GeminiError("The AI service returned malformed JSON.") from e
+        if isinstance(data, list):
+            if len(data) == 1 and isinstance(data[0], dict) and (list_key is None or list_key in data[0]):
+                data = data[0]
+            elif list_key and data and all(isinstance(x, dict) for x in data):
+                data = {list_key: data}
         if not isinstance(data, dict):
             raise GeminiError("The AI service returned an unexpected JSON shape.")
         return data

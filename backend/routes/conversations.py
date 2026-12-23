@@ -115,7 +115,8 @@ def get_conversation(conv_id):
          "tool_calls": (m.meta or {}).get("tool_calls", []),
          "presentation_id": (m.meta or {}).get("presentation_id"),
          "version": (m.meta or {}).get("version"),
-         "job_id": (m.meta or {}).get("job_id")}
+         "job_id": (m.meta or {}).get("job_id"),
+         "error": (m.meta or {}).get("error")}
         for m in c.messages
     ]
     # Check if there is an active background job for this conversation

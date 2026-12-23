@@ -70,7 +70,7 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
       if (j.status === 'failed' && !doneRef.current) {
         doneRef.current = true
         if (eventSource) eventSource.close()
-        onFailed?.(j.error)
+        onFailed?.(j.error, j)
       }
     }
 
@@ -145,7 +145,7 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
   const steps = log.length
   useEffect(() => {
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [steps])
+  }, [steps, failed])
   return (
     <div ref={cardRef} className="glass-panel w-full max-w-xl scroll-mb-52 scroll-mt-28 space-y-4 p-5" role="status" aria-live="polite">
       <div className="flex items-baseline justify-between gap-4">
