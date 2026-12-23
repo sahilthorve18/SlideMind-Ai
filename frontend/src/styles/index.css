@@ -188,6 +188,56 @@ button {
   box-shadow: inset 0 1px 0 var(--edge-light), 0 0 0 3px rgba(242, 140, 40, 0.1), var(--shadow-float);
 }
 
+/* Border beam: a short arc of amber light that travels the composer's edge. It idles
+   faintly and brightens while the field has focus. */
+@property --beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.prompt-shell::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 290deg,
+    rgba(242, 140, 40, 0.15) 315deg,
+    rgba(255, 196, 128, 0.95) 352deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0.45;
+  transition: opacity var(--dur-base) ease;
+  animation: beam-travel 7s linear infinite;
+}
+.prompt-shell:focus-within::after {
+  opacity: 1;
+}
+@keyframes beam-travel {
+  to { --beam-angle: 360deg; }
+}
+@supports not (background: conic-gradient(from 0deg, red, blue)) {
+  .prompt-shell::after { display: none; }
+}
+
+/* Step timer on the landing page: fills left to right, then the next step plays */
+.how-progress {
+  transform: scaleX(0);
+  animation-name: how-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes how-fill {
+  to { transform: scaleX(1); }
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-glass-nav, .liquid-glass-card, .glass-card, .glass-panel, .prompt-shell {
     background: var(--surface-primary);
@@ -494,5 +544,9 @@ button {
   .typewriter-cursor {
     animation: none;
     opacity: 1;
+  }
+  .prompt-shell::after {
+    animation: none;
+    opacity: 0;
   }
 }
