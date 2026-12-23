@@ -107,7 +107,7 @@ export default function ChatSidebar({
             className="fixed left-4 top-24 z-40 flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-white/[0.1] bg-[#15171B]/80 px-3 text-[13px] font-medium text-[#C9C4BB] backdrop-blur-md transition-colors hover:bg-[#1B1D22] hover:text-[#F4E6D3]"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
-            <span>Chats</span>
+            <span className="hidden sm:inline">Chats</span>
           </motion.button>
         )}
       </AnimatePresence>

@@ -149,7 +149,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
           {activeTab === 'ai' && (
             <div className="space-y-6">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#888A90]">
+                <label className="block text-xs font-semibold text-[#888A90]">
                   Default Design System
                 </label>
                 <p className="mt-0.5 text-xs text-[#888A90]">Preferred visual system for newly generated decks</p>
@@ -168,7 +168,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#888A90]">
+                  <label className="block text-xs font-semibold text-[#888A90]">
                     Default Slide Count
                   </label>
                   <p className="mt-0.5 text-xs text-[#888A90]">Target deck length</p>
@@ -186,7 +186,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#888A90]">
+                  <label className="block text-xs font-semibold text-[#888A90]">
                     Content Density
                   </label>
                   <p className="mt-0.5 text-xs text-[#888A90]">Text-to-whitespace ratio</p>
@@ -313,7 +313,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
           {activeTab === 'appearance' && (
             <div className="space-y-6">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#888A90]">
+                <label className="block text-xs font-semibold text-[#888A90]">
                   Theme Mode
                 </label>
                 <div className="mt-3 grid grid-cols-2 gap-4">
@@ -359,7 +359,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                     {user?.name || 'SlideMind Creator'}
                   </div>
                   <div className="text-xs text-[#888A90]">{user?.email}</div>
-                  <span className="mt-1 inline-block rounded-md bg-[#F28C28]/15 border border-[#F28C28]/30 px-2 py-0.5 text-[10px] font-semibold text-[#F28C28]">
+                  <span className="mt-1 inline-block rounded-md bg-[#F28C28]/15 border border-[#F28C28]/30 px-2 py-0.5 text-xs font-semibold text-[#F28C28]">
                     {user?.email?.startsWith('guest_') ? 'Guest account' : 'Signed in'}
                   </span>
                 </div>

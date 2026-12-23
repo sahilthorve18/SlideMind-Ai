@@ -32,7 +32,7 @@ export default function ExportModal({
   const handleDownload = async () => {
     setDownloading(true)
     try {
-      toast(`Generating high-fidelity ${format.toUpperCase()} export...`, 'info')
+      toast(`Generating high-fidelity ${format.toUpperCase()} export…`, 'info')
       let blob
       try {
         blob = await api.downloadPresentation(presentation.id, format)
@@ -83,14 +83,14 @@ export default function ExportModal({
         <div className="p-6 space-y-5">
           {/* Format Selection */}
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-[#C5C0B8] mb-2.5">
+            <label className="block text-xs text-[#C5C0B8] mb-2.5">
               Export Format
             </label>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setFormat('pptx')}
-                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
                   format === 'pptx'
                     ? 'border-[#F28C28]/50 bg-[#F28C28]/12 text-[#F4E6D3] shadow-sm'
                     : 'border-white/[0.10] bg-white/[0.03] text-[#C5C0B8] hover:border-white/20'
@@ -111,7 +111,7 @@ export default function ExportModal({
               <button
                 type="button"
                 onClick={() => setFormat('pdf')}
-                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
                   format === 'pdf'
                     ? 'border-[#F28C28]/50 bg-[#F28C28]/12 text-[#F4E6D3] shadow-sm'
                     : 'border-white/[0.10] bg-white/[0.03] text-[#C5C0B8] hover:border-white/20'
@@ -133,7 +133,7 @@ export default function ExportModal({
 
           {/* Aspect Ratio Selection */}
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-[#C5C0B8] mb-2.5">
+            <label className="block text-xs text-[#C5C0B8] mb-2.5">
               Canvas Dimension
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -145,7 +145,7 @@ export default function ExportModal({
                   key={ar.id}
                   type="button"
                   onClick={() => setAspectRatio(ar.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                     aspectRatio === ar.id
                       ? 'border-[#F28C28]/50 bg-[#F28C28]/10 text-[#F4E6D3]'
                       : 'border-white/[0.10] bg-white/[0.03] text-[#C5C0B8] hover:border-white/20'
@@ -155,7 +155,7 @@ export default function ExportModal({
                     <span className="text-xs font-semibold text-[#F4E6D3]">{ar.label}</span>
                     {aspectRatio === ar.id && <Check size={13} className="text-[#F28C28]" />}
                   </div>
-                  <span className="block text-[10px] text-[#888A90] mt-0.5">{ar.desc}</span>
+                  <span className="block text-xs text-[#888A90] mt-0.5">{ar.desc}</span>
                 </button>
               ))}
             </div>
@@ -200,7 +200,7 @@ export default function ExportModal({
             type="button"
             onClick={handleDownload}
             disabled={downloading}
-            className="liquid-glass-btn-primary flex items-center gap-2 px-5 py-2 rounded-full text-xs font-semibold text-[#101114] cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            className="liquid-glass-btn-primary flex items-center gap-2 px-5 py-2 rounded-full text-xs font-semibold text-[#101114] cursor-pointer transition active:scale-95 disabled:opacity-50"
           >
             {downloading ? (
               <>

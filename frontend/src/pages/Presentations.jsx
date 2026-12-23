@@ -124,7 +124,7 @@ export default function Presentations({ onEditInChat }) {
   const handleDownload = async (e, item, format) => {
     e.stopPropagation()
     try {
-      toast(`Preparing ${format.toUpperCase()} download...`, 'info')
+      toast(`Preparing ${format.toUpperCase()} download…`, 'info')
       let blob
       try {
         blob = await api.downloadPresentation(item.id, format)
@@ -177,7 +177,7 @@ export default function Presentations({ onEditInChat }) {
                 const id = sessionStorage.getItem('sm_active_chat') || localStorage.getItem('sm_active_chat')
                 navigate(id ? `/chat/${id}` : '/chat')
               }}
-              className="liquid-glass-btn text-xs px-3.5 py-1.5 rounded-full text-[#F4E6D3] font-medium transition-all cursor-pointer"
+              className="liquid-glass-btn text-xs px-3.5 py-1.5 rounded-full text-[#F4E6D3] font-medium transition cursor-pointer"
             >
               Open chat
             </button>
@@ -194,7 +194,7 @@ export default function Presentations({ onEditInChat }) {
               />
               <input
                 type="text"
-                placeholder="Search presentations..."
+                placeholder="Search presentations…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full rounded-xl border border-white/[0.14] bg-white/[0.055] py-2 pl-9 pr-4 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]/60 backdrop-blur-md transition-colors"
@@ -207,7 +207,7 @@ export default function Presentations({ onEditInChat }) {
         {rows === null && (
           <div className="flex flex-col items-center justify-center py-20 text-[#888A90]">
             <Loader2 className="animate-spin text-[#F28C28]" size={32} />
-            <span className="mt-3 text-xs text-[#C5C0B8]">Loading your presentations...</span>
+            <span className="mt-3 text-xs text-[#C5C0B8]">Loading your presentations…</span>
           </div>
         )}
 
@@ -243,17 +243,17 @@ export default function Presentations({ onEditInChat }) {
             <div
               key={r.id}
               onClick={() => navigate(`/presentations/${r.id}`)}
-              className="liquid-glass-card group flex cursor-pointer flex-col justify-between p-5 transition-all duration-300 hover:border-[#F28C28]/35"
+              className="liquid-glass-card group flex cursor-pointer flex-col justify-between p-5 transition duration-300 hover:border-[#F28C28]/35"
             >
               <div>
                 {/* Top Badge Row */}
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#C5C0B8]">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-xs font-medium text-[#C5C0B8]">
                     <Layers size={11} />
                     <span>{r.slide_count || 10} Slides</span>
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                       r.google_url
                         ? 'bg-[#F28C28]/15 text-[#DFA36D] border border-[#F28C28]/30'
                         : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/20'
@@ -289,14 +289,14 @@ export default function Presentations({ onEditInChat }) {
                   <button
                     onClick={(e) => handleDownload(e, r, 'pptx')}
                     title="Download PPTX"
-                    className="liquid-glass-btn flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-medium text-[#F4E6D3] cursor-pointer"
+                    className="liquid-glass-btn flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[#F4E6D3] cursor-pointer"
                   >
                     <Download size={11} /> PPTX
                   </button>
                   <button
                     onClick={(e) => handleDownload(e, r, 'pdf')}
                     title="Download PDF"
-                    className="liquid-glass-btn flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-medium text-[#F4E6D3] cursor-pointer"
+                    className="liquid-glass-btn flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[#F4E6D3] cursor-pointer"
                   >
                     <Download size={11} /> PDF
                   </button>

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Check } from 'lucide-react'
+import { duration, ease, spring } from '../motion/tokens'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
 import Tooltip from '../motion/Tooltip'
@@ -31,6 +33,38 @@ export default function ChatInput({
     if (selectedTheme) setCurrentStyle(selectedTheme)
   }, [selectedTheme])
   const fileRef = useRef(null)
+  const [dropping, setDropping] = useState(false)
+  const dragDepth = useRef(0)
+
+  // Files dropped on the composer go through the same handler as the Attach button
+  const acceptsDrop = (e) => Boolean(onFiles) && [...(e.dataTransfer?.types || [])].includes('Files')
+  const dropHandlers = {
+    onDragEnter: (e) => {
+      if (!acceptsDrop(e)) return
+      e.preventDefault()
+      dragDepth.current += 1
+      setDropping(true)
+    },
+    onDragOver: (e) => {
+      if (acceptsDrop(e)) e.preventDefault()
+    },
+    onDragLeave: (e) => {
+      if (!acceptsDrop(e)) return
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDropping(false)
+    },
+    onDrop: (e) => {
+      if (!acceptsDrop(e)) return
+      e.preventDefault()
+      dragDepth.current = 0
+      setDropping(false)
+      const allowed = ACCEPT.split(',')
+      const files = [...e.dataTransfer.files].filter((f) =>
+        allowed.some((ext) => f.name.toLowerCase().endsWith(ext))
+      )
+      if (files.length) onFiles(files)
+    },
+  }
   const areaRef = useRef(null)
   const styleTriggerRef = useRef(null)
   const densityTriggerRef = useRef(null)
@@ -106,7 +140,20 @@ export default function ChatInput({
         }}
       />
 
-      <div className="prompt-shell">
+      <div className="prompt-shell relative" data-dropping={dropping || undefined} {...dropHandlers}>
+        <AnimatePresence>
+          {dropping && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: duration.fast }}
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border border-dashed border-[#F28C28]/70 bg-[#15171B]/90 text-sm font-medium text-[#F4E6D3]"
+            >
+              Drop files to attach them
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div className={inConversation ? 'px-3 pt-3 pb-2' : 'px-4 pt-4 pb-2.5'}>
           <textarea
             ref={areaRef}
@@ -149,10 +196,31 @@ export default function ChatInput({
                   type="button"
                   aria-pressed={deepResearch}
                   onClick={() => setDeepResearch(!deepResearch)}
+                  aria-label="Web research"
                   className="composer-ctl"
                 >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">travel_explore</span>
-                  <span>Research</span>
+                  <motion.span
+                    className="material-symbols-outlined text-[18px]"
+                    aria-hidden="true"
+                    initial={false}
+                    animate={{ rotate: deepResearch ? 360 : 0 }}
+                    transition={spring.smooth}
+                  >
+                    travel_explore
+                  </motion.span>
+                  <AnimatePresence initial={false}>
+                    {deepResearch && (
+                      <motion.span
+                        initial={{ width: 0, opacity: 0 }}
+                        animate={{ width: 'auto', opacity: 1 }}
+                        exit={{ width: 0, opacity: 0 }}
+                        transition={{ duration: duration.base, ease }}
+                        className="overflow-hidden whitespace-nowrap"
+                      >
+                        Research
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </button>
               </Tooltip>
 
@@ -297,19 +365,32 @@ export default function ChatInput({
                 <span className="h-2.5 w-2.5 rounded-[2px] bg-[#F4E6D3]" />
               </button>
             ) : (
-              <button
+              <motion.button
                 type="button"
                 onClick={submit}
                 disabled={disabled || !text.trim()}
                 aria-label="Send"
-                className="liquid-glass-btn-primary flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                initial={false}
+                animate={{ scale: text.trim() ? 1 : 0.92 }}
+                whileTap={text.trim() ? { scale: 0.9 } : undefined}
+                transition={spring.snappy}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  text.trim()
+                    ? 'liquid-glass-btn-primary cursor-pointer'
+                    : 'cursor-default border border-white/[0.1] bg-white/[0.05] text-[#9A9BA1]'
+                }`}
               >
                 {disabled && text.trim() ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#14100A] border-t-transparent" />
                 ) : (
-                  <span className="material-symbols-outlined text-[20px] text-[#14100A]" aria-hidden="true">arrow_upward</span>
+                  <span
+                    className={`material-symbols-outlined text-[20px] ${text.trim() ? 'text-[#14100A]' : ''}`}
+                    aria-hidden="true"
+                  >
+                    arrow_upward
+                  </span>
                 )}
-              </button>
+              </motion.button>
             )}
           </div>
         </div>
