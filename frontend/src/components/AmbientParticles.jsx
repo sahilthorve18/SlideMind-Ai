@@ -32,32 +32,21 @@ function makeSprite(rgb) {
   return c
 }
 
-/* Points along the outline of a slide: a 16:9 frame, a title bar and three text lines */
-function slideOutline(count, width, height) {
-  const w = Math.min(width * 0.46, 560)
-  const h = (w * 9) / 16
-  const x0 = (width - w) / 2
-  const y0 = Math.max(96, height * 0.42 - h / 2)
-  const segs = [
-    [x0, y0, x0 + w, y0],
-    [x0 + w, y0, x0 + w, y0 + h],
-    [x0 + w, y0 + h, x0, y0 + h],
-    [x0, y0 + h, x0, y0],
-    [x0 + w * 0.1, y0 + h * 0.24, x0 + w * 0.62, y0 + h * 0.24],
-    [x0 + w * 0.1, y0 + h * 0.46, x0 + w * 0.82, y0 + h * 0.46],
-    [x0 + w * 0.1, y0 + h * 0.6, x0 + w * 0.74, y0 + h * 0.6],
-    [x0 + w * 0.1, y0 + h * 0.74, x0 + w * 0.5, y0 + h * 0.74],
-  ]
-  const lengths = segs.map(([ax, ay, bx, by]) => Math.hypot(bx - ax, by - ay))
-  const total = lengths.reduce((a, b) => a + b, 0)
+/* Points spaced evenly around a rounded frame just outside the given box */
+function frameOutline(count, box) {
+  const pad = 18
+  const x0 = box.left - pad
+  const y0 = box.top - pad
+  const w = box.width + pad * 2
+  const h = box.height + pad * 2
+  const per = 2 * (w + h)
   const points = []
   for (let i = 0; i < count; i++) {
-    let d = ((i + 0.5) / count) * total
-    let s = 0
-    while (s < segs.length - 1 && d > lengths[s]) d -= lengths[s++]
-    const [ax, ay, bx, by] = segs[s]
-    const t = lengths[s] ? d / lengths[s] : 0
-    points.push([ax + (bx - ax) * t, ay + (by - ay) * t])
+    let d = ((i + 0.5) / count) * per
+    if (d < w) points.push([x0 + d, y0])
+    else if ((d -= w) < h) points.push([x0 + w, y0 + d])
+    else if ((d -= h) < w) points.push([x0 + w - d, y0 + h])
+    else points.push([x0, y0 + h - (d - w)])
   }
   return points
 }
@@ -68,6 +57,7 @@ function slideOutline(count, width, height) {
  * Each particle is a damped spring tied to a slowly wandering home point, so the
  * field always settles instead of drifting off. The cursor pushes near particles
  * away and pulls far ones in; depth also drives size, brightness and parallax.
+ * While a deck is generated they gather into a frame around the progress card.
  * Density adapts to measured frame time, the loop stops when the tab is hidden,
  * and reduced-motion users get one still frame.
  */
@@ -90,7 +80,7 @@ export default function AmbientParticles() {
     let particles = []
     let targets = null
     let mode = particleField.mode
-    let fade = mode === 'quiet' ? 0.5 : 1
+    let fade = mode === 'ambient' ? 1 : 0.5
     let raf = 0
     let last = 0
     let slowFrames = 0
@@ -120,11 +110,10 @@ export default function AmbientParticles() {
     }
 
     const retarget = () => {
-      if (mode === 'assemble') {
-        // a recognisable outline needs more points than the ambient field carries
-        const want = coarse ? 56 : lowPower ? 84 : 110
-        while (particles.length < want) particles.push(spawn())
-        targets = slideOutline(particles.length, width, height)
+      const box = mode === 'assemble' ? particleField.anchor?.getBoundingClientRect() : null
+      // only gather when the card is actually on screen; otherwise the field just stays quiet
+      if (box && box.width > 0 && box.bottom > 0 && box.top < height) {
+        targets = frameOutline(particles.length, box)
       } else {
         targets = null
         particles.length = Math.min(particles.length, budget())
@@ -154,8 +143,9 @@ export default function AmbientParticles() {
 
     const draw = (t, dt) => {
       ctx.clearRect(0, 0, width, height)
+      if (mode === 'assemble' && frames % 4 === 0) retarget()
       const assembling = mode === 'assemble' && targets
-      const fadeTo = mode === 'quiet' ? 0.5 : 1
+      const fadeTo = mode === 'ambient' ? 1 : 0.5
       fade += (fadeTo - fade) * Math.min(1, dt * 3)
       parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 4)
       parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 4)
@@ -197,7 +187,7 @@ export default function AmbientParticles() {
         p.x += p.vx * dt
         p.y += p.vy * dt
 
-        const a = (assembling ? Math.min(0.85, p.alpha + 0.25) : p.alpha) * fade
+        const a = assembling ? Math.min(0.8, p.alpha + 0.3) : p.alpha * fade
         const s = p.r * 6
         const px = p.x + parallax.x * p.z
         const py = p.y + parallax.y * p.z
@@ -218,7 +208,7 @@ export default function AmbientParticles() {
       if (frames >= 90) {
         if (slowFrames > 36 && particles.length > 16) {
           particles.length = Math.max(16, Math.round(particles.length * 0.75))
-          if (targets) targets = slideOutline(particles.length, width, height)
+          retarget()
         }
         frames = slowFrames = 0
       }
@@ -252,7 +242,7 @@ export default function AmbientParticles() {
       mode = next
       retarget()
       if (reduceMotion) {
-        fade = mode === 'quiet' ? 0.5 : 1
+        fade = mode === 'ambient' ? 1 : 0.5
         draw(0, 0)
       }
     })

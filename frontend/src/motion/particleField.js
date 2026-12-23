@@ -4,9 +4,9 @@
  *
  *   ambient  - free drift, reacts to the cursor (landing pages)
  *   quiet    - same motion at lower contrast, for screens people read (a chat)
- *   assemble - particles spring into the outline of a slide (a deck is being generated)
+ *   assemble - particles gather into a frame around the anchor element (a deck is being generated)
  */
-const state = { mode: 'ambient' }
+const state = { mode: 'ambient', anchor: null }
 const listeners = new Set()
 
 export const particleField = {
@@ -17,6 +17,13 @@ export const particleField = {
     if (state.mode === mode) return
     state.mode = mode
     listeners.forEach((fn) => fn(mode))
+  },
+  /* The element the assemble frame is drawn around, usually the generation progress card */
+  get anchor() {
+    return state.anchor
+  },
+  setAnchor(el) {
+    state.anchor = el
   },
   subscribe(fn) {
     listeners.add(fn)

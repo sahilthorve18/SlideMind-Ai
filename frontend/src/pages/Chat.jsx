@@ -1,10 +1,10 @@
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
 import SiteFooter from '../components/landing/SiteFooter'
-import { DESIGN_SYSTEMS } from '../services/designSystems'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { duration, ease, spring } from '../motion/tokens'
 import ReactMarkdown from 'react-markdown'
 import ChatInput from '../components/ChatInput'
 import ChatDeckPreview from '../components/ChatDeckPreview'
@@ -59,6 +59,13 @@ function MessageActions({ text, onEdit, align = 'start' }) {
     </div>
   )
 }
+
+const AssistantLabel = () => (
+  <div className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-[#9A9BA1]">
+    <span className="h-1.5 w-1.5 rounded-full bg-[#F28C28]" aria-hidden="true" />
+    SlideMind
+  </div>
+)
 
 export default function Chat({
   conversationId,
@@ -140,6 +147,7 @@ export default function Chat({
   })
   const endRef = useRef(null)
   const prevMsgCountRef = useRef(0)
+  const seenMessagesRef = useRef(new Set())
   const prevConvIdRef = useRef(conversationId)
   const skipLoadFor = useRef(null)
   const isSendingRef = useRef(false)
@@ -204,6 +212,19 @@ export default function Chat({
   useEffect(() => {
     particleField.setMode(activeJobId ? 'assemble' : inConversation ? 'quiet' : 'ambient')
   }, [activeJobId, inConversation])
+
+  // bring the progress card into view when a job starts
+  useEffect(() => {
+    if (!activeJobId) return
+    const t = setTimeout(() => scrollToBottom(true), 200)
+    return () => clearTimeout(t)
+  }, [activeJobId])
+
+  const unseen = messages.filter((m) => m.id && !seenMessagesRef.current.has(m.id))
+  const animateArrivals = unseen.length > 0 && unseen.length <= 2
+  useEffect(() => {
+    messages.forEach((m) => m.id && seenMessagesRef.current.add(m.id))
+  }, [messages])
 
   const handleNewChat = () => {
     onClearPresentation?.()
@@ -620,28 +641,11 @@ export default function Chat({
       <div className="mx-auto w-full max-w-7xl flex-1 px-4 pt-36 pb-16 sm:px-6 md:px-12 xl:pt-24">
         {(loadingConversation || authPending) && messages.length === 0 ? (
           <div className="max-w-4xl mx-auto space-y-6 pb-48 pt-6">
-            <div className="flex flex-col items-start max-w-[88%] w-full">
-              <div className="flex items-center gap-1.5 mb-1 px-1">
-                <div className="w-4 h-4 rounded-full bg-[#F28C28]/20 border border-[#F28C28]/35 flex items-center justify-center text-[#F28C28]">
-                  <span className="material-symbols-outlined text-[11px]">auto_awesome</span>
-                </div>
-                <span className="font-label-sm text-[11px] text-[#F28C28] uppercase tracking-wider font-mono">
-                  SlideMind AI
-                </span>
-              </div>
-              <div className="w-full liquid-glass-card rounded-2xl rounded-tl-sm px-6 py-6 text-sm shadow-xl backdrop-blur-xl space-y-4">
-                <div className="flex items-center gap-2.5 text-[#C5C0B8]">
-                  <div className="w-4 h-4 rounded-full border-2 border-[#F28C28] border-t-transparent animate-spin" />
-                  <span className="font-mono text-xs uppercase tracking-wider text-[#888A90]">
-                    Loading chat…
-                  </span>
-                </div>
-                <div className="space-y-2.5 pt-1 animate-pulse">
-                  <div className="h-3.5 bg-white/10 rounded-full w-3/4" />
-                  <div className="h-3.5 bg-white/10 rounded-full w-5/6" />
-                  <div className="h-3.5 bg-white/10 rounded-full w-1/2" />
-                </div>
-              </div>
+            <div role="status" aria-label="Loading chat" className="w-full max-w-[88%] space-y-3 animate-pulse">
+              <div className="h-3 w-24 rounded-full bg-white/[0.08]" />
+              <div className="h-3.5 w-3/4 rounded-full bg-white/[0.08]" />
+              <div className="h-3.5 w-5/6 rounded-full bg-white/[0.08]" />
+              <div className="h-3.5 w-1/2 rounded-full bg-white/[0.08]" />
             </div>
           </div>
         ) : conversationError ? (
@@ -722,9 +726,9 @@ export default function Chat({
             <LandingHero />
 
             {/* Central Prompt Composer */}
-            <section className="max-w-3xl mx-auto">
+            <motion.section layoutId="composer" transition={spring.gentle} className="max-w-3xl mx-auto">
               {user && pendingConfirmation && (
-                <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl animate-in fade-in slide-in-from-bottom-2">
+                <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl">
                   <div className="flex items-center gap-2 truncate pr-2">
                     <span className="material-symbols-outlined text-[#F28C28] text-sm">mark_chat_unread</span>
                     <span className="text-[#888A90]">Ready to send:</span>
@@ -786,7 +790,7 @@ export default function Chat({
                 onOpenTemplates={onOpenTemplates}
                 inConversation={false}
               />
-            </section>
+            </motion.section>
 
             <TemplateShowcase onOpenAll={onOpenTemplates} onUse={handleUseTemplateCard} />
           </div>
@@ -796,9 +800,9 @@ export default function Chat({
             {messages.map((m, idx) => (
               <motion.div
                 key={m.id || idx}
-                initial={{ opacity: 0, y: 8 }}
+                initial={animateArrivals && m.id && !seenMessagesRef.current.has(m.id) ? { opacity: 0, y: 12 } : false}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: duration.slow, ease }}
                 className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}
               >
                 {m.role === 'error' ? (
@@ -808,16 +812,8 @@ export default function Chat({
                   </div>
                 ) : m.role === 'user' ? (
                   <div className="group/msg flex flex-col items-end max-w-[85%]">
-                    <div className="flex items-center gap-1.5 mb-1 px-1">
-                      <span className="font-label-sm text-[11px] text-[#888A90] uppercase tracking-wider font-mono">You</span>
-                      <div className="w-4 h-4 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-[9px] text-[#F4E6D3] font-medium">
-                        U
-                      </div>
-                    </div>
-                    <div className="rounded-2xl rounded-tr-sm px-5 py-3.5 bg-gradient-to-br from-white/[0.14] to-white/[0.06] border border-white/20 text-[#F4E6D3] shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-                      <p className="whitespace-pre-wrap font-body-md text-sm text-[#F4E6D3] leading-relaxed selection:bg-white/30">
-                        {m.content}
-                      </p>
+                    <div className="rounded-2xl rounded-br-md border border-white/[0.08] bg-white/[0.07] px-4 py-2.5">
+                      <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#F4E6D3]">{m.content}</p>
                     </div>
                     <MessageActions
                       text={m.content}
@@ -827,37 +823,31 @@ export default function Chat({
                   </div>
                 ) : (
                   <div className="group/msg flex flex-col items-start max-w-[88%] w-full">
-                    <div className="flex items-center gap-1.5 mb-1 px-1">
-                      <div className="w-4 h-4 rounded-full bg-[#F28C28]/20 border border-[#F28C28]/35 flex items-center justify-center text-[#F28C28]">
-                        <span className="material-symbols-outlined text-[11px]">auto_awesome</span>
-                      </div>
-                      <span className="font-label-sm text-[11px] text-[#F28C28] uppercase tracking-wider font-mono">SlideMind AI</span>
-                    </div>
-                    <div className="w-full liquid-glass-card rounded-2xl rounded-tl-sm px-6 py-5 text-sm shadow-xl backdrop-blur-xl text-[#F4E6D3]">
-                      {/* Tool execution badge cluster */}
+                    <AssistantLabel />
+                    <div className="w-full text-[15px] text-[#F4E6D3]">
                       {m.tool_calls?.length > 0 && (
-                        <div className="mb-3.5 flex flex-wrap gap-1.5 border-b border-white/[0.06] pb-2.5">
+                        <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[#9A9BA1]">
                           {m.tool_calls.map((t, i) => (
-                            <span
-                              key={i}
-                              title={`${t.duration_ms || 0} ms`}
-                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono ${
-                                t.status === 'success'
-                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                                  : 'bg-red-500/15 text-red-300 border border-red-500/25'
-                              }`}
-                            >
-                              <span className="material-symbols-outlined text-xs">
-                                {t.status === 'success' ? 'check_circle' : 'cancel'}
+                            <li key={i} className="flex items-center gap-1.5" title={`${t.duration_ms || 0} ms`}>
+                              <span
+                                className={`material-symbols-outlined text-[15px] ${
+                                  t.status === 'success' ? 'text-emerald-400' : 'text-red-400'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {t.status === 'success' ? 'check' : 'close'}
                               </span>
-                              <span>{(t.name || 'tool').replace(/_/g, ' ')}</span>
-                            </span>
+                              <span>
+                                {(t.name || 'tool').replace(/_/g, ' ')}
+                                {t.status !== 'success' && ' (failed)'}
+                              </span>
+                            </li>
                           ))}
-                        </div>
+                        </ul>
                       )}
 
                       <ErrorBoundary>
-                        <ReactMarkdown className="prose prose-invert prose-sm max-w-none leading-relaxed text-[#F4E6D3]">
+                        <ReactMarkdown className="prose prose-invert max-w-none text-[15px] leading-relaxed text-[#F4E6D3]">
                           {m.content || ''}
                         </ReactMarkdown>
 
@@ -868,7 +858,7 @@ export default function Chat({
                               <button
                                 key={c.n}
                                 onClick={() => setCitation(c)}
-                                className="glass-pill rounded-full px-2.5 py-0.5 text-[11px] text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer"
+                                className="glass-pill tabular cursor-pointer rounded-full px-2.5 py-0.5 text-xs"
                               >
                                 [{c.n}] {c.filename}
                                 {c.page_number ? ` p.${c.page_number}` : ''}
@@ -879,7 +869,7 @@ export default function Chat({
 
                         {/* In-Flight Background Generation / Edit Progress */}
                         {m.job_id && (m.generating || (activeJobId && activeJobId === m.job_id)) && (
-                          <div className="mt-4 pt-4 border-t border-white/[0.08]">
+                          <div className="mt-4">
                             <JobProgress
                               jobId={m.job_id}
                               kind={m.kind}
@@ -1000,18 +990,23 @@ export default function Chat({
             ))}
 
             {busy && (
-              <div className="flex flex-col items-start max-w-[88%] w-full">
-                <div className="flex items-center gap-1.5 mb-1 px-1">
-                  <div className="w-4 h-4 rounded-full bg-[#F28C28]/20 border border-[#F28C28]/35 flex items-center justify-center text-[#F28C28]">
-                    <span className="material-symbols-outlined text-[11px]">auto_awesome</span>
-                  </div>
-                  <span className="font-label-sm text-[11px] text-[#F28C28] uppercase tracking-wider font-mono">SlideMind AI</span>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: duration.base, ease }}
+                role="status"
+                className="flex flex-col items-start"
+              >
+                <AssistantLabel />
+                <div className="flex items-center gap-2.5 text-[15px] text-[#C9C4BB]">
+                  <span className="thinking-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>Thinking</span>
                 </div>
-                <div className="liquid-glass-card rounded-2xl rounded-tl-sm px-5 py-3 flex items-center gap-2 text-[#888A90]">
-                  <span className="material-symbols-outlined animate-spin text-[#F28C28]">autorenew</span>
-                  <span className="text-xs font-label-md text-[#C5C0B8]">SlideMind AI is thinking…</span>
-                </div>
-              </div>
+              </motion.div>
             )}
 
             <div ref={endRef} className="h-6" />
@@ -1025,9 +1020,9 @@ export default function Chat({
               sidebarOpen ? 'lg:pl-[calc(var(--sidebar-w)+var(--sidebar-inset))]' : ''
             }`}
           >
-          <div className="pointer-events-auto mx-auto w-[92%] max-w-4xl">
+          <motion.div layoutId="composer" transition={spring.gentle} className="pointer-events-auto mx-auto w-[92%] max-w-4xl">
             {user && pendingConfirmation && (
-              <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl animate-in fade-in slide-in-from-bottom-2">
+              <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl">
                 <div className="flex items-center gap-2 truncate pr-2">
                   <span className="material-symbols-outlined text-[#F28C28] text-sm">mark_chat_unread</span>
                   <span className="text-[#888A90]">Ready to send:</span>
@@ -1089,7 +1084,7 @@ export default function Chat({
               inConversation={true}
               draft={draft}
             />
-          </div>
+          </motion.div>
           </div>
         )}
 
