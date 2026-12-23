@@ -380,7 +380,7 @@ button {
 /* Page shell shared by the main routes */
 .home-shell {
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip; /* not hidden: that would stop the sticky film from sticking */
   background: transparent !important;
 }
 
@@ -560,6 +560,17 @@ button {
     animation: none;
     opacity: 0;
   }
+}
+
+/* Cards inside the 3D style carousel: opaque, because blurring behind rotated layers is slow and flickers */
+.flow-card {
+  width: min(82vw, 400px);
+  margin-left: calc(min(82vw, 400px) / -2);
+}
+.flow-card .liquid-glass-card {
+  background-color: #17191f;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Swipe rows that should not show a scrollbar */
