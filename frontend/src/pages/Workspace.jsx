@@ -517,7 +517,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                   </button>
                 </div>
               )}
-              <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-[#888A90]">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-[11px] text-[#888A90]">
                 <span>{p.slides.length} Slides</span>
                 <span>•</span>
                 <span className="font-medium text-[#F28C28] truncate">
@@ -763,7 +763,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
           {/* LEFT: Slide Filmstrip Navigator */}
           <div className="flex gap-2.5 overflow-x-auto border-b border-white/[0.08] bg-[#17191E]/70 backdrop-blur-xl p-3 md:w-60 md:shrink-0 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
             <div className="hidden items-center justify-between px-1 pb-1 md:flex">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#888A90]">
+              <span className="text-[11px] font-bold text-[#888A90]">
                 Slide Navigator ({p.slides.length})
               </span>
             </div>
@@ -771,7 +771,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               <button
                 key={s.position}
                 onClick={() => setIdx(i)}
-                className={`group relative w-40 shrink-0 overflow-hidden rounded-xl border text-left transition-all md:w-full ${
+                className={`group relative w-40 shrink-0 overflow-hidden rounded-xl border text-left transition md:w-full ${
                   i === idx
                     ? 'border-[#F28C28] ring-2 ring-[#F28C28]/30'
                     : 'border-white/[0.08] hover:border-white/[0.20]'
@@ -789,7 +789,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                   <span className="truncate text-[11px] font-medium text-[#F4E6D3]">
                     {s.position}. {s.title}
                   </span>
-                  <span className="text-[10px] text-[#888A90] uppercase">
+                  <span className="text-xs text-[#888A90]">
                     {s.content?.layout?.split('_')[0] || 'std'}
                   </span>
                 </div>
@@ -817,10 +817,10 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               {/* Canvas Header & Stepper */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#888A90]">
+                  <span className="text-xs font-bold text-[#888A90]">
                     Slide {idx + 1} of {p.slides.length}
                   </span>
-                  <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-[#C5C0B8]">
+                  <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-xs font-semibold text-[#C5C0B8]">
                     {label(slide?.content?.layout || 'Standard')}
                   </span>
                 </div>
@@ -926,7 +926,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               {/* Speaker Notes */}
               <div className="liquid-glass-card p-4 text-xs">
                 <div className="mb-2 flex items-center justify-between">
-                  <div className="font-bold uppercase tracking-wider text-[#888A90]">
+                  <div className="font-bold text-[#888A90]">
                     Speaker Notes & Talking Points
                   </div>
                   <button
@@ -965,7 +965,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
           <aside className="space-y-6 overflow-y-auto border-t border-white/[0.08] bg-[#17191E]/80 backdrop-blur-xl p-5 text-xs text-[#F4E6D3] md:w-72 md:shrink-0 md:border-l md:border-t-0">
             {/* Live Design System Switcher */}
             <div>
-              <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#888A90]">
+              <div className="flex items-center gap-1.5 font-bold text-[#888A90]">
                 <Palette size={13} />
                 <span>Presentation Design System</span>
               </div>
@@ -988,7 +988,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
             {/* AI Slide Makeover (Change Layout) */}
             <div className="border-t border-white/[0.08] pt-5">
-              <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#888A90]">
+              <div className="flex items-center gap-1.5 font-bold text-[#888A90]">
                 <Layout size={13} />
                 <span>Slide Makeover (Layout)</span>
               </div>
@@ -1027,7 +1027,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
             {/* Verified Citations & Grounding */}
             <div className="border-t border-white/[0.08] pt-5">
-              <div className="mb-2 font-bold uppercase tracking-wider text-[#888A90]">
+              <div className="mb-2 font-bold text-[#888A90]">
                 Grounding & Sources ({sources.length})
               </div>
               {unsupported > 0 && (
@@ -1131,7 +1131,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
             <div className="space-y-4 text-xs">
               {/* Title */}
               <div>
-                <label className="mb-1 block font-bold uppercase tracking-wider text-[#888A90]">
+                <label className="mb-1 block font-bold text-[#888A90]">
                   Slide Title
                 </label>
                 <input
@@ -1146,7 +1146,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
               {/* Tagline / Subtitle */}
               <div>
-                <label className="mb-1 block font-bold uppercase tracking-wider text-[#888A90]">
+                <label className="mb-1 block font-bold text-[#888A90]">
                   Subtitle / Tagline (Optional)
                 </label>
                 <input
@@ -1162,7 +1162,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
               {/* Quick AI Rewrite */}
               <div className="rounded-xl border border-[#F28C28]/25 bg-[#F28C28]/[0.06] p-3">
-                <label className="mb-1.5 flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#F28C28]">
+                <label className="mb-1.5 flex items-center gap-1.5 font-bold text-[#F28C28]">
                   <Sparkles size={12} />
                   AI Rewrite / Restyle This Slide
                 </label>
@@ -1171,7 +1171,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                     type="text"
                     value={aiSlideInstruction}
                     onChange={(e) => setAiSlideInstruction(e.target.value)}
-                    placeholder="e.g. Make it a 3-step timeline, or simplify for executives..."
+                    placeholder="e.g. Make it a 3-step timeline, or simplify for executives…"
                     className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] px-3 py-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
                   />
                   <button
@@ -1193,7 +1193,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               {/* Composed Blocks or Bullet Points */}
               {Array.isArray(editDraft.blocks) && editDraft.blocks.length > 0 ? (
                 <div className="space-y-3">
-                  <label className="block font-bold uppercase tracking-wider text-[#888A90]">
+                  <label className="block font-bold text-[#888A90]">
                     Structured Slide Blocks ({editDraft.blocks.length})
                   </label>
                   {editDraft.blocks.map((blk, bi) => {
@@ -1208,7 +1208,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                       return (
                         <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="font-semibold text-[#F4E6D3] uppercase text-[10px]">Bullets</span>
+                            <span className="font-semibold text-[#F4E6D3] text-xs">Bullets</span>
                             <button
                               type="button"
                               onClick={() => updateBlock((b) => ({ ...b, items: [...b.items, ''] }))}
@@ -1251,7 +1251,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                     if (['cards', 'steps', 'stat_row', 'timeline'].includes(blk.type) && Array.isArray(blk.items)) {
                       return (
                         <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2.5">
-                          <div className="font-semibold text-[#F4E6D3] uppercase text-[10px]">
+                          <div className="font-semibold text-[#F4E6D3] text-xs">
                             {blk.type.replace(/_/g, ' ')} ({blk.items.length})
                           </div>
                           {blk.items.map((item, ii) => (
@@ -1319,7 +1319,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                     if (['callout', 'quote', 'headline'].includes(blk.type)) {
                       return (
                         <div key={bi} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2">
-                          <div className="font-semibold text-[#F4E6D3] uppercase text-[10px]">
+                          <div className="font-semibold text-[#F4E6D3] text-xs">
                             {blk.type}
                           </div>
                           <input
@@ -1341,7 +1341,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               ) : (
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <label className="font-bold uppercase tracking-wider text-[#888A90]">
+                    <label className="font-bold text-[#888A90]">
                       Key Points & Content ({editDraft.bullets.length})
                     </label>
                     <button
@@ -1372,7 +1372,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                             next[i] = e.target.value
                             setEditDraft((d) => ({ ...d, bullets: next }))
                           }}
-                          placeholder="Enter point or takeaway..."
+                          placeholder="Enter point or takeaway…"
                           className="flex-1 rounded-xl border border-white/[0.12] bg-[#1E2026] p-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
                         />
                         <button
@@ -1396,7 +1396,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
 
               {/* Speaker Notes */}
               <div>
-                <label className="mb-1 block font-bold uppercase tracking-wider text-[#888A90]">
+                <label className="mb-1 block font-bold text-[#888A90]">
                   Speaker Notes
                 </label>
                 <textarea
@@ -1408,7 +1408,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                       speaker_notes: e.target.value,
                     }))
                   }
-                  placeholder="Executive talking points, context, or delivery guidance..."
+                  placeholder="Executive talking points, context, or delivery guidance…"
                   className="w-full resize-none rounded-xl border border-white/[0.12] bg-[#1E2026] p-2.5 text-xs leading-relaxed text-[#F4E6D3] placeholder:text-[#888A90] outline-none focus:border-[#F28C28]"
                 />
               </div>
@@ -1494,7 +1494,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                         Restore
                       </button>
                     ) : (
-                      <span className="text-[10px] text-[#888A90] shrink-0">metadata only</span>
+                      <span className="text-xs text-[#888A90] shrink-0">metadata only</span>
                     )}
                   </div>
                 ))}

@@ -58,7 +58,7 @@ export default function FloatingNavigation({
   ]
 
   return (
-    <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-6xl z-50 transition-all duration-300">
+    <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-6xl z-50 transition duration-300">
       {/* Obsidian Orange Liquid Glass Capsule */}
       <div className="liquid-glass-nav px-4 sm:px-6 py-2 sm:py-2.5 flex justify-between items-center w-full">
         {/* Brand Logotype */}
@@ -149,7 +149,7 @@ export default function FloatingNavigation({
               {user?.email?.startsWith('guest_') && (
                 <button
                   onClick={() => onOpenLogin?.()}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#101114] bg-[#F28C28] hover:bg-[#F28C28]/90 transition-all cursor-pointer shadow-xs"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#101114] bg-[#F28C28] hover:bg-[#F28C28]/90 transition cursor-pointer shadow-xs"
                 >
                   Sign In
                 </button>
@@ -180,7 +180,7 @@ export default function FloatingNavigation({
             <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => onOpenLogin?.()}
-                className="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition-all cursor-pointer"
+                className="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition cursor-pointer"
               >
                 Sign In
               </button>

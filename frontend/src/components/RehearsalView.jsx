@@ -244,7 +244,7 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
           {/* Teleprompter Notes */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-bold text-slate-500">
                 Speaker Notes Teleprompter
               </span>
               <span className="text-[11px] text-slate-400">Target Pace: ~130 words/min</span>
@@ -297,7 +297,7 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
           {/* Practice Input Box */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Practice Transcript
               </span>
               <button
@@ -309,14 +309,14 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
                 }`}
               >
                 {isRecording ? <MicOff size={13} /> : <Mic size={13} />}
-                {isRecording ? 'Listening...' : 'Voice Dictate'}
+                {isRecording ? 'Listening…' : 'Voice Dictate'}
               </button>
             </div>
 
             <textarea
               value={transcript}
               onChange={(e) => setTranscript(e.target.value)}
-              placeholder="Start voice dictation or type the words you plan to say for this slide..."
+              placeholder="Start voice dictation or type the words you plan to say for this slide…"
               rows={5}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm focus:border-brand-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:focus:bg-slate-900"
             />
@@ -340,7 +340,7 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
           {slideResult && (
             <div className="space-y-3 rounded-2xl border border-brand-500/20 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm dark:from-slate-900 dark:to-slate-950">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+                <span className="text-xs font-bold text-brand-600 dark:text-brand-400">
                   Slide Delivery Score
                 </span>
                 <span className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -351,33 +351,33 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
               {/* Metrics Grid */}
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Speaking Pace</div>
+                  <div className="text-xs text-slate-400">Speaking Pace</div>
                   <div className="text-sm font-bold text-slate-800 dark:text-slate-200">{slideResult.wpm} WPM</div>
-                  <div className="text-[10px] capitalize text-brand-600 dark:text-brand-400">
+                  <div className="text-xs capitalize text-brand-600 dark:text-brand-400">
                     {slideResult.pace_status.replace('_', ' ')}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Filler Words</div>
+                  <div className="text-xs text-slate-400">Filler Words</div>
                   <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
                     {slideResult.total_fillers}
                   </div>
-                  <div className="text-[10px] text-slate-500">{slideResult.filler_rate_pct}% rate</div>
+                  <div className="text-xs text-slate-500">{slideResult.filler_rate_pct}% rate</div>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Point Coverage</div>
+                  <div className="text-xs text-slate-400">Point Coverage</div>
                   <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
                     {slideResult.coverage_pct}%
                   </div>
-                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400">Key concepts</div>
+                  <div className="text-xs text-emerald-600 dark:text-emerald-400">Key concepts</div>
                 </div>
               </div>
 
               {/* Coaching Feedback Tips */}
               <div className="space-y-1.5 pt-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Coach Guidance</div>
+                <div className="text-[11px] font-bold text-slate-500">Coach Guidance</div>
                 {slideResult.coaching_tips?.map((tip, i) => (
                   <div key={i} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
                     <span className="text-brand-500">•</span>
@@ -405,15 +405,15 @@ export default function RehearsalView({ presentation, onBackToSlides }) {
 
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="rounded-lg bg-white/80 p-2 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Total Duration</div>
+                  <div className="text-xs text-slate-400">Total Duration</div>
                   <div className="font-bold">{deckResult.total_minutes} min</div>
                 </div>
                 <div className="rounded-lg bg-white/80 p-2 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Average Pace</div>
+                  <div className="text-xs text-slate-400">Average Pace</div>
                   <div className="font-bold">{deckResult.overall_wpm} WPM</div>
                 </div>
                 <div className="rounded-lg bg-white/80 p-2 dark:bg-slate-900">
-                  <div className="text-[10px] text-slate-400">Total Fillers</div>
+                  <div className="text-xs text-slate-400">Total Fillers</div>
                   <div className="font-bold">{deckResult.total_fillers}</div>
                 </div>
               </div>

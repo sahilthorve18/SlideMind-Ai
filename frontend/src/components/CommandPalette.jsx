@@ -232,7 +232,7 @@ export default function CommandPalette() {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Type a command, design style, or search presentations..."
+            placeholder="Type a command, design style, or search presentations…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -272,7 +272,7 @@ export default function CommandPalette() {
                   type="button"
                   onClick={item.onSelect}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition cursor-pointer ${
                     isSelected
                       ? 'bg-[#F28C28]/16 border border-[#F28C28]/35 shadow-sm text-[#F4E6D3]'
                       : 'hover:bg-white/[0.05] text-[#C5C0B8] border border-transparent'
@@ -306,7 +306,7 @@ export default function CommandPalette() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 ml-3">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-white/10 bg-white/[0.02] text-[#888A90] uppercase tracking-wider">
+                    <span className="text-xs px-2 py-0.5 rounded-md border border-white/10 bg-white/[0.02] text-[#888A90]">
                       {item.badge}
                     </span>
                     {isSelected && (
@@ -320,7 +320,7 @@ export default function CommandPalette() {
         </div>
 
         {/* Bottom Keyboard Legend */}
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#101114]/80 px-4 py-2 text-[10px] font-mono text-[#888A90]">
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#101114]/80 px-4 py-2 text-xs font-mono text-[#888A90]">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/10 text-[#C5C0B8]">↑</kbd>
