@@ -48,6 +48,17 @@ cp .env.example .env        # VITE_API_URL=http://localhost:5000
 npm run dev                 # http://localhost:5173
 ```
 
+## Keeping data on free hosting
+- **Files**: Render's free disk is wiped on every restart. `STORAGE_PROVIDER=database` (set in `render.yaml`) keeps uploads in the
+  database. For more room, use `s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` of any S3-compatible service.
+- **Database**: Render's free PostgreSQL expires 30 days after it is created. To move to a free database that does not, such as Neon:
+  1. Create an empty PostgreSQL database there and copy its connection string.
+  2. Suspend the web service in Render so nothing is written during the copy.
+  3. In `backend/`: `SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`
+  4. When it prints `All tables match.`, change `DATABASE_URL` in `render.yaml` from `fromDatabase` to `sync: false`, set the new value in
+     Render and resume the service. Without the `render.yaml` change, the next Blueprint sync would switch back to the old database.
+  5. Keep the old database until you have checked the site. The backup holds user data: keep it private.
+
 ## Phase 10 notes: Hardening, Production Deployment & Packaging
 - **Deployment Manifests**:
   - `render.yaml`: Production blueprint with Gunicorn web server + Postgres with pgvector.

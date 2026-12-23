@@ -187,6 +187,15 @@ class BackgroundJob(TimestampMixin, db.Model):
     error = db.Column(db.Text)
 
 
+class StoredFile(db.Model):
+    """File bytes kept in the database (STORAGE_PROVIDER=database), for hosts whose disk is wiped on restart."""
+    __tablename__ = "stored_files"
+    storage_key = db.Column(db.String(512), primary_key=True)
+    content_type = db.Column(db.String(64))
+    data = db.Column(db.LargeBinary, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
+
+
 class VisualAsset(TimestampMixin, db.Model):
     __tablename__ = "visual_assets"
     id = db.Column(db.String(36), primary_key=True, default=_uuid)
