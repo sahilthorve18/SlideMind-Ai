@@ -4,6 +4,7 @@ Renders generated slides into actual images (16:9 PNGs) and performs computer vi
 and multimodal inspection for overflow, contrast, whitespace balance, and layout elegance.
 """
 
+import copy
 import io
 import logging
 from typing import Any, Dict, List, Optional
@@ -137,11 +138,16 @@ def critique_sheet_with_vision(items: List[Dict[str, Any]], titles: Dict[int, st
         "You are a master presentation art director. The image is a contact sheet of rendered slides from one deck; "
         "each slide sits under its own label. Judge every slide separately. The grey gaps and labels are not part of the slides.\n"
         f"Deck topic: {sanitize_prompt_label(topic, 200)}\nSlides on the sheet:\n{listing}\n"
-        "For each slide look for:\n"
-        "1. Text overflow or clipping at margins\n"
-        "2. Awkward whitespace balance or empty voids\n"
-        "3. Low contrast or unreadable text\n"
-        "4. Layout elegance and visual hierarchy\n"
+        "Be strict: a client is paying for this deck. Start every slide at 100 and subtract for each defect you can point at:\n"
+        "- 40: text overlaps, is cut off or runs outside its box\n"
+        "- 30: text hard to read (too small, or too little contrast)\n"
+        "- 25: more than a third of the slide is empty without purpose, or everything is crammed on one side\n"
+        "- 20: the picture has nothing to do with the title\n"
+        "- 20: no focal point; every element has the same weight\n"
+        "- 15: uneven alignment, spacing or type sizes between similar items\n"
+        "- 15: the title is a topic label or a claim the slide does not support\n"
+        "Name each defect and where it is in 'problems'. A slide with a defect cannot score above 85; most slides have at least one. "
+        "'fix_instruction' says how to change the content or the block type (colours, fonts and positions cannot be changed).\n"
         'Return JSON: {"slides": [{"n": slide number, "score": int 0-100, "problems": [str], "fix_instruction": str}]} '
         "with one entry per slide."
     )
@@ -168,6 +174,61 @@ def critique_sheet_with_vision(items: List[Dict[str, Any]], titles: Dict[int, st
     return out
 
 
+def _scene_defects(presentation) -> Dict[int, List[dict]]:
+    """{slide number: defects measured on the layout}: overlaps, tiny or cut text, contrast, empty space."""
+    from services.deck import measure
+    from services.deck.adapter import build_scenes
+
+    try:
+        return {i + 1: measure.defects(sc) for i, sc in enumerate(build_scenes(presentation))}
+    except Exception as e:  # noqa: BLE001
+        log.warning("Layout measuring failed: %s", e)
+        return {}
+
+
+def _overall(crit: dict, defects: List[dict]) -> int:
+    """What can be measured counts for certain; the vision score can only lower it further."""
+    measured = max(0, 100 - sum(d["cost"] for d in defects))
+    return min(measured, crit["score"]) if crit.get("score") is not None else measured
+
+
+def _keep_better(presentation, attempted: Dict[int, tuple], slides_by_pos, topic: str, cancel_check=None) -> List[int]:
+    """Looks at the repaired slides again and puts the old version back wherever the new one did not score higher."""
+    if not attempted:
+        return []
+    from sqlalchemy.orm.attributes import flag_modified
+
+    kept = []
+    try:
+        images = [i for i in render_presentation_slides_to_images(presentation) if i["slide_number"] in attempted]
+        defects = _scene_defects(presentation)
+        if cancel_check:
+            cancel_check()
+        again = critique_sheet_with_vision(images, {n: slides_by_pos[n].title for n in attempted}, topic) if images else {}
+    except Exception:
+        for sn, (_, before) in attempted.items():
+            _restore(slides_by_pos[sn], before, flag_modified)
+        db.session.commit()
+        raise
+    for sn, (item, before) in attempted.items():
+        crit = again.get(sn) or _critique_error()
+        new = _overall(crit, defects.get(sn, [])) if crit.get("status") == "ok" else None
+        if new is not None and new > item["score"]:
+            item.update(repaired=True, score_before=item["score"], score=new, passed=new >= REPAIR_SCORE_THRESHOLD,
+                        problems=[d["problem"] for d in defects.get(sn, [])] + list(crit.get("problems") or []))
+            kept.append(sn)
+        else:
+            log.info("Repair of slide %d was not better (%s -> %s): the first version stays", sn, item["score"], new)
+            _restore(slides_by_pos[sn], before, flag_modified)
+    db.session.commit()
+    return kept
+
+
+def _restore(slide, before: tuple, flag_modified) -> None:
+    slide.title, slide.content, slide.speaker_notes = before
+    flag_modified(slide, "content")
+
+
 def run_render_and_critique_repair(
     presentation,
     topic: str,
@@ -187,6 +248,7 @@ def run_render_and_critique_repair(
         images = render_presentation_slides_to_images(presentation)
         if not images:
             return repairs_done
+        defects = _scene_defects(presentation)
 
         slides_by_pos = {s.position: s for s in presentation.slides}
         titles = {n: s.title for n, s in slides_by_pos.items()}
@@ -201,11 +263,15 @@ def run_render_and_critique_repair(
             critique_results.extend({"slide_number": sn, **crit} for sn, crit in sheet.items())
 
         critique_results.sort(key=lambda c: c["slide_number"])
+        for c in critique_results:
+            found = defects.get(c["slide_number"], [])
+            if c.get("status") == "ok":
+                c["score"] = _overall(c, found)
+                c["passed"] = c["score"] >= REPAIR_SCORE_THRESHOLD
+                c["problems"] = [d["problem"] for d in found] + list(c.get("problems") or [])
+                c["fix_instruction"] = " ".join([d["fix"] for d in found] + [c.get("fix_instruction") or ""]).strip()
 
-        failing = [
-            c for c in critique_results
-            if c.get("status") == "ok" and (not c.get("passed") or (c.get("score") is not None and c["score"] < REPAIR_SCORE_THRESHOLD))
-        ]
+        failing = [c for c in critique_results if c.get("status") == "ok" and not c["passed"]]
         # Only content slides can be redesigned; covers and section slides keep their fixed layouts
         failing = [
             c for c in failing
@@ -215,20 +281,21 @@ def run_render_and_critique_repair(
         # Repair lowest-scoring slides first
         failing.sort(key=lambda c: c.get("score") if c.get("score") is not None else 0)
 
-        repaired_slides: List[int] = []
+        attempted: Dict[int, tuple] = {}
         for item in failing[:max_repairs]:
             if cancel_check:
                 cancel_check()
             sn = item["slide_number"]
-            slide_obj = slides_by_pos.get(sn)
+            slide_obj = slides_by_pos[sn]
+            before = (slide_obj.title, copy.deepcopy(slide_obj.content), slide_obj.speaker_notes)
             instruction = item.get("fix_instruction") or "; ".join(item.get("problems") or []) or "Improve visual hierarchy and layout balance."
             ok, errs = pipeline.respec_slide(presentation, slide_obj, instruction)
             if ok:
-                item["repaired"] = True
-                repaired_slides.append(sn)
-                repairs_done.append(f"Slide {sn} auto-repaired for visual balance.")
+                attempted[sn] = (item, before)
             else:
                 log.warning("Critique repair rejected by validator on slide %d: %s", sn, errs)
+        repaired_slides = _keep_better(presentation, attempted, slides_by_pos, topic, cancel_check)
+        repairs_done.extend(f"Slide {sn} auto-repaired for visual balance." for sn in repaired_slides)
 
         evaluated = [c for c in critique_results if c.get("status") == "ok" and c.get("score") is not None]
         errored = [c for c in critique_results if c.get("status") == "error"]

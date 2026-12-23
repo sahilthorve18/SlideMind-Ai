@@ -329,6 +329,13 @@ def scene_requests(
                 align=item.get("align", "l"), valign=item.get("valign", "t"),
                 font=item.get("font"), lh=item.get("lh", 1.15),
             )
+        elif k == "icon":  # the Slides API cannot draw free shapes: a matching character, or a plain marker
+            sign = {"check": "✓", "x": "✕", "arrow-right": "→", "arrow-down": "↓"}.get(item.get("name"))
+            if sign:
+                reqs += _text_reqs(sid, item["x"], item["y"], item["w"], item["h"], sign, item["w"] * 60, item["color"], bold=True, align="c", valign="m")
+            else:
+                r, _ = _shape_reqs(sid, "ELLIPSE", item["x"], item["y"] + item["h"] * 0.3, item["w"] * 0.4, item["h"] * 0.4, fill=item["color"])
+                reqs += r
         elif k == "image":
             if not include_images:
                 continue
