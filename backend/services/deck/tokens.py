@@ -86,6 +86,13 @@ COMP = {
     "editorial_luxury":     Comp("top", "filled", "rule", "framed", 48, 1.15, "fade", "fade", True, "plain", True),
     "bold_dark_tech":       Comp("top", "glass", "dots", "framed", 50, 1.05, "push", "wipe", True, "outline"),
     "vibrant_retro_modern": Comp("rail", "accent", "corner", "bleed", 52, 1.1, "push", "fade", False, "solid", True),
+    "organic_botanical":    Comp("band", "accent", "rule", "framed", 50, 1.0, "fade", "fade", False, "solid", True),
+    "pastel_bento":         Comp("rail", "accent", "corner", "framed", 48, 1.05, "push", "fade", False, "solid", True),
+    "aurora_saas":          Comp("band", "accent", "dots", "framed", 48, 1.0, "fade", "wipe", False, "solid", True),
+    "broadsheet_press":     Comp("band", "outline", "rule", "framed", 48, 0.95, "none", "fade", False, "solid", True),
+    "espresso_chrome":      Comp("band", "accent", "rule", "framed", 50, 1.0, "fade", "fade", False, "solid", True),
+    "kyoto_matcha":         Comp("rail", "accent", "rule", "framed", 50, 1.0, "fade", "fade", False, "solid", True),
+    "cloud_lilac":          Comp("rail", "accent", "dots", "framed", 50, 1.05, "push", "fade", False, "solid", True),
 }
 
 

@@ -152,6 +152,221 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
           </div>
         )
 
+      // 0d. Organic Botanical: Sage Paper, Terracotta Accent & Organic Pebble
+      case 'organic_botanical':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2.5 items-center overflow-hidden bg-[#eef2ec] border border-[#cdd9c8] text-[#1d3b2a]">
+            <div className="col-span-7 flex flex-col justify-center space-y-1.5">
+              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full bg-[#dce6d8] text-[6.5px] font-bold tracking-[0.16em] uppercase text-[#1d3b2a]">
+                ESG 2026
+              </span>
+              <h4
+                className="text-sm font-semibold leading-[1.08] tracking-tight text-[#1d3b2a]"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                Organic
+                <br />
+                Botanical
+              </h4>
+              <div className="h-[1.5px] w-8 bg-[#c86d4b]" />
+              <div className="flex items-center gap-1 pt-0.5">
+                <span className="w-2 h-2 rounded-full bg-[#1d3b2a]" />
+                <span className="w-2 h-2 rounded-full bg-[#c86d4b]" />
+                <span className="w-2 h-2 rounded-full bg-[#7c9a82]" />
+              </div>
+            </div>
+            <div className="col-span-5 h-full flex items-center justify-center">
+              <div className="w-20 h-20 rounded-[46%_54%_52%_48%/42%_48%_52%_58%] bg-gradient-to-br from-[#1d3b2a] via-[#345c44] to-[#7c9a82] relative overflow-hidden shadow-inner">
+                <div className="absolute inset-0 border-r-2 border-[#c86d4b]/60 translate-x-4 rotate-12" />
+              </div>
+            </div>
+          </div>
+        )
+
+      // 0e. Pastel Bento: Soft Tinted Bento Tiles with Cobalt & Coral
+      case 'pastel_bento':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3 select-none flex flex-col gap-1.5 overflow-hidden bg-[#fafbff] border border-[#dbe4ff] text-[#1e2959]">
+            <div className="grid grid-cols-12 gap-1.5 flex-1">
+              <div className="col-span-7 rounded-lg bg-[#e8eeff] p-2.5 flex flex-col justify-between">
+                <span className="text-[6px] font-bold uppercase tracking-wider text-[#3b5bdb]">STUDIO</span>
+                <h4
+                  className="text-[13px] font-extrabold leading-[1.05] text-[#1e2959]"
+                  style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', sans-serif" }}
+                >
+                  Pastel
+                  <br />
+                  <span className="text-[#3b5bdb]">Bento</span>
+                </h4>
+              </div>
+              <div className="col-span-5 rounded-xl bg-[#ffe6e2] flex items-center justify-center relative">
+                <div className="w-8 h-8 rounded-full bg-[#ff6b6b]" />
+                <div className="w-3.5 h-3.5 rounded-full bg-[#ffd166] -ml-2 -mt-5" />
+              </div>
+            </div>
+            <div className="h-5 rounded-lg bg-[#fff3d6] px-2.5 flex items-center justify-between">
+              <div className="h-1.5 w-16 rounded-full bg-[#3b5bdb]/35" />
+              <div className="flex gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#3b5bdb]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#ff6b6b]" />
+              </div>
+            </div>
+          </div>
+        )
+
+      // 0f. Aurora SaaS: Crisp Light-Mode Indigo-Cyan Product Launch
+      case 'aurora_saas':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2.5 items-center overflow-hidden bg-[#f9fafb] border border-[#e0e7ff] text-[#0f172a]">
+            <div className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full bg-[#6366f1]/20 blur-xl" />
+            <div className="col-span-7 flex flex-col justify-center space-y-1.5 relative z-10">
+              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full text-[6px] font-bold tracking-wider uppercase text-white bg-gradient-to-r from-[#4f46e5] to-[#06b6d4]">
+                AI LAUNCH
+              </span>
+              <h4
+                className="text-sm font-bold leading-[1.08] tracking-tight text-[#0f172a]"
+                style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}
+              >
+                Aurora
+                <br />
+                <span className="text-[#4f46e5]">SaaS Light</span>
+              </h4>
+              <div className="flex items-center gap-1 pt-0.5">
+                <span className="w-2 h-2 rounded-full bg-[#4f46e5]" />
+                <span className="w-2 h-2 rounded-full bg-[#06b6d4]" />
+                <span className="w-2 h-2 rounded-full bg-[#0f172a]" />
+              </div>
+            </div>
+            <div className="col-span-5 relative z-10 rounded-xl bg-white border border-[#c7d2fe] p-2 shadow-sm space-y-1.5">
+              <div className="h-7 rounded-md bg-gradient-to-br from-[#4f46e5] to-[#06b6d4]" />
+              <div className="h-1.5 w-3/4 rounded-full bg-[#cbd5e1]" />
+              <div className="h-1.5 w-full rounded-full bg-[#e2e8f0]" />
+            </div>
+          </div>
+        )
+
+      // 0g. Broadsheet Press: Newsprint Masthead & Crimson Editorial Accent
+      case 'broadsheet_press':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none flex flex-col justify-between overflow-hidden bg-[#f5f2ea] border border-[#d6cfc0] text-[#141414]">
+            <div>
+              <div className="border-t-2 border-[#141414] pt-[2px] border-b border-[#141414]/60 pb-1 flex items-center justify-between">
+                <span className="text-[6px] font-mono font-bold tracking-widest uppercase text-[#b91c1c]">
+                  SPECIAL REPORT · NO. 04
+                </span>
+              </div>
+              <h4
+                className="mt-1.5 text-sm font-bold leading-tight text-[#141414]"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                Broadsheet Press
+              </h4>
+            </div>
+            <div className="grid grid-cols-12 gap-2 items-center pt-1 border-t border-[#d6cfc0]">
+              <div className="col-span-5 h-10 bg-[#e5decb] border border-[#cfc6b2]" />
+              <div className="col-span-7 space-y-1">
+                <div className="h-1.5 w-full bg-[#141414]" />
+                <div className="h-1 w-5/6 bg-[#6b665c]" />
+                <div className="h-1 w-4/6 bg-[#b91c1c]" />
+              </div>
+            </div>
+          </div>
+        )
+
+      // 0h. Espresso & Chrome: Dark Roasted Espresso, Caramel & Hairlines
+      case 'espresso_chrome':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none flex flex-col justify-between overflow-hidden bg-[#1c1613] border border-[#42352e] text-[#f2ece6]">
+            <div className="flex items-center justify-between border-b border-[#e6dfd8]/25 pb-1">
+              <span className="text-[6px] font-mono tracking-[0.2em] uppercase text-[#c87d4b]">
+                ATELIER NO. 09
+              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#c87d4b]" />
+            </div>
+            <div className="grid grid-cols-12 gap-2 items-center my-1">
+              <div className="col-span-7">
+                <h4
+                  className="text-sm font-semibold leading-[1.08] text-[#f2ece6]"
+                  style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                >
+                  Espresso &amp;
+                  <br />
+                  <span className="text-[#c87d4b]">Chrome</span>
+                </h4>
+              </div>
+              <div className="col-span-5 h-12 rounded-xl bg-[#29201c] border border-[#c87d4b]/60 flex items-center justify-center">
+                <div className="w-6 h-6 rounded-full bg-[#c87d4b]/80" />
+              </div>
+            </div>
+            <div className="border-t border-[#e6dfd8]/25 pt-1 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#e6dfd8]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#c87d4b]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6b594e]" />
+            </div>
+          </div>
+        )
+
+      // 0i. Kyoto Matcha: Wabi-Sabi Rice Paper, Oat Rail & Matcha Arch
+      case 'kyoto_matcha':
+        return (
+          <div className="relative aspect-video w-full rounded-xl select-none grid grid-cols-12 overflow-hidden bg-[#f4f1ea] border border-[#d8cfc1] text-[#2f2924]">
+            <div className="col-span-7 p-3.5 flex flex-col justify-between">
+              <span className="text-[6px] font-mono tracking-[0.18em] uppercase text-[#4a6b4e]">
+                01 / STILLNESS
+              </span>
+              <h4
+                className="text-sm font-semibold leading-[1.08] text-[#2f2924]"
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              >
+                Kyoto
+                <br />
+                <span className="text-[#4a6b4e]">Matcha</span>
+              </h4>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#4a6b4e]" />
+                <span className="w-2 h-2 rounded-full bg-[#2f2924]" />
+                <span className="w-2 h-2 rounded-full bg-[#d5cbb8]" />
+              </div>
+            </div>
+            <div className="col-span-5 bg-[#e6dfd3] border-l border-[#4a6b4e]/30 flex items-end justify-center pt-3 px-2.5">
+              <div className="w-full h-full rounded-t-full bg-gradient-to-b from-[#4a6b4e] to-[#2e4732] flex items-start justify-center pt-3">
+                <div className="w-4 h-4 rounded-full bg-[#d9e2d2]/35" />
+              </div>
+            </div>
+          </div>
+        )
+
+      // 0j. Cloud Lilac: Dreamy Lavender Aura & Tall Studio Pill
+      case 'cloud_lilac':
+        return (
+          <div className="relative aspect-video w-full rounded-xl p-3.5 select-none grid grid-cols-12 gap-2 items-center overflow-hidden bg-[#f5f2fc] border border-[#ddd6fe] text-[#1e1b4b]">
+            <div className="pointer-events-none absolute -top-6 right-2 w-24 h-24 rounded-full bg-[#a78bfa]/30 blur-xl" />
+            <div className="col-span-7 flex flex-col justify-center space-y-1.5 relative z-10">
+              <span className="inline-block w-fit px-1.5 py-0.5 rounded-full bg-[#e4ddfb] text-[6px] font-bold tracking-wider uppercase text-[#5b46e8]">
+                STUDIO 26
+              </span>
+              <h4
+                className="text-sm font-bold leading-[1.08] text-[#1e1b4b]"
+                style={{ fontFamily: "'Syne', 'Space Grotesk', sans-serif" }}
+              >
+                Cloud
+                <br />
+                <span className="text-[#6d5dfc]">Lilac</span>
+              </h4>
+              <div className="flex items-center gap-1 pt-0.5">
+                <span className="w-2 h-2 rounded-full bg-[#6d5dfc]" />
+                <span className="w-2 h-2 rounded-full bg-[#f7b2a6]" />
+                <span className="w-2 h-2 rounded-full bg-[#c4b5fd]" />
+              </div>
+            </div>
+            <div className="col-span-5 h-full flex items-center justify-center relative z-10">
+              <div className="w-12 h-20 rounded-full bg-gradient-to-b from-[#6d5dfc] to-[#8b5cf6] flex items-start justify-center pt-3 shadow-sm">
+                <div className="w-5 h-5 rounded-full bg-[#f7b2a6]" />
+              </div>
+            </div>
+          </div>
+        )
+
       // 1. Linear Precision: Dark Software IDE Split-Screen
       case 'linear_dark':
         return (

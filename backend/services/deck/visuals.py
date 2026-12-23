@@ -121,6 +121,20 @@ def theme_mask_for_slide(theme_name: str | None, slide_kind: str = "content", sl
         if int(slide_pos or 1) >= 2 and slide_kind not in ("title", "section") and int(slide_pos) % 2 == 0:
             return "polaroid"
         return "blob"
+    if tid == "organic_botanical":
+        return "blob"
+    if tid == "pastel_bento":
+        if int(slide_pos or 1) >= 2 and slide_kind not in ("title", "section") and int(slide_pos) % 2 == 0:
+            return "polaroid"
+        return "blob"
+    if tid == "aurora_saas":
+        return "diagonal"
+    if tid == "broadsheet_press":
+        return None
+    if tid in ("espresso_chrome", "kyoto_matcha"):
+        return "arch"
+    if tid == "cloud_lilac":
+        return "arch" if slide_kind == "title" else "blob"
     return None
 
 

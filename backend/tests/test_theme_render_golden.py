@@ -498,3 +498,90 @@ def test_filler_validator_logs_rule_slide_and_truncated_line(caplog):
     logged_excerpt = long_filler.strip()[:120]
     assert logged_excerpt in msg
     assert long_filler.strip()[:135] not in msg
+
+
+NEW_AESTHETIC_THEMES = (
+    "organic_botanical",
+    "pastel_bento",
+    "aurora_saas",
+    "broadsheet_press",
+    "espresso_chrome",
+    "kyoto_matcha",
+    "cloud_lilac",
+)
+
+
+def test_seven_new_aesthetic_themes_registered_and_render_cleanly(tmp_path):
+    from app import create_app
+    from database import db
+    from models import Presentation, Slide, User
+    from services import design_systems, exporter, slides
+    from services.deck import adapter, tokens, visuals
+    from tools import draft
+
+    db_file = str(tmp_path / "seven_themes.sqlite3").replace("\\", "/")
+    app = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file}",
+        "DEV_LOGIN_ENABLED": True,
+        "RATELIMIT_ENABLED": False,
+    })
+
+    sec_bgs = set()
+    with app.app_context():
+        u = User(email="aesthetic@test.com", name="Designer")
+        db.session.add(u)
+        db.session.flush()
+
+        for tid in NEW_AESTHETIC_THEMES:
+            assert tid in design_systems.DESIGN_SYSTEMS
+            assert tid in slides.THEME_STYLES
+            assert tid in draft.THEMES
+            t = tokens.resolve_theme(tid)
+            assert t.id == tid
+
+            p = Presentation(user_id=u.id, title=f"{tid} Deck", settings={"theme": tid})
+            db.session.add(p)
+            db.session.flush()
+
+            for idx, spec in enumerate([
+                {"kind": "title", "kicker": "INTRO", "title": f"{tid} Deck Title", "tagline": "Aesthetic test tagline", "blocks": []},
+                {"kind": "section", "kicker": "PART 1", "title": "Core Architecture", "tagline": "Section overview", "blocks": []},
+                {"kind": "content", "kicker": "INSIGHTS", "title": "Three clear advantages", "blocks": [
+                    {"type": "cards", "items": [
+                        {"title": "Clarity", "body": "Focused typography and calm spacing."},
+                        {"title": "Contrast", "body": "Balanced palette for readable slides."},
+                        {"title": "Craft", "body": "Distinct ornaments and photo masks."},
+                    ]}
+                ]},
+            ], start=1):
+                db.session.add(Slide(
+                    presentation_id=p.id,
+                    position=idx,
+                    title=spec["title"],
+                    content={"layout": "composed", "spec": spec},
+                    speaker_notes="Notes.",
+                ))
+            db.session.commit()
+
+            scenes = adapter.build_scenes(p)
+            assert len(scenes) == 3
+            for sc in scenes:
+                assert_no_text_overlap(sc)
+            sec_bgs.add(scenes[1]["bg"])
+
+            pdf_bytes = exporter.export_pdf(p)
+            assert pdf_bytes.startswith(b"%PDF")
+            assert len(pdf_bytes) > 2000
+
+            pptx_bytes = exporter.export_pptx(p)
+            assert pptx_bytes.startswith(b"PK")
+            assert len(pptx_bytes) > 10000
+
+            mask = visuals.theme_mask_for_slide(tid, "title", 1)
+            if tid == "broadsheet_press":
+                assert mask is None
+            else:
+                assert mask in ("arch", "blob", "diagonal", "polaroid")
+
+    assert len(sec_bgs) >= 5
