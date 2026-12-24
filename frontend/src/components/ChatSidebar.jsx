@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import Glyph from './Glyph'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 import { spring } from '../motion/tokens'
@@ -106,7 +107,7 @@ export default function ChatSidebar({
             aria-label="Show chats"
             className="fixed left-4 top-24 z-40 flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-white/[0.1] bg-[#15171B]/80 px-3 text-[13px] font-medium text-[#C9C4BB] backdrop-blur-md transition-colors hover:bg-[#1B1D22] hover:text-[#F4E6D3]"
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+            <Glyph name="panel-open" className="text-[18px]" />
             <span className="hidden sm:inline">Chats</span>
           </motion.button>
         )}
@@ -143,9 +144,7 @@ export default function ChatSidebar({
                   aria-label="Hide chats"
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#9A9BA1] transition-colors hover:bg-white/[0.07] hover:text-[#F4E6D3]"
                 >
-                  <span className="material-symbols-outlined text-base">
-                    dock_to_left
-                  </span>
+                  <Glyph name="panel-close" className="text-base" />
                 </button>
               </div>
 
@@ -155,7 +154,7 @@ export default function ChatSidebar({
                   onClick={onNewChat}
                   className="liquid-glass-btn flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-[13px] font-medium"
                 >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                  <Glyph name="add" className="text-[18px]" />
                   <span>New chat</span>
                 </button>
               </div>
@@ -164,9 +163,7 @@ export default function ChatSidebar({
               {conversations.length > 5 && (
                 <div className="px-3 pb-2">
                   <div className="relative flex items-center">
-                    <span className="material-symbols-outlined absolute left-2.5 text-[#888A90] text-sm pointer-events-none">
-                      search
-                    </span>
+                    <Glyph name="search" className="absolute left-2.5 text-[#888A90] text-sm pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Search chats"
@@ -232,9 +229,7 @@ export default function ChatSidebar({
                           aria-label="Delete chat"
                           className="ml-1 flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md text-[#9A9BA1] opacity-0 transition-opacity hover:bg-red-500/15 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"
                         >
-                          <span className="material-symbols-outlined text-sm">
-                            {isDeleting ? 'autorenew' : 'delete'}
-                          </span>
+                          <Glyph name={isDeleting ? 'refresh' : 'delete'} className="text-sm" />
                         </button>
                       </div>
                     )

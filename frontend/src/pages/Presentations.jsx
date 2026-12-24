@@ -56,8 +56,34 @@ export default function Presentations({ onEditInChat }) {
 
   useEffect(() => {
     if (mode !== 'list' || !activeJobId) return
-    const interval = setInterval(refresh, 3000)
-    return () => clearInterval(interval)
+    let alive = true
+    let timer
+    const check = async () => {
+      try {
+        const j = await api.jobStatus(activeJobId)
+        if (!alive) return
+        if (!['queued', 'running'].includes(j.status)) {
+          setActiveJobId(null)
+          refresh()
+          if (j.status === 'done') toast('Your presentation is ready.', 'success')
+          if (j.status === 'review') toast('Your outline is ready. Open the chat to check it.', 'info')
+          if (j.status === 'failed') toast(j.error || 'The presentation could not be created.', 'error')
+          return
+        }
+      } catch (e) {
+        if (!alive) return
+        if (e.status === 404) {
+          setActiveJobId(null)
+          return
+        }
+      }
+      timer = setTimeout(check, 3000)
+    }
+    check()
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
   }, [mode, activeJobId])
 
   if (mode === 'audience')
