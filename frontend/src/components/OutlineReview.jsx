@@ -12,6 +12,13 @@ const row = (message = '', key = null) => ({ id: ++nextId, key, message })
 const iconButton =
   'flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#9A9BA1] transition-colors hover:bg-white/[0.07] hover:text-[#F4E6D3] disabled:cursor-not-allowed disabled:opacity-30'
 
+/* As tall as its text; runs on every render, so also while typing */
+const grow = (el) => {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight + 2}px`
+}
+
 /* The storyline, one takeaway sentence per slide, editable before any slide is written. */
 export default function OutlineReview({ jobId, onBuild }) {
   const [state, setState] = useState('loading') // loading | review | used | gone
@@ -110,14 +117,15 @@ export default function OutlineReview({ jobId, onBuild }) {
             >
               <span className="tabular w-6 shrink-0 pt-2 text-right text-sm text-[#9A9BA1]">{i + 1}</span>
               <textarea
-                rows={2}
+                ref={(el) => grow(el)}
+                rows={1}
                 value={r.message}
                 maxLength={160}
                 autoFocus={focusRef.current === r.id}
                 aria-label={`Slide ${i + 1}: what it says`}
                 placeholder="What should this slide say?"
                 onChange={(e) => setRows((list) => list.map((x) => (x.id === r.id ? { ...x, message: e.target.value } : x)))}
-                className="min-w-0 flex-1 resize-none rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[15px] leading-snug text-[#F4E6D3] placeholder:text-[#9A9BA1] hover:border-white/[0.1] focus:border-[#F28C28] focus:outline-none"
+                className="min-w-0 flex-[1_1_calc(100%-3rem)] resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-[15px] leading-snug text-[#F4E6D3] placeholder:text-[#9A9BA1] hover:border-white/[0.1] focus:border-[#F28C28] focus:outline-none sm:flex-1"
               />
               <span className="ml-auto flex">
                 <button type="button" className={iconButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move slide ${i + 1} up`}>
