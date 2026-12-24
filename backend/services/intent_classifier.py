@@ -162,6 +162,23 @@ AMBIGUOUS_CRITIQUE_PATTERN = re.compile(
 )
 
 
+# "जल संरक्षण पर प्रस्तुति बनाओ", "water saving par ppt banao": deck noun and make-verb in either order
+_DECK_NOUN_ANY = (r"(?:\b(?:ppt|powerpoint|presentation|slides)\b|पीपीटी|प्रेजेंटेशन|प्रेज़ेंटेशन|प्रस्तुति|प्रस्तुतीकरण|सादरीकरण|স্লাইড|প্রেজেন্টেশন|উপস্থাপনা|பிரசன்டேஷன்|விளக்கக்காட்சி|"
+                  r"ప్రెజెంటేషన్|પ્રેઝન્ટેશન|પ્રસ્તુતિ|ಪ್ರೆಸೆಂಟೇಶನ್|ಪ್ರಸ್ತುತಿ|പ്രസന്റേഷൻ|അവതരണം|ਪੇਸ਼ਕਾਰੀ|ਪ੍ਰੈਜ਼ੈਂਟੇਸ਼ਨ)")
+_MAKE_VERB_ANY = (r"(?:\b(?:banao|banado|bana\s*do|bana\s*de(?:na| do|in)?|banaiye|banaye|banani\s+hai|chahiye)\b|बना(?:ओ|इए|इये|एं|एँ|ना|नी|\s*दो|\s*दीजिए)?|बनवा|तैयार\s+कर\S*|तयार\s+कर\S*|चाहिए|বানা\S*|"
+                  r"তৈরি\s+কর\S*|உருவாக்க\S*|தயார்\s*செய்\S*|తయారు\s*చేయ\S*|రూపొందించ\S*|બનાવ\S*|ತಯಾರಿಸ\S*|ರಚಿಸ\S*|ഉണ്ടാക്ക\S*|തയ്യാറാക്ക\S*|ਬਣਾ\S*)")
+NATIVE_CREATION_PATTERN = re.compile(rf"{_DECK_NOUN_ANY}.*?{_MAKE_VERB_ANY}|{_MAKE_VERB_ANY}.*?{_DECK_NOUN_ANY}", re.IGNORECASE | re.DOTALL)
+_NATIVE_LINK = re.compile(r"(?:\b(?:par|pe|ke\s+(?:baare|bare)\s+(?:mein|me|main)|ke\s+liye|ek|mujhe)\b|के\s+बारे\s+में|के\s+लिए|(?<=\s)(?:पर|एक|वर|मुझे|कृपया)(?=\s|$)|^(?:एक|मुझे|कृपया)\s)", re.IGNORECASE)
+
+
+def extract_native_topic(text: str) -> str:
+    out = re.sub(r"\b\d{1,2}\s*[- ]?slides?\b(?:\s+(?:ki|ka|की|का))?|\d{1,2}\s*स्लाइड\S*(?:\s+(?:की|का))?", " ", text, flags=re.IGNORECASE)
+    for pat in (_DECK_NOUN_ANY, _MAKE_VERB_ANY, _NATIVE_LINK):
+        out = re.compile(pat, 0 if isinstance(pat, re.Pattern) else re.IGNORECASE).sub(" ", out)
+    out = " ".join(out.split()).strip(" .,!।\"'")
+    return out if len(out) >= 3 else text
+
+
 def extract_creation_details(text: str) -> tuple[str, int]:
     """Extracts topic and slide count from a creation prompt."""
     low = text.lower().strip()
@@ -227,6 +244,11 @@ def classify_by_rules(text: str, has_active_presentation: bool = False) -> Optio
     if (has_creation_trigger or has_creation_pattern) and not is_add_slide and (is_explicit_new or not refers_to_existing_deck):
         topic, slide_count = extract_creation_details(raw)
         return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=topic, slide_count=slide_count)
+
+    if NATIVE_CREATION_PATTERN.search(raw) and not refers_to_existing_deck and not is_add_slide and "?" not in raw:
+        count = re.search(r"\b(\d{1,2})\s*[- ]?(?:slides?\b|स्लाइड)", low)
+        return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=extract_native_topic(raw),
+                            slide_count=max(3, min(int(count.group(1)), 15)) if count else 6)
 
     # 5. Check for presentation editing requests
     if is_add_slide or EDIT_ACTION_PATTERN.search(low):

@@ -12,6 +12,7 @@ import ReactMarkdown from 'react-markdown'
 import ChatInput from '../components/ChatInput'
 import ChatDeckPreview from '../components/ChatDeckPreview'
 import JobProgress from '../components/JobProgress'
+import OutlineReview from '../components/OutlineReview'
 import ChatSidebar from '../components/ChatSidebar'
 import PresenterModal from '../components/PresenterModal'
 import ErrorBoundary from '../components/ErrorBoundary'
@@ -293,7 +294,7 @@ export default function Chat({
         if (c?.active_job && c.active_job.status !== 'done' && c.active_job.status !== 'failed' && c.active_job.status !== 'cancelled') {
           setActiveJobId?.(c.active_job.job_id)
           const activeJob = c.active_job
-          const hasJobMsg = msgs.some((m) => m.job_id === activeJob.job_id)
+          const hasJobMsg = msgs.some((m) => m.job_id === activeJob.job_id && !m.outline_review)
           if (!hasJobMsg) {
             msgs = [
               ...msgs,
@@ -311,7 +312,7 @@ export default function Chat({
             ]
           } else {
             msgs = msgs.map((m) =>
-              m.job_id === activeJob.job_id
+              m.job_id === activeJob.job_id && !m.outline_review
                 ? { ...m, generating: true, kind: activeJob.kind || m.kind }
                 : m
             )
@@ -366,7 +367,9 @@ export default function Chat({
       sessionStorage.removeItem('initialDeepResearch')
       setResearch(initDeepResearch)
       sessionStorage.removeItem('initialDensity')
-      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity }, true)
+      const initOutline = sessionStorage.getItem('initialOutline') === '1'
+      sessionStorage.removeItem('initialOutline')
+      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity, reviewOutline: initOutline }, true)
     }
   }, [])
 
@@ -404,6 +407,27 @@ export default function Chat({
       )
     )
     setTimeout(() => scrollToBottom(true), 100)
+  }
+
+  // The outline is ready: its card replaces the progress card until the user builds or discards it
+  const handleOutlineReady = (job) => {
+    setActiveJobId?.(null)
+    setBusy(false)
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.job_id === job.job_id
+          ? { ...msg, id: `outline-${job.job_id}`, generating: false, outline_review: true, content: 'Here is the outline. Change anything you like, then build the slides.' }
+          : msg
+      )
+    )
+  }
+
+  const handleOutlineBuild = (jobId) => {
+    setActiveJobId?.(jobId)
+    setMessages((prev) => [
+      ...prev,
+      { id: `job-${jobId}`, role: 'assistant', content: 'Building the slides from your outline…', job_id: jobId, kind: 'generate_presentation', generating: true },
+    ])
   }
 
   const handleJobCancelled = async (jobData) => {
@@ -453,7 +477,19 @@ export default function Chat({
   }
 
   const send = async (text, sendOptions = {}, isInitial = false) => {
-    const options = { deepResearch: research, ...sendOptions }
+    let kept = {}
+    if (pendingConfirmation && pendingConfirmation === text) {
+      // sent again after signing in: with the style and settings it was written with
+      try {
+        kept = JSON.parse(sessionStorage.getItem('sm_pending_options')) || {}
+      } catch {}
+    }
+    const options = {
+      deepResearch: research,
+      reviewOutline: localStorage.getItem('sm_review_outline') === '1',
+      ...kept,
+      ...sendOptions,
+    }
     if (isSendingRef.current || (!isInitial && (busy || Boolean(activeJobId))) || !text.trim()) return
     const cleanText = text.replace(/\[Style:[^\]]+\]/gi, '').replace(/\[Deep Research\]/gi, '').trim() || text
 
@@ -463,6 +499,7 @@ export default function Chat({
       setMessages((m) => m.filter((msg) => msg.id !== 'optimistic-initial-prompt'))
       try {
         sessionStorage.setItem('sm_pending_prompt', cleanText)
+        sessionStorage.setItem('sm_pending_options', JSON.stringify(options))
       } catch {}
       openAuthModal?.({
         message: 'Sign in to continue chatting with SlideMind AI.',
@@ -478,6 +515,7 @@ export default function Chat({
       setPendingConfirmation(null)
       try {
         sessionStorage.removeItem('sm_pending_prompt')
+        sessionStorage.removeItem('sm_pending_options')
       } catch {}
     }
 
@@ -911,14 +949,19 @@ export default function Chat({
                           </div>
                         )}
 
+                        {m.outline_review && m.job_id && activeJobId !== m.job_id && (
+                          <OutlineReview jobId={m.job_id} onBuild={handleOutlineBuild} />
+                        )}
+
                         {/* In-Flight Background Generation / Edit Progress */}
-                        {m.job_id && (m.generating || m.failed || (activeJobId && activeJobId === m.job_id)) && (
+                        {m.job_id && !m.outline_review && (m.generating || m.failed || (activeJobId && activeJobId === m.job_id)) && (
                           <div className="mt-4">
                             <JobProgress
                               jobId={m.job_id}
                               kind={m.kind}
                               onDone={handleJobDone}
                               onCancelled={handleJobCancelled}
+                              onReview={handleOutlineReady}
                               onFailed={(err, failedJob) => {
                                 setActiveJobId?.(null)
                                 setBusy(false)

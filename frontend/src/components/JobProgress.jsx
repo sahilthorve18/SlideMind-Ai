@@ -30,7 +30,7 @@ function StepBox({ status }) {
   )
 }
 
-export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled, onRetry }) {
+export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled, onRetry, onReview }) {
   const [job, setJob] = useState(null)
   const [netError, setNetError] = useState(false)
   const doneRef = useRef(false)
@@ -62,6 +62,11 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         if (eventSource) eventSource.close()
         return onDone?.(j.result)
       }
+      if (j.status === 'review' && !doneRef.current) {
+        doneRef.current = true
+        if (eventSource) eventSource.close()
+        return onReview?.(j)
+      }
       if (j.status === 'cancelled' && !doneRef.current) {
         doneRef.current = true
         if (eventSource) eventSource.close()
@@ -81,7 +86,7 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
           const j = await api.jobStatus(jobId)
           if (!alive) return
           handleUpdate(j)
-          if (j.status !== 'done' && j.status !== 'failed' && j.status !== 'cancelled') {
+          if (!['done', 'failed', 'cancelled', 'review'].includes(j.status)) {
             pollTimer = setTimeout(poll, 1500)
           }
         } catch (err) {
@@ -140,6 +145,7 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
   const progress = Math.round(job?.progress ?? (isEdit ? 15 : 2))
   const running = !failed && !cancelled
   const log = job?.log || []
+  const inStep = (e) => e.status === 'running' || e.status === 'repair'
 
   // keep the growing card clear of the docked composer
   const steps = log.length
@@ -187,22 +193,23 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
         <AnimatePresence initial={false}>
           {log.map((e, i) => {
             const ok = e.status === 'success'
+            const now = running && inStep(e)
             return (
               <motion.li
                 key={`${i}-${e.label}`}
                 initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: ok ? 0.7 : 0.55, y: 0 }}
+                animate={{ opacity: now ? 1 : ok ? 0.7 : 0.55, y: 0 }}
                 transition={{ duration: duration.base, ease }}
                 className="flex items-start gap-2.5 py-1"
               >
-                <StepBox status={ok ? 'done' : 'skipped'} />
+                <StepBox status={ok ? 'done' : now ? 'running' : 'skipped'} />
                 <span className="min-w-0 flex-1 text-[#C9C4BB]">{e.label}</span>
-                {!ok && <span className="shrink-0 text-xs text-[#9A9BA1]">skipped</span>}
+                {!ok && !now && <span className="shrink-0 text-xs text-[#9A9BA1]">skipped</span>}
               </motion.li>
             )
           })}
         </AnimatePresence>
-        {running && job && (
+        {running && job && !log.some(inStep) && (
           <li className="relative flex items-start gap-2.5 py-1 text-[#F4E6D3]">
             <StepBox status="running" />
             <span className="min-w-0 flex-1">
