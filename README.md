@@ -48,6 +48,10 @@ cp .env.example .env        # VITE_API_URL=http://localhost:5000
 npm run dev                 # http://localhost:5173
 ```
 
+## Browser tests
+In `frontend/`: `npm run build`, then `npm run test:e2e`. They open the built site in Chrome at desktop and phone size against a throwaway
+server (`e2e/server.py`), so no real data, AI or email is used. Set `PYTHON` if `python` is not the one with the backend packages.
+
 ## Keeping data on free hosting
 - **Files**: Render's free disk is wiped on every restart. `STORAGE_PROVIDER=database` (set in `render.yaml`) keeps uploads in the
   database. For more room, use `s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` of any S3-compatible service.
