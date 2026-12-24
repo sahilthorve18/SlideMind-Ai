@@ -44,7 +44,10 @@ AUDIENCE_HINT = {
     "beginners": "beginners: assume no background, define every term",
 }
 
-SOURCES_TITLES = {"Hindi": "स्रोत", "Marathi": "स्रोत", "Spanish": "Fuentes", "German": "Quellen"}
+SOURCES_TITLES = {"Hindi": "स्रोत", "Marathi": "स्रोत", "Bengali": "সূত্র", "Punjabi": "ਸਰੋਤ", "Gujarati": "સ્રોત", "Tamil": "ஆதாரங்கள்", "Telugu": "ఆధారాలు",
+                  "Kannada": "ಮೂಲಗಳು", "Malayalam": "ഉറവിടങ്ങൾ", "Spanish": "Fuentes", "German": "Quellen", "Portuguese": "Fontes", "Italian": "Fonti"}
+DENSITY_HINT = {"concise": "Very little text: one block per slide where possible, items of at most 8 words, a big number or a diagram before sentences.",
+                "balanced": "Headlines with short supporting points: items of at most 14 words."}
 
 BLOCK_DOC = """BLOCK TYPES (use 1-3 per slide, 2 is typical; every field below is required unless marked optional):
 - stat_row: {"type":"stat_row","items":[{"value":"42%","label":"short label","note":"optional"}]} 2-4 items. Values MUST be numbers from the facts.
@@ -333,7 +336,7 @@ def _spec_prompt(params, facts, story, items, errors_by_n=None):
         lines.append(f"SLIDE {s['n']} role={s.get('role')} shape={s.get('shape')} visual={s.get('visual')}\n   message: {sanitize_untrusted_text(str(s.get('message') or ''))}\n   facts:\n{fl}{err}")
     return (
         f"Write the slide specs for the deck '{sanitize_prompt_label(story['deck_title'])}' ({story['archetype']}). Audience: {AUDIENCE_HINT.get(params['audience'], params['audience'])}. "
-        f"Language: {params['language']}.\n\n" + "\n\n".join(lines) + "\n\n" + BLOCK_DOC + "\n\n"
+        f"Language: {params['language']}.\n" + (f"Amount of text: {DENSITY_HINT[params['density']]}\n" if params.get("density") in DENSITY_HINT else "") + "\n" + "\n\n".join(lines) + "\n\n" + BLOCK_DOC + "\n\n"
         "RULES:\n- Build each slide from its facts. Pick blocks by the shape of the content: process -> steps; lifecycle/states -> diagram with real states and "
         "transitions; dated -> timeline; numbers -> chart/stat_row; parallel ideas -> cards; options -> comparison_table.\n"
         "- Numbers: only figures present in the facts (copy them exactly). No invented percentages, counts, dates or names. If the facts have no numbers, use no numbers.\n"
@@ -439,7 +442,7 @@ def build_specs(params, facts, story, progress, check_cancel=None) -> tuple[dict
             if isinstance(chunk_errors[0], gemini.GeminiError):
                 raise chunk_errors[0]
             raise ToolError("Slide content generation failed. Please try again.")
-    user_text = params["topic"]
+    user_text = " ".join(filter(None, (params["topic"], params.get("outline_text"))))
     source_text = " ".join(f["claim"] for f in facts)
     for attempt in (1, 2):
         bad = {}
@@ -543,7 +546,7 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
                 used[fid] = {"text": f["claim"], **meta}
         names = list(dict.fromkeys(u["filename"] for u in used.values() if u.get("filename")))
         if names and spec["kind"] == "content":
-            spec["source_note"] = source_note(names)
+            spec["source_note"] = source_note(names, params["language"])
         for u in used.values():
             if u.get("filename"):
                 cited.setdefault(u["filename"], u.get("url") or "")
@@ -574,10 +577,10 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
     return p
 
 
-def source_note(names: list[str]) -> str:
+def source_note(names: list[str], language: str = "English") -> str:
     """'Source: Wikipedia: Volcano; report.pdf p.2', shortened to what fits in the footer."""
     text = "; ".join(names[:3])
-    return "Source: " + (text if len(text) <= 80 else text[:79].rsplit(" ", 1)[0] + "…")
+    return ("स्रोत: " if language in ("Hindi", "Marathi") else "Source: ") + (text if len(text) <= 80 else text[:79].rsplit(" ", 1)[0] + "…")
 
 
 def _check_cancel(ctx) -> None:
@@ -686,6 +689,11 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
 
 
 def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
+    return build_deck(ctx, params, plan_deck(ctx, params, progress), progress)
+
+
+def plan_deck(ctx, params, progress) -> dict:
+    """Research, facts and storyline. The result is plain JSON, so a job can store it and wait for the user."""
     checkpoint = getattr(ctx, "checkpoint", lambda k, v: None)
     _check_cancel(ctx)
     progress("search_knowledge_base", "running")
@@ -708,7 +716,12 @@ def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
     story = build_storyline(params, facts)
     checkpoint("storyline", story)
     progress("storyline", "success")
+    return {"passages": passages, "web": web, "facts": facts, "story": story, "citations": list(getattr(ctx, "citations", None) or [])}
 
+
+def build_deck(ctx, params, plan, progress) -> tuple[Presentation, list[str]]:
+    checkpoint = getattr(ctx, "checkpoint", lambda k, v: None)
+    passages, web, facts, story = plan["passages"], plan["web"], plan["facts"], plan["story"]
     _check_cancel(ctx)
     specs, warnings = build_specs(params, facts, story, progress, check_cancel=lambda: _check_cancel(ctx))
     checkpoint("specs", specs)
@@ -744,7 +757,7 @@ def generate_deck(ctx, params, progress) -> tuple[Presentation, list[str]]:
     return p, warnings
 
 
-def respec_slide(p: Presentation, slide: Slide, instructions: str) -> tuple[bool, list[str]]:
+def respec_slide(p: Presentation, slide: Slide, instructions: str, more_facts: list[str] | None = None) -> tuple[bool, list[str]]:
     """Redesign or rewrite one composed slide (preserving or adapting facts and allowing explicit user prompt edits).
     Returns (ok, errors); the slide is only changed when valid."""
     from datetime import datetime, timezone
@@ -764,6 +777,7 @@ def respec_slide(p: Presentation, slide: Slide, instructions: str) -> tuple[bool
 
     fmap = {f["id"]: f for f in facts}
     ids = [i for i in content.get("fact_ids", []) if i in fmap] or list(fmap)[:8]
+    ids = list(dict.fromkeys([*ids, *(i for i in more_facts or [] if i in fmap)]))
     item = {
         "n": slide.position,
         "role": cur.get("kind", "content"),
