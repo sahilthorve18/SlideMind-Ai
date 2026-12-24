@@ -1,6 +1,6 @@
 export const VERT = `
 attribute vec4 a0, a1, a2, a3, a4, seed;
-uniform float uStep, uTime, uSpin, uAspect, uDpr, uIntro, uFit, uEnergy, uWaveAge;
+uniform float uStep, uTime, uSpin, uAspect, uDpr, uIntro, uFit, uEnergy, uWaveAge, uScroll;
 uniform vec2 uRing, uOffset, uTilt;
 uniform vec3 uMouse, uWave;
 varying vec3 vColor;
@@ -38,6 +38,13 @@ void main() {
   float f = uStep - i;
   float m = smoothstep(seed.x * 0.45, seed.x * 0.45 + 0.55, f);
   vec4 from = shape(i), to = shape(i + 1.0);
+  // between two scenes the old shape lifts away and the new one rises in behind it, slower than the text in front
+  if (i > 0.5) {
+    from.xyz *= 1.0 - f * 0.08;
+    from.y += f * f * 1.1;
+    to.xyz *= 0.9 + f * 0.1;
+    to.y -= (1.0 - f) * (1.0 - f) * 1.5;
+  }
   vec3 p = mix(from.xyz, to.xyz, m);
   float accent = mix(from.w, to.w, m);
 
@@ -47,6 +54,9 @@ void main() {
   p += loose * vec3(sin(q.y * 1.7 + uTime), cos(q.z * 1.5 + uTime * 0.8), sin(q.x * 1.3 - uTime * 0.9)) * (0.5 + seed.w * 1.3) * max(uFit, 0.5);
   // nothing is ever perfectly still
   p += vec3(sin(uTime * 0.9 + seed.y * 40.0), cos(uTime * 0.8 + seed.z * 40.0), sin(uTime + seed.w * 40.0)) * 0.018;
+
+  // scrolling drags the field: near particles more than far ones
+  p.y += uScroll * (0.12 + seed.w * seed.w * 0.75);
 
   p = spinX(spinY(p, uTilt.x), uTilt.y);
   p.xy += uOffset;
