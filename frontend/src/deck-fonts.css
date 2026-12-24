@@ -1,0 +1,89 @@
+/* Written by backend/scripts/build_fonts.py: the same fonts the exported files use. A browser downloads only the ones a slide needs. */
+@font-face{font-family:'Deck Archivo';src:url('/deck-fonts/Archivo-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Archivo';src:url('/deck-fonts/Archivo-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Archivo';src:url('/deck-fonts/Archivo-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Archivo';src:url('/deck-fonts/Archivo-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Bodoni Moda';src:url('/deck-fonts/BodoniModa-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Bodoni Moda';src:url('/deck-fonts/BodoniModa-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Bodoni Moda';src:url('/deck-fonts/BodoniModa-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Bodoni Moda';src:url('/deck-fonts/BodoniModa-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Cormorant Garamond';src:url('/deck-fonts/CormorantGaramond-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Cormorant Garamond';src:url('/deck-fonts/CormorantGaramond-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Cormorant Garamond';src:url('/deck-fonts/CormorantGaramond-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Cormorant Garamond';src:url('/deck-fonts/CormorantGaramond-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck DM Sans';src:url('/deck-fonts/DMSans-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck DM Sans';src:url('/deck-fonts/DMSans-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck DM Sans';src:url('/deck-fonts/DMSans-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck DM Sans';src:url('/deck-fonts/DMSans-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Exo 2';src:url('/deck-fonts/Exo2-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Exo 2';src:url('/deck-fonts/Exo2-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Exo 2';src:url('/deck-fonts/Exo2-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Exo 2';src:url('/deck-fonts/Exo2-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Fraunces';src:url('/deck-fonts/Fraunces-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Fraunces';src:url('/deck-fonts/Fraunces-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Fraunces';src:url('/deck-fonts/Fraunces-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Fraunces';src:url('/deck-fonts/Fraunces-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Inter';src:url('/deck-fonts/Inter-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Inter';src:url('/deck-fonts/Inter-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Inter';src:url('/deck-fonts/Inter-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Inter';src:url('/deck-fonts/Inter-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck JetBrains Mono';src:url('/deck-fonts/JetBrainsMono-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck JetBrains Mono';src:url('/deck-fonts/JetBrainsMono-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck JetBrains Mono';src:url('/deck-fonts/JetBrainsMono-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck JetBrains Mono';src:url('/deck-fonts/JetBrainsMono-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Literata';src:url('/deck-fonts/Literata-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Literata';src:url('/deck-fonts/Literata-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Literata';src:url('/deck-fonts/Literata-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Literata';src:url('/deck-fonts/Literata-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Manrope';src:url('/deck-fonts/Manrope-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Manrope';src:url('/deck-fonts/Manrope-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Montserrat';src:url('/deck-fonts/Montserrat-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Montserrat';src:url('/deck-fonts/Montserrat-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Montserrat';src:url('/deck-fonts/Montserrat-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Montserrat';src:url('/deck-fonts/Montserrat-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Newsreader';src:url('/deck-fonts/Newsreader-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Newsreader';src:url('/deck-fonts/Newsreader-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Newsreader';src:url('/deck-fonts/Newsreader-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Newsreader';src:url('/deck-fonts/Newsreader-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Bengali';src:url('/deck-fonts/NotoSansBengali-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Bengali';src:url('/deck-fonts/NotoSansBengali-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Devanagari';src:url('/deck-fonts/NotoSansDevanagari-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Devanagari';src:url('/deck-fonts/NotoSansDevanagari-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Gujarati';src:url('/deck-fonts/NotoSansGujarati-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Gujarati';src:url('/deck-fonts/NotoSansGujarati-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Gurmukhi';src:url('/deck-fonts/NotoSansGurmukhi-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Gurmukhi';src:url('/deck-fonts/NotoSansGurmukhi-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Kannada';src:url('/deck-fonts/NotoSansKannada-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Kannada';src:url('/deck-fonts/NotoSansKannada-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Malayalam';src:url('/deck-fonts/NotoSansMalayalam-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Malayalam';src:url('/deck-fonts/NotoSansMalayalam-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Tamil';src:url('/deck-fonts/NotoSansTamil-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Tamil';src:url('/deck-fonts/NotoSansTamil-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Telugu';src:url('/deck-fonts/NotoSansTelugu-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Noto Sans Telugu';src:url('/deck-fonts/NotoSansTelugu-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Open Sans';src:url('/deck-fonts/OpenSans-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Open Sans';src:url('/deck-fonts/OpenSans-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Open Sans';src:url('/deck-fonts/OpenSans-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Open Sans';src:url('/deck-fonts/OpenSans-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Outfit';src:url('/deck-fonts/Outfit-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Outfit';src:url('/deck-fonts/Outfit-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Playfair';src:url('/deck-fonts/Playfair-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Playfair';src:url('/deck-fonts/Playfair-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Playfair';src:url('/deck-fonts/Playfair-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Playfair';src:url('/deck-fonts/Playfair-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Plus Jakarta Sans';src:url('/deck-fonts/PlusJakartaSans-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Plus Jakarta Sans';src:url('/deck-fonts/PlusJakartaSans-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Plus Jakarta Sans';src:url('/deck-fonts/PlusJakartaSans-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Plus Jakarta Sans';src:url('/deck-fonts/PlusJakartaSans-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Source Serif 4';src:url('/deck-fonts/SourceSerif4-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Source Serif 4';src:url('/deck-fonts/SourceSerif4-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Source Serif 4';src:url('/deck-fonts/SourceSerif4-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Source Serif 4';src:url('/deck-fonts/SourceSerif4-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Space Grotesk';src:url('/deck-fonts/SpaceGrotesk-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Space Grotesk';src:url('/deck-fonts/SpaceGrotesk-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Syne';src:url('/deck-fonts/Syne-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Syne';src:url('/deck-fonts/Syne-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Work Sans';src:url('/deck-fonts/WorkSans-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Deck Work Sans';src:url('/deck-fonts/WorkSans-BoldItalic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Work Sans';src:url('/deck-fonts/WorkSans-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Deck Work Sans';src:url('/deck-fonts/WorkSans-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
