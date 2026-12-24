@@ -29,6 +29,10 @@
   /* Glass, three tiers. chrome = floating bars, panel = cards and sidebar, solid = popovers and modals */
   --glass-chrome-bg: rgba(20, 22, 27, 0.58);
   --glass-chrome-blur: blur(22px) saturate(160%);
+  /* The header is clear glass: almost no tint. It tones down bright things behind it, so the menu stays readable over a
+     white slide, and lets the dark page through at its own shade, so the bar looks like empty glass and not a plate */
+  --glass-clear-bg: rgba(255, 255, 255, 0.025);
+  --glass-clear-blur: blur(3px) contrast(0.85) brightness(0.52) saturate(170%);
   --glass-panel-bg: rgba(24, 26, 32, 0.66);
   --glass-panel-blur: blur(12px) saturate(130%);
   --glass-solid-bg: rgba(21, 23, 27, 0.97);
@@ -139,9 +143,11 @@ button {
 
 /* Tier 1: chrome. Floating bars that content scrolls under */
 .liquid-glass-nav {
-  background: var(--glass-chrome-bg);
-  backdrop-filter: var(--glass-chrome-blur);
-  -webkit-backdrop-filter: var(--glass-chrome-blur);
+  background: var(--glass-clear-bg);
+  backdrop-filter: var(--glass-clear-blur);
+  -webkit-backdrop-filter: var(--glass-clear-blur);
+  border-color: rgba(255, 255, 255, 0.16);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
   box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-float);
   border-radius: 9999px;
 }
