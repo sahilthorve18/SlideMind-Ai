@@ -9,8 +9,8 @@ import pytest
 
 from app import create_app
 from database import db
-from models import (BackgroundJob, BrandTemplate, Conversation, Document, LoginCode, Presentation, ShareLink, Slide,
-                    StoredFile, User, VisualAsset)
+from models import (BackgroundJob, BrandTemplate, Conversation, Document, DocumentChunk, LoginCode, Presentation, ShareLink,
+                    Slide, StoredFile, ToolExecutionLog, User, VisualAsset)
 from services import google_auth, login_codes, mailer
 from utils import http
 
@@ -22,11 +22,14 @@ BASE = {"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:", "RATEL
 
 @pytest.fixture
 def app():
-    app = create_app(BASE)
+    # PostgreSQL also checks that no row is left pointing at a removed account
+    url = os.getenv("TEST_POSTGRES_URL")
+    app = create_app({**BASE, **({"SQLALCHEMY_DATABASE_URI": url, "SQLALCHEMY_ENGINE_OPTIONS": {}} if url else {})})
     with app.app_context():
         yield app
         db.session.remove()
         db.drop_all()
+        db.engine.dispose()
 
 
 @pytest.fixture
@@ -179,8 +182,16 @@ def _work(uid, name="Deck"):
         VisualAsset(user_id=uid, filename="a.png", original_filename="a.png", file_type="png", mime_type="image/png",
                     size_bytes=1, content_hash=uid, storage_key=f"{uid}/a.png", storage_provider="database"),
     ])
+    own = Document.query.filter_by(user_id=uid, content_hash=uid).one()
+    db.session.add_all([DocumentChunk(document_id=own.id, user_id=uid, chunk_index=0, text="x"),
+                        ToolExecutionLog(user_id=uid, tool_name="t", status="success")])
     db.session.commit()
     return p.id
+
+
+def _owners():
+    """Owner ids found in each table that records an owner, so a table added later cannot be forgotten."""
+    return {t.name: {o for (o,) in db.session.execute(db.select(t.c.user_id))} for t in db.metadata.sorted_tables if "user_id" in t.c}
 
 
 def test_guest_work_moves_to_the_account(c, inbox):
@@ -194,6 +205,8 @@ def test_guest_work_moves_to_the_account(c, inbox):
     assert c.get(f"/api/presentation/{pid}", headers=bearer(token)).status_code == 200
     for model, n in ((Presentation, 1), (Conversation, 1), (BrandTemplate, 1), (BackgroundJob, 1), (VisualAsset, 1), (Document, 2)):
         assert model.query.filter_by(user_id=uid).count() == model.query.count() == n, model
+    owners = _owners()
+    assert len(owners) >= 8 and all(o == {uid} for o in owners.values()), owners
     assert db.session.get(User, gid) is None
     assert c.get("/api/auth/me", headers=bearer(g)).status_code == 401
 
@@ -217,6 +230,7 @@ def test_deleting_an_account_leaves_nothing(c, inbox):
     for model in (Presentation, Slide, ShareLink, Conversation, BrandTemplate, BackgroundJob, VisualAsset):
         assert model.query.count() == 1, model  # only the other person's
     assert {f.storage_key.split("/")[0] for f in StoredFile.query} == {other}
+    assert all(o == {other} for o in _owners().values()), _owners()
     assert LoginCode.query.count() == 0 and [u.id for u in User.query] == [other]
 
 
