@@ -13,6 +13,8 @@ import math
 from typing import Literal, Tuple
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
+from services.safe_image import open_image
+
 MaskType = Literal["arch", "diagonal", "blob", "polaroid"]
 
 
@@ -103,7 +105,7 @@ def mask_polaroid(
 
 def apply_mask_bytes(image_bytes: bytes, mask_type: MaskType) -> bytes:
     """Apply a named creative mask and return transparent PNG bytes."""
-    with Image.open(io.BytesIO(image_bytes)) as src:
+    with open_image(image_bytes) as src:
         if mask_type == "arch":
             result = mask_arch(src)
         elif mask_type == "diagonal":

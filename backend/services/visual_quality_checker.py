@@ -14,6 +14,7 @@ from database import db
 from services import exporter, gemini
 from services.deck import schemas
 from services.prompt_safety import sanitize_prompt_label
+from services.safe_image import open_image
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ def inspect_slide_image_heuristics(img_bytes: bytes) -> Dict[str, Any]:
     - Visual mass distribution (left vs right balance)
     """
     try:
-        img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+        img = open_image(img_bytes).convert("RGB")
         w, h = img.size
 
         # 1. Edge Margin / Overflow check:
@@ -107,7 +108,7 @@ def build_contact_sheet(items: List[Dict[str, Any]]) -> bytes:
         x = gap + (i % 2) * (cell_w + gap)
         y = gap + (i // 2) * (cell_h + label_h + gap)
         draw.text((x, y), f"SLIDE {item['slide_number']}", fill=(255, 255, 255), font=font)
-        with Image.open(io.BytesIO(item["image_bytes"])) as im:
+        with open_image(item["image_bytes"]) as im:
             sheet.paste(im.convert("RGB").resize((cell_w, cell_h), Image.LANCZOS), (x, y + label_h))
     out = io.BytesIO()
     sheet.save(out, "JPEG", quality=88)

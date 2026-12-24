@@ -52,11 +52,13 @@ def image_bytes(src, owner_user_id: str | None = None) -> bytes | None:
 def to_png_or_jpeg(data: bytes) -> tuple[bytes, int, int] | None:
     try:
         from PIL import Image
+
+        from services.safe_image import open_image
         from services.storage import MAX_IMAGE_PIXELS
         prev_max = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
         try:
-            im = Image.open(io.BytesIO(data))
+            im = open_image(data)
             im.load()
             w, h = im.size
             if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
