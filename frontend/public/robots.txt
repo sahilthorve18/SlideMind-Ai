@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://slide-mind-ai-delta.vercel.app/sitemap.xml
