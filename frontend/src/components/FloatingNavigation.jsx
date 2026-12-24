@@ -111,13 +111,18 @@ export default function FloatingNavigation({
                 )}
 
                 {/* Hover Animated Glow Pill */}
+                <AnimatePresence>
                 {isHovered && !isActive && (
                   <motion.div
                     layoutId="nav-hover-capsule"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
                     className="absolute inset-0 z-[-1] rounded-full bg-white/[0.05]"
-                    transition={spring.snappy}
+                    transition={{ ...spring.snappy, opacity: { duration: 0.16 } }}
                   />
                 )}
+                </AnimatePresence>
 
                 {/* Micro Icon with Dynamic Hover Physics */}
                 <Icon
