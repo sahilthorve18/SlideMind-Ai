@@ -564,8 +564,7 @@ button {
 
 /* Cards inside the 3D style carousel: opaque, because blurring behind rotated layers is slow and flickers */
 .flow-ring {
-  perspective: 1050px;
-  perspective-origin: 50% 12%; /* looking slightly down, so the far side of the ring shows above the near one */
+  perspective: 1300px;
   touch-action: pan-y;
   cursor: grab;
   border-radius: 1.25rem;
@@ -577,8 +576,8 @@ button {
 .flow-ring[data-dragging] .flow-card { cursor: grabbing; }
 .flow-card {
   contain: layout style;
-  width: min(72vw, 400px);
-  margin-left: calc(min(72vw, 400px) / -2);
+  width: min(82vw, 400px);
+  margin-left: calc(min(82vw, 400px) / -2);
 }
 .flow-card .liquid-glass-card {
   background-color: #17191f;
