@@ -8,13 +8,39 @@ client.interceptors.request.use((cfg) => {
   return cfg
 })
 
+/* The free server sleeps after 15 idle minutes and needs about a minute to wake. When a request hangs and nothing has
+   answered for a while, tell the app once, so it can say so instead of looking broken. */
+let lastAnswer = 0
+let wakingShown = false
+function watchForWaking(promise) {
+  const timer = setTimeout(() => {
+    if (wakingShown || Date.now() - lastAnswer < 10 * 60 * 1000) return
+    wakingShown = true
+    window.dispatchEvent(new Event('sm:waking'))
+  }, 5000)
+  const answered = (r) => {
+    clearTimeout(timer)
+    const status = r?.status ?? r?.response?.status
+    if (status && status < 502) {
+      lastAnswer = Date.now()
+      if (wakingShown) window.dispatchEvent(new Event('sm:awake'))
+      wakingShown = false
+    }
+  }
+  promise.then(answered, answered)
+  return promise
+}
+
 /** Normalizes backend errors to Error(message) with .code and .status */
 function unwrap(promise) {
-  return promise
+  return watchForWaking(promise)
     .then((r) => r.data.data)
     .catch((e) => {
       const body = e.response?.data?.error
-      let message = body?.message || 'Could not reach the server. Please try again.'
+      let message = body?.message ||
+        (navigator.onLine === false
+          ? 'You are offline. Check your connection and try again.'
+          : 'The server is not answering. It may be waking up; try again in a minute.')
       if (e.response?.status === 401 || body?.code === 'unauthorized') {
         message = 'Please sign in to continue.'
       }

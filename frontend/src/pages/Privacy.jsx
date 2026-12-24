@@ -79,11 +79,11 @@ export default function Privacy() {
           <section className="space-y-4">
             <h2 className="text-lg font-bold text-white">3. How We Use Artificial Intelligence</h2>
             <p>
-              SlideMind AI uses Google Gemini API to structure outlines, generate slide copy, analyze documents, and assist with editing.
+              SlideMind AI uses Google Gemini API to structure outlines, generate slide copy, analyze documents, and assist with editing. When Gemini's free limit is used up, text steps may run on Groq instead.
             </p>
             <ul className="list-disc pl-5 space-y-2">
               <li>
-                Your inputs and documents are transmitted via encrypted TLS connections to Google Gemini API for inference only.
+                Your inputs and documents are transmitted via encrypted TLS connections to Google Gemini API, or to Groq as a backup, for inference only.
               </li>
               <li>
                 Under Google's API policies, your data transmitted through paid enterprise API tiers is <strong className="text-[#F4E6D3]">not used to train or improve</strong> foundation models.

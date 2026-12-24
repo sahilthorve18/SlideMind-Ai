@@ -672,7 +672,7 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
             except gemini.GeminiNotConfigured:
                 _fail(job, "The AI service is not configured on this server (missing GEMINI_API_KEY).")
             except gemini.GeminiRateLimitError as e:
-                _fail(job, f"AI rate limit reached: {str(e)}")
+                _fail(job, str(e))
             except gemini.GeminiError as e:
                 _fail(job, f"AI service error: {str(e)}")
             except Exception as e:

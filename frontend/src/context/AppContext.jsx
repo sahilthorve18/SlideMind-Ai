@@ -146,7 +146,14 @@ export function AppProvider({ children }) {
       if (active) setAuthReady(true)
     }, 12000)
 
-    api.me()
+    // While the server wakes up, keep asking instead of treating the visitor as signed out
+    const whoAmI = (tries) =>
+      api.me().catch((e) => {
+        if (!active || e.status === 401 || tries <= 1) throw e
+        return new Promise((done) => setTimeout(done, 6000)).then(() => whoAmI(tries - 1))
+      })
+
+    whoAmI(15)
       .then((u) => {
         if (!active) return
         setUser(u)
@@ -159,8 +166,10 @@ export function AppProvider({ children }) {
           }
         }
       })
-      .catch(() => {
+      .catch((e) => {
         if (!active) return
+        // A sleeping or unreachable server says nothing about the session: keep the token for the next try
+        if (e.status !== 401) return
         // Expired or invalid token: clean it up and show signed-out state.
         // Never automatically create a guest account.
         localStorage.removeItem('sm_token')
