@@ -445,3 +445,17 @@ def test_image_cache_bounded_lru_and_disk_pruning(tmp_path, monkeypatch):
     assert remaining == ["img_2.bin", "img_3.bin"]
     storage._IMAGE_MEMORY_CACHE.clear()
 
+
+
+def test_rare_image_formats_are_never_opened():
+    import io
+    from PIL import Image, UnidentifiedImageError
+    from services.safe_image import open_image
+    for fmt, allowed in (("PNG", True), ("JPEG", True), ("WEBP", True), ("GIF", True), ("TIFF", False), ("BMP", False), ("TGA", False)):
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), "red").save(buf, fmt)
+        if allowed:
+            assert open_image(buf.getvalue()).size == (8, 8)
+        else:
+            with pytest.raises(UnidentifiedImageError):
+                open_image(buf.getvalue())

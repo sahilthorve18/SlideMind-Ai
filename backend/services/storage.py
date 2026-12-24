@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from flask import current_app
 from PIL import Image
 from services.prompt_safety import is_disallowed_ip, is_noncanonical_ip_host
+from services.safe_image import open_image
 
 log = logging.getLogger(__name__)
 
@@ -432,12 +433,12 @@ def validate_raster_image_bytes(data: bytes) -> Dict[str, Any]:
     prev_max = Image.MAX_IMAGE_PIXELS
     Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
     try:
-        with Image.open(io.BytesIO(data)) as img:
+        with open_image(data) as img:
             fmt = (img.format or "").upper()
             if fmt not in ALLOWED_RASTER_MIMES:
                 raise ValueError(f"Unsupported or disallowed image format: {fmt or 'unknown'}")
             img.verify()
-        with Image.open(io.BytesIO(data)) as img2:
+        with open_image(data) as img2:
             w, h = img2.size
             if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
                 raise ValueError("Image dimensions exceed safe processing limits.")
