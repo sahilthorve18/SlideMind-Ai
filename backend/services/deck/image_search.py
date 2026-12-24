@@ -453,7 +453,8 @@ def retrieve_image_candidates(
 
             from sqlalchemy import or_
             user_assets = VisualAsset.query.filter_by(user_id=user_id).filter(
-                or_(VisualAsset.visual_category.is_(None), ~VisualAsset.visual_category.like('masked_%'))
+                or_(VisualAsset.visual_category.is_(None), ~VisualAsset.visual_category.like('masked_%')),
+                VisualAsset.is_company_logo.isnot(True),  # a logo is not a photo for a slide
             ).all()
             query_tokens = set(" ".join(brief.search_keywords + brief.key_concepts).lower().split())
 

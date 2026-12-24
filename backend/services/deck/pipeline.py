@@ -175,6 +175,9 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
             wiki = []
         if web or wiki:  # a failed search was already reported as such by the tool itself
             progress("web_research", "success")
+            for call in ctx.calls:  # Google search refused, Wikipedia answered: the research did not fail
+                if call.get("name") == "web_research":
+                    call["status"] = "success"
         seen = set()
         for f in kb_futures:
             r = f.result()
@@ -513,7 +516,8 @@ def persist(ctx, params, facts, story, specs, passages, warnings) -> Presentatio
     p = Presentation(user_id=ctx.user_id, title=story["deck_title"][:250], status="content_ready", settings={
         "audience": params["audience"], "language": params["language"], "theme": params["theme"], "citation_style": params["citation_style"],
         "complexity": params["complexity"], "duration_minutes": params.get("duration_minutes"), "archetype": story["archetype"],
-        "tagline": story["tagline"], "facts": facts, "pipeline": "composed-v1", "warnings": warnings[:12]})
+        "tagline": story["tagline"], "facts": facts, "pipeline": "composed-v1", "warnings": warnings[:12],
+        **({"brand": params["brand"]} if params.get("brand") else {})})
     db.session.add(p)
     db.session.flush()
     pass_by_id = {x["id"]: x for x in passages}

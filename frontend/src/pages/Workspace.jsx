@@ -54,6 +54,10 @@ const LAYOUT_OPTIONS = [
 export default function Workspace({ presentationId, onBack, onEditInChat }) {
   const { user, toast, setActivePresentationId, setActiveJobId, presentationsVersion, activeJobId } = useApp()
   const [p, setP] = useState(null)
+  const [templates, setTemplates] = useState([])
+  useEffect(() => {
+    if (user) api.myTemplates().then(setTemplates).catch(() => {})
+  }, [user])
   const [loadError, setLoadError] = useState(null)
   const [idx, setIdx] = useState(0)
   const [busy, setBusy] = useState('')
@@ -190,7 +194,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
     run('theme', async () => {
       await api.setTheme(p.id, newThemeId)
       await load()
-      toast(`Design System updated to ${label(newThemeId)}.`, 'success')
+      toast(`Style changed to ${templates.find((t) => t.id === newThemeId)?.name || label(newThemeId)}.`, 'success')
     })
 
   const publish = () =>
@@ -973,11 +977,16 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
                 Change the entire presentation’s visual philosophy on the fly
               </p>
               <select
-                value={currentDesign?.id || currentThemeId}
+                value={templates.some((t) => t.id === currentThemeId) ? currentThemeId : currentDesign?.id || currentThemeId}
                 disabled={busy === 'theme'}
                 onChange={(e) => changeTheme(e.target.value)}
                 className="mt-2.5 w-full rounded-xl border border-white/[0.12] bg-[#1E2026] p-2.5 text-xs font-semibold text-[#F4E6D3] outline-none focus:border-[#F28C28]"
               >
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} (your template)
+                  </option>
+                ))}
                 {DESIGN_SYSTEMS.map((ds) => (
                   <option key={ds.id} value={ds.id}>
                     {ds.name} ({ds.category})

@@ -89,6 +89,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     limiter.limit(app.config.get("CHAT_RATE_LIMIT", "15 per minute"))(app.view_functions["conversations.chat"])
     limiter.limit(app.config.get("GUEST_RATE_LIMIT", "5 per hour"))(app.view_functions["auth.guest_login"])
     limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["documents.upload"])
+    limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["sharing.upload_template"])
+    limiter.limit("60 per minute")(app.view_functions["sharing.public_deck"])
     limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["assets.upload_asset"])
 
     @app.after_request

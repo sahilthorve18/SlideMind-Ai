@@ -6,6 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .blocks import normalize_blocks
 from .solver import build_scene
+from .tokens import Theme, theme_of
 
 SECTION_LAYOUTS = {"section_header", "section_divider", "section_divider_monument"}
 
@@ -146,8 +147,16 @@ def slide_spec(slide, idx: int, total: int, owner_user_id: str | None = None) ->
     return out
 
 
+def deck_theme(presentation):
+    """The deck's style for build_scene, with a working address for the template's logo."""
+    theme = theme_of(presentation.settings)
+    if isinstance(theme, Theme) and theme.logo:
+        theme.logo = {**theme.logo, "url": refresh_asset_url_for_preview(theme.logo["url"], getattr(presentation, "user_id", None))}
+    return theme
+
+
 def build_scenes(presentation) -> list[dict]:
-    theme = (presentation.settings or {}).get("theme", "swiss_minimal")
+    theme = deck_theme(presentation)
     owner_id = getattr(presentation, "user_id", None)
     slides = sorted(presentation.slides, key=lambda s: s.position)
     return [build_scene(slide_spec(s, i, len(slides), owner_user_id=owner_id), theme, i, len(slides), presentation.title or "") for i, s in enumerate(slides)]

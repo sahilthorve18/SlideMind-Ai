@@ -25,10 +25,10 @@ def _scenes(p):
     if not ordered:
         return []
     try:
-        from services.deck.adapter import slide_spec
+        from services.deck.adapter import deck_theme, slide_spec
         from services.deck.solver import build_scene
 
-        theme = (p.settings or {}).get("theme", "swiss_minimal")
+        theme = deck_theme(p)
         total = len(ordered)
         out = []
         for i, s in enumerate(ordered):
@@ -492,6 +492,8 @@ def _validate_params():
          "complexity": pick("complexity", ("basic", "intermediate", "advanced"), "intermediate"),
          "language": str(data.get("language") or "English").strip()[:40],
          "use_web_research": data.get("use_web_research", False), "publish": data.get("publish", False)}
+    from services.deck.brand import settings_for
+    p.update(settings_for(g.user.id, data.get("theme")) or {})
     for k, v in p.items():
         if v is None and k != "duration_minutes" or v == "bad":
             return None, None, fail("invalid_request", f"Invalid value for '{k}'.")
@@ -685,6 +687,16 @@ def set_theme(pid):
         return err
     if not _own(pid):
         return fail("not_found", "Presentation not found.", 404)
+    from services.deck import brand
+    own = brand.settings_for(g.user.id, data["theme"])
+    if own:
+        from services.deck import visuals
+        p = _own(pid)
+        p.settings = {**(p.settings or {}), **own}
+        visuals.remask_presentation_images(p, flag=True)
+        _record_version(p, f"theme {own['brand']['name']}")
+        db.session.commit()
+        return ok({"theme": own["theme"]})
     res = registry.execute("apply_design_theme", {"presentation_id": pid, "theme": data["theme"]}, ToolContext(user_id=g.user.id))
     if not res.get("ok"):
         return fail("invalid_request", res.get("error", "Could not apply theme."))
