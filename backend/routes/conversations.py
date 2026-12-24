@@ -6,6 +6,7 @@ from agents.agent import run_agent, used_citations
 from agents.registry import ToolContext
 from models import Conversation, Message, Presentation, Document
 from services import gemini, google_auth
+from services.limits import deck_limit_error
 from utils.http import clean_text, fail, ok, require_auth
 
 bp = Blueprint("conversations", __name__, url_prefix="/api")
@@ -239,13 +240,9 @@ def chat():
         from services import language
         topic = language.without_language(intent_res.topic or text)
         slide_count = intent_res.slide_count or 6
-        if getattr(g.user, "is_guest", False):
-            limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3)
-            count = Presentation.query.filter_by(user_id=g.user.id).count()
-            if count >= limit:
-                return fail("guest_limit_reached",
-                            f"Guest accounts are limited to {limit} presentations. Sign in with Google to create unlimited presentations.",
-                            403, {"limit": limit, "count": count, "conversation_id": c.id})
+        err = deck_limit_error(g.user, conversation_id=c.id)
+        if err:
+            return err
 
         doc_ids = data.get("document_ids", [])
         if not isinstance(doc_ids, list):

@@ -30,6 +30,7 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
     setTheme,
     user,
     logout,
+    logoutEverywhere,
     toast,
     startGoogle,
     disconnectGoogle,
@@ -451,12 +452,22 @@ export default function SettingsModal({ onClose, onOpenLogin }) {
                 >
                   Reset preferences to factory defaults
                 </button>
-                <button
-                  onClick={logout}
-                  className="rounded-lg bg-red-500/10 border border-red-500/20 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/20 cursor-pointer"
-                >
-                  Sign Out
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {user && !user.is_guest && (
+                    <button
+                      onClick={logoutEverywhere}
+                      className="rounded-lg px-3 py-2 text-xs font-medium text-[#C9C4BB] transition hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      Sign out on all devices
+                    </button>
+                  )}
+                  <button
+                    onClick={logout}
+                    className="rounded-lg bg-red-500/10 border border-red-500/20 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/20 cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </div>
               </div>
             </div>
           )}

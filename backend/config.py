@@ -38,7 +38,7 @@ class Config:
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
     MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024
     RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "120 per minute")
-    GUEST_RATE_LIMIT = os.getenv("GUEST_RATE_LIMIT", "5 per hour")
+    GUEST_RATE_LIMIT = os.getenv("GUEST_RATE_LIMIT", "20 per hour")
     UPLOAD_RATE_LIMIT = os.getenv("UPLOAD_RATE_LIMIT", "15 per minute")
     RATELIMIT_STORAGE_URI = os.getenv("REDIS_URL", os.getenv("RATELIMIT_STORAGE_URI", "memory://"))
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
@@ -56,6 +56,12 @@ class Config:
     GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
     DEV_LOGIN_ENABLED = os.getenv("DEV_LOGIN_ENABLED", "false" if IS_PROD else "true").lower() in ("true", "1")
     GUEST_MAX_PRESENTATIONS = int(os.getenv("GUEST_MAX_PRESENTATIONS", "3"))
+    DAILY_DECK_LIMIT = int(os.getenv("DAILY_DECK_LIMIT", "10"))  # per account, protects the shared free AI quota
+    # Sign-in codes by email (Brevo). Without both, email sign-in is hidden.
+    BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+    MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
+    # Render puts Cloudflare in front of every service; it writes the visitor's address into this header.
+    CLIENT_IP_HEADER = os.getenv("CLIENT_IP_HEADER", "CF-Connecting-IP" if os.getenv("RENDER") else "")
 
     # Production secure cookie configuration
     SESSION_COOKIE_SECURE = IS_PROD

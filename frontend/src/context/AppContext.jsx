@@ -86,6 +86,28 @@ export function AppProvider({ children }) {
     google_not_configured: 'Google sign-in is not configured on this server.',
   }
 
+  // Signing in from a guest session: remember the guest until their decks have moved to the account
+  const startSession = (token) => {
+    const guest = localStorage.getItem('sm_is_guest') === '1' && localStorage.getItem('sm_token')
+    if (guest) localStorage.setItem('sm_guest_token', guest)
+    localStorage.removeItem('sm_is_guest')
+    localStorage.setItem('sm_token', token)
+  }
+
+  const bringGuestWork = async (u) => {
+    const guest = localStorage.getItem('sm_guest_token')
+    if (!guest || u.is_guest) return
+    try {
+      await api.claimGuest(guest)
+      localStorage.removeItem('sm_guest_token')
+      notifyPresentationsUpdated()
+      toast('Your guest decks are now in this account.', 'success')
+    } catch (e) {
+      // Still being made, or the server did not answer: try again on the next visit
+      if (e.status === 400) localStorage.removeItem('sm_guest_token')
+    }
+  }
+
   // Finish a Google redirect: the backend puts our session token + the state in the URL fragment.
   const finishGoogleRedirect = () => {
     const hash = window.location.hash.replace(/^#/, '')
@@ -93,19 +115,17 @@ export function AppProvider({ children }) {
     if (!params.has('token') && !params.has('error')) return null
     window.history.replaceState(null, '', window.location.pathname + window.location.search) // scrub token from the URL
     if (params.get('error')) {
-      const detail = params.get('detail')
-      const baseMsg = ERRORS[params.get('error')] || 'Sign-in failed.'
-      return { error: detail ? `${baseMsg} (${detail})` : baseMsg }
+      return { error: ERRORS[params.get('error')] || 'Sign-in failed.' }
     }
     const expected = sessionStorage.getItem('sm_oauth_state') || localStorage.getItem('sm_oauth_state')
     sessionStorage.removeItem('sm_oauth_state')
     localStorage.removeItem('sm_oauth_state')
-    if (expected && params.get('state') && expected !== params.get('state')) {
-      return { error: ERRORS.invalid_state } // not started in this browser or state mismatch
+    if (!expected || expected !== params.get('state')) {
+      return { error: ERRORS.invalid_state } // not started in this browser: a link made by someone else must not sign you in
     }
     const token = params.get('token')
     if (token) {
-      localStorage.setItem('sm_token', token)
+      startSession(token)
       return { ok: true }
     }
     return null
@@ -154,7 +174,11 @@ export function AppProvider({ children }) {
       })
 
     whoAmI(15)
-      .then((u) => {
+      .then(async (u) => {
+        if (!active) return
+        if (u.token) localStorage.setItem('sm_token', u.token) // the server renews sessions that are in use
+        if (u.is_guest) localStorage.setItem('sm_is_guest', '1')
+        await bringGuestWork(u)
         if (!active) return
         setUser(u)
         if (redirect?.ok) {
@@ -221,14 +245,10 @@ export function AppProvider({ children }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500)
   }, [])
 
-  const login = async (email) => {
-    let res
-    try {
-      res = await api.devLogin(email)
-    } catch (err) {
-      res = await api.emailLogin(email)
-    }
-    localStorage.setItem('sm_token', res.token)
+  const codeLogin = async (email, code) => {
+    const res = await api.verifyCode(email, code)
+    startSession(res.token)
+    await bringGuestWork(res.user)
     setUser(res.user)
     return res.user
   }
@@ -236,12 +256,15 @@ export function AppProvider({ children }) {
   const guestLogin = async () => {
     const res = await api.guestLogin()
     localStorage.setItem('sm_token', res.token)
+    localStorage.setItem('sm_is_guest', '1')
     setUser(res.user)
     return res.user
   }
 
   const logout = () => {
     localStorage.removeItem('sm_token')
+    localStorage.removeItem('sm_is_guest')
+    localStorage.removeItem('sm_guest_token')
     sessionStorage.removeItem('sm_oauth_state')
     localStorage.removeItem('sm_oauth_state')
     sessionStorage.removeItem('sm_active_chat')
@@ -251,11 +274,19 @@ export function AppProvider({ children }) {
     sessionStorage.removeItem('sm_active_pres_id')
     localStorage.removeItem('sm_active_pres_id')
     sessionStorage.removeItem('sm_pending_prompt')
-    document.cookie = 'sm_token=; Max-Age=0; path=/;'
     setUser(null)
     setActiveJobIdState(null)
     setActivePresentationIdState(null)
     toast('You have been signed out.', 'info')
+  }
+
+  const logoutEverywhere = async () => {
+    try {
+      await api.logoutEverywhere()
+      logout()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
   }
 
   return (
@@ -265,9 +296,10 @@ export function AppProvider({ children }) {
         setTheme,
         user,
         authReady,
-        login,
+        codeLogin,
         guestLogin,
         logout,
+        logoutEverywhere,
         toast,
         toasts,
         startGoogle,

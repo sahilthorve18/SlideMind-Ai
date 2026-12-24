@@ -2,7 +2,7 @@
 import logging
 import os
 
-from flask import Flask, jsonify
+from flask import Flask, current_app, jsonify, request
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -11,7 +11,13 @@ from werkzeug.exceptions import HTTPException
 from config import Config
 from database import db
 
-limiter = Limiter(key_func=get_remote_address)
+PRODUCTION_SITE = "https://slide-mind-ai-delta.vercel.app"
+
+
+def visitor_address() -> str:
+    """The visitor's own address, so request limits count people and not the proxy in front of the server."""
+    header = current_app.config.get("CLIENT_IP_HEADER")
+    return (request.headers.get(header) if header else None) or get_remote_address()
 
 
 def create_app(overrides: dict | None = None) -> Flask:
@@ -40,28 +46,11 @@ def create_app(overrides: dict | None = None) -> Flask:
     from werkzeug.middleware.proxy_fix import ProxyFix
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-    import re
-
-    # Allowed CORS origins: Local dev + exact Vercel frontend URL + configured origins + regex for Vercel preview deploys
-    dev_origins = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5000",
-        "http://127.0.0.1:5000",
-    ]
-    cors_origins = list(dev_origins)
-    frontend_url = (app.config.get("FRONTEND_URL") or "").rstrip("/")
-    if frontend_url and frontend_url not in cors_origins:
-        cors_origins.append(frontend_url)
-    for origin in app.config.get("FRONTEND_ORIGINS", []):
-        o_clean = origin.rstrip("/")
-        if o_clean and o_clean not in cors_origins:
-            cors_origins.append(o_clean)
-
-    # Dynamically match preview deployments on Vercel and Render for SlideMind
-    cors_origins.append(re.compile(r"^https:\/\/(slide-mind-ai|slidemind)[\w\-]*(\.vercel\.app|\.onrender\.com)$"))
+    # Exact addresses only: a name pattern would also trust sites that strangers register
+    configured = [app.config.get("FRONTEND_URL") or "", *app.config.get("FRONTEND_ORIGINS", []), PRODUCTION_SITE]
+    if not app.config.get("IS_PROD"):
+        configured += [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 5000, 5173)]
+    cors_origins = sorted({o.rstrip("/") for o in configured if o})
 
     CORS(
         app,
@@ -71,11 +60,11 @@ def create_app(overrides: dict | None = None) -> Flask:
         },
         allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
         methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-        supports_credentials=True,
+        expose_headers=["X-RateLimit-Remaining"],
     )
     db.init_app(app)
-    limiter.init_app(app)
-    limiter.default_limits = [app.config["RATELIMIT_DEFAULT"]]
+    limiter = Limiter(key_func=visitor_address, app=app, headers_enabled=True, default_limits=[app.config["RATELIMIT_DEFAULT"]])
+    app.request_limiter = limiter  # the limited pages only hold a weak reference to it
 
     from routes import ALL_BLUEPRINTS
     for bp in ALL_BLUEPRINTS:
@@ -85,13 +74,20 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.add_url_rule("/api/user/export-data", view_func=export_user_data, methods=["GET"])
     app.add_url_rule("/api/user/delete-account", view_func=delete_user_account, methods=["POST"])
 
-    # Chat and uploads trigger paid/limited Gemini calls or disk/DB writes: throttle harder than default.
-    limiter.limit(app.config.get("CHAT_RATE_LIMIT", "15 per minute"))(app.view_functions["conversations.chat"])
-    limiter.limit(app.config.get("GUEST_RATE_LIMIT", "5 per hour"))(app.view_functions["auth.guest_login"])
-    limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["documents.upload"])
-    limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["sharing.upload_template"])
-    limiter.limit("60 per minute")(app.view_functions["sharing.public_deck"])
-    limiter.limit(app.config.get("UPLOAD_RATE_LIMIT", "15 per minute"))(app.view_functions["assets.upload_asset"])
+    # Chat and uploads trigger limited Gemini calls or disk/DB writes: throttle harder than default.
+    # limit() returns a new function, which has to replace the page's own function or nothing is limited.
+    uploads = app.config.get("UPLOAD_RATE_LIMIT", "15 per minute")
+    for endpoint, limit in {
+        "conversations.chat": app.config.get("CHAT_RATE_LIMIT", "15 per minute"),
+        "auth.guest_login": app.config.get("GUEST_RATE_LIMIT", "20 per hour"),
+        "auth.send_email_code": "10 per hour",
+        "auth.verify_email_code": "30 per hour",
+        "documents.upload": uploads,
+        "sharing.upload_template": uploads,
+        "assets.upload_asset": uploads,
+        "sharing.public_deck": "60 per minute",
+    }.items():
+        app.view_functions[endpoint] = limiter.limit(limit)(app.view_functions[endpoint])
 
     @app.after_request
     def set_security_headers(response):
@@ -111,6 +107,8 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.errorhandler(HTTPException)
     def http_error(e):
+        if e.code == 429:
+            return jsonify({"ok": False, "error": {"code": "too_many_requests", "message": "That was a lot of requests. Wait a little and try again."}}), 429
         return jsonify({"ok": False, "error": {"code": e.name.lower().replace(" ", "_"), "message": e.description}}), e.code
 
     @app.errorhandler(Exception)
