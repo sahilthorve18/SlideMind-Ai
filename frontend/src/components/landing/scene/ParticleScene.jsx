@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { filmProgress } from '../../../motion/filmProgress'
 import { FRAG, VERT } from './shaders'
 import { deck, globe, orbit, slide, words } from './shapes'
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
-const HOLD = 0.45 // share of each step during which the finished shape rests
+const seenAt = { time: -1e9, spin: 0 } // lets the next page pick the scene up where the last one left it
+const HOLD = 0.4 // share of each step during which the finished shape rests
 
 function compile(gl, type, src) {
   const s = gl.createShader(type)
@@ -101,10 +103,11 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
     let w = 1
     let h = 1
     let dpr = 1
+    let maxDpr = coarse || lowPower ? 1.5 : 1.75
     const resize = () => {
       w = canvas.clientWidth || 1
       h = canvas.clientHeight || 1
-      dpr = Math.min(window.devicePixelRatio || 1, coarse || lowPower ? 1.5 : 1.75)
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       gl.viewport(0, 0, canvas.width, canvas.height)
@@ -116,12 +119,15 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
     const mouse = { x: 0, y: 0, tx: 0, ty: 0, on: 0, onTo: 0 }
     const wave = { x: 0, y: 0, at: -10 }
     let energy = 0
-    let spin = 0
+    const resumed = performance.now() - seenAt.time < 1500
+    let spin = resumed ? seenAt.spin : 0
     let step = 0
+    let scrolled = window.scrollY
+    let pace = 0 // how fast the page is scrolling, in screens per second
     let raf = 0
     let last = 0
     let time = 0
-    let intro = 0
+    let intro = resumed ? 1 : 0
     let glow = live.current.strength
     let inset = live.current.insetLeft
     let blank = false
@@ -152,12 +158,19 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
         }
         exit = clamp((h - rect.bottom) / h)
       }
-      step += (target - step) * (1 - Math.exp(-dt * 7))
+      step += (target - step) * (1 - Math.exp(-dt * 10))
+      if (Math.abs(target - step) < 0.0004) step = target
+      filmProgress.publish(step, exit)
+      const moved = (window.scrollY - scrolled) / h
+      scrolled = window.scrollY
+      // a jump (a link, the Home key) is not a scroll
+      pace += ((Math.abs(moved) < 0.6 ? moved / Math.max(dt, 0.008) : 0) - pace) * (1 - Math.exp(-dt * 6))
       if (exit >= 1) {
-        if (!blank) gl.clear(gl.COLOR_BUFFER_BIT)
+        if (!blank) canvas.style.visibility = 'hidden' // an empty full-screen canvas still costs time to draw
         blank = true
         return
       }
+      if (blank) canvas.style.visibility = ''
       blank = false
 
       const damp = 1 - Math.exp(-dt * 9)
@@ -165,6 +178,7 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
       mouse.y += (mouse.ty - mouse.y) * damp
       mouse.on += (mouse.onTo - mouse.on) * damp
       energy *= Math.exp(-dt * 1.6)
+      energy = Math.max(energy, clamp(Math.abs(pace) * 0.22, 0, 0.6))
       if (live.current.busy) energy = Math.max(energy, 0.7)
       glow += (live.current.strength - glow) * (1 - Math.exp(-dt * 3))
       inset += (live.current.insetLeft - inset) * (1 - Math.exp(-dt * 7))
@@ -177,6 +191,7 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
       const shift = (inset / h) * 4
       const fit = wide ? Math.min((8 * room * 0.54) / 9.4, 1.12) : (8 * aspect * 0.94) / 9.4
       gl.uniform1f(u('uStep'), clamp(step, 0, 4))
+      gl.uniform1f(u('uScroll'), clamp(pace * 0.55, -1.2, 1.2))
       gl.uniform1f(u('uTime'), time)
       gl.uniform1f(u('uSpin'), spin)
       gl.uniform1f(u('uAspect'), aspect)
@@ -199,7 +214,11 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
       frames++
       if (raw > 0.024 && raw < 0.5) slow++
       if (frames >= 90) {
-        if (slow > 36) drawCount = Math.max(2500, Math.round(drawCount * 0.7))
+        // first a softer picture, then fewer particles
+        if (slow > 30 && maxDpr > 1) {
+          maxDpr = 1
+          resize()
+        } else if (slow > 30) drawCount = Math.max(2500, Math.round(drawCount * 0.7))
         frames = slow = 0
       }
     }
@@ -248,6 +267,7 @@ export default function ParticleScene({ filmRef, onFail, strength = 1, busy = fa
     return () => {
       alive = false
       stop()
+      Object.assign(seenAt, { time: performance.now(), spin })
       ro.disconnect()
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerdown', onDown)

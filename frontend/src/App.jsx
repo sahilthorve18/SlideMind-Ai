@@ -1,6 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState, useLayoutEffect } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useNavigationType } from 'react-router-dom'
 import FloatingNavigation from './components/FloatingNavigation'
 import DocumentsPanel from './components/DocumentsPanel'
 import SettingsModal from './components/SettingsModal'
@@ -50,6 +50,12 @@ export default function App() {
   useEffect(() => {
     if (view !== 'chat') particleField.setMode(view === 'presentations' ? 'quiet' : 'ambient')
   }, [view])
+
+  // a new page opens at its top; going back keeps the browser's own position
+  const navigationType = useNavigationType()
+  useLayoutEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0)
+  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDocuments = () => {
     if (!user) openAuthModal({ message: 'Sign in to access reference documents.' })
@@ -103,7 +109,7 @@ export default function App() {
         />
         )}
 
-        <div className="relative z-10 min-h-screen">
+        <div key={view} className="route-enter relative z-10 min-h-screen">
           <Routes>
             <Route
               path="/"
