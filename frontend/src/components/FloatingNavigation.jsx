@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import Glyph from './Glyph'
 import Magnetic from '../motion/Magnetic'
 import { pop, spring } from '../motion/tokens'
 import { Menu, X, Sparkles, Layers, FileText, Settings, FolderOpen } from 'lucide-react'
@@ -67,9 +68,7 @@ export default function FloatingNavigation({
           className="flex items-center gap-2.5 group text-left cursor-pointer"
         >
           <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.05] sm:h-8 sm:w-8">
-            <span className="material-symbols-outlined text-[#F4E6D3] text-sm sm:text-base" data-icon="deployed_code">
-              deployed_code
-            </span>
+            <Glyph name="box" className="text-[#F4E6D3] text-sm sm:text-base" />
           </div>
           <span className="text-sm sm:text-base text-[#F4E6D3] tracking-tight font-semibold">
             SlideMind<span className="text-[#F28C28] font-normal">.ai</span>
@@ -165,9 +164,7 @@ export default function FloatingNavigation({
                 aria-label="Settings"
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#C9C4BB] transition-colors hover:bg-white/[0.08] hover:text-[#F4E6D3]"
               >
-                <span className="material-symbols-outlined text-base sm:text-lg" data-icon="tune">
-                  tune
-                </span>
+                <Glyph name="tune" className="text-base sm:text-lg" />
               </button>
 
               {/* User Avatar */}

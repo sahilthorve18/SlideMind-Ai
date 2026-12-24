@@ -1,3 +1,4 @@
+import Glyph from '../components/Glyph'
 import LandingHero from '../components/landing/LandingHero'
 import TemplateShowcase from '../components/landing/TemplateShowcase'
 import HowItWorks from '../components/landing/HowItWorks'
@@ -51,13 +52,11 @@ function MessageActions({ text, onEdit, align = 'start' }) {
       }`}
     >
       <button type="button" onClick={copy} className={btn} title={copied ? 'Copied' : 'Copy'} aria-label="Copy message">
-        <span className={`material-symbols-outlined text-[15px] ${copied ? 'text-emerald-400' : ''}`}>
-          {copied ? 'check' : 'content_copy'}
-        </span>
+        <Glyph name={copied ? 'check' : 'copy'} className={`text-[15px] ${copied ? 'text-emerald-400' : ''}`} />
       </button>
       {onEdit && (
         <button type="button" onClick={onEdit} className={btn} title="Edit and resend" aria-label="Edit message">
-          <span className="material-symbols-outlined text-[15px]">edit</span>
+          <Glyph name="edit" className="text-[15px]" />
         </button>
       )}
     </div>
@@ -694,7 +693,7 @@ export default function Chat({
       {/* Drag & Drop Upload Overlay */}
       {dragging && (
         <div className="fixed inset-6 z-50 flex flex-col items-center justify-center rounded-3xl bg-[#101114]/90 border-2 border-dashed border-[#F28C28] text-[#F28C28] backdrop-blur-xl">
-          <span className="material-symbols-outlined text-5xl mb-3">upload_file</span>
+          <Glyph name="upload" className="text-5xl mb-3" />
           <p className="text-xl font-headline-sm text-[#F4E6D3] font-medium">Drop documents or images here</p>
           <p className="mt-1 text-sm text-[#888A90]">Supported formats: PDF, DOCX, PPTX, TXT, PNG, JPG, WEBP</p>
         </div>
@@ -729,7 +728,7 @@ export default function Chat({
           <div className="max-w-2xl mx-auto pt-16 pb-24 text-center">
             <div className="liquid-glass-card rounded-2xl border border-red-500/30 bg-red-500/10 p-8 shadow-2xl backdrop-blur-xl">
               <div className="w-12 h-12 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center mx-auto mb-4 text-red-400">
-                <span className="material-symbols-outlined text-2xl">error_outline</span>
+                <Glyph name="alert" className="text-2xl" />
               </div>
               <h3 className="text-lg font-headline-sm font-semibold text-[#F4E6D3] mb-2">
                 Conversation Unavailable
@@ -774,7 +773,7 @@ export default function Chat({
           <div className="max-w-2xl mx-auto pt-16 pb-24 text-center">
             <div className="liquid-glass-card rounded-2xl p-8 shadow-2xl backdrop-blur-xl">
               <div className="w-12 h-12 rounded-full bg-[#F28C28]/15 border border-[#F28C28]/35 flex items-center justify-center mx-auto mb-4 text-[#F28C28]">
-                <span className="material-symbols-outlined text-2xl">lock</span>
+                <Glyph name="lock" className="text-2xl" />
               </div>
               <h3 className="text-lg font-headline-sm font-semibold text-[#F4E6D3] mb-2">Sign in to open this chat</h3>
               <p className="text-sm text-[#C5C0B8] mb-6 max-w-md mx-auto">
@@ -807,7 +806,7 @@ export default function Chat({
               {user && pendingConfirmation && (
                 <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl">
                   <div className="flex items-center gap-2 truncate pr-2">
-                    <span className="material-symbols-outlined text-[#F28C28] text-sm">mark_chat_unread</span>
+                    <Glyph name="chat" className="text-[#F28C28] text-sm" />
                     <span className="text-[#888A90]">Ready to send:</span>
                     <strong className="text-[#F4E6D3] font-medium truncate">"{pendingConfirmation}"</strong>
                   </div>
@@ -889,7 +888,7 @@ export default function Chat({
               >
                 {m.role === 'error' ? (
                   <div className="flex max-w-[85%] items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
-                    <span className="material-symbols-outlined text-red-400">error</span>
+                    <Glyph name="alert" className="text-red-400" />
                     <span>{m.content}</span>
                   </div>
                 ) : m.role === 'user' ? (
@@ -911,14 +910,7 @@ export default function Chat({
                         <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[#9A9BA1]">
                           {m.tool_calls.map((t, i) => (
                             <li key={i} className="flex items-center gap-1.5" title={`${t.duration_ms || 0} ms`}>
-                              <span
-                                className={`material-symbols-outlined text-[15px] ${
-                                  t.status === 'success' ? 'text-emerald-400' : 'text-red-400'
-                                }`}
-                                aria-hidden="true"
-                              >
-                                {t.status === 'success' ? 'check' : 'close'}
-                              </span>
+                              <Glyph name={t.status === 'success' ? 'check' : 'close'} className={`text-[15px] ${ t.status === 'success' ? 'text-emerald-400' : 'text-red-400' }`} />
                               <span>
                                 {(t.name || 'tool').replace(/_/g, ' ')}
                                 {t.status !== 'success' && ' (failed)'}
@@ -1020,7 +1012,7 @@ export default function Chat({
                               return (
                                 <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-xs text-[#888A90] backdrop-blur-md">
                                   <div className="flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-sm text-[#F28C28]">history</span>
+                                    <Glyph name="history" className="text-sm text-[#F28C28]" />
                                     <span>Earlier revision of this deck</span>
                                   </div>
                                   <button
@@ -1029,7 +1021,7 @@ export default function Chat({
                                     className="text-xs text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer flex items-center gap-1 font-medium"
                                   >
                                     <span>View latest slides</span>
-                                    <span className="material-symbols-outlined text-xs">arrow_downward</span>
+                                    <Glyph name="arrow-down" className="text-xs" />
                                   </button>
                                 </div>
                               )
@@ -1038,7 +1030,7 @@ export default function Chat({
                               <div className="mt-3.5">
                                 <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-xs text-[#888A90] backdrop-blur-md">
                                   <div className="flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-sm text-[#F28C28]">history</span>
+                                    <Glyph name="history" className="text-sm text-[#F28C28]" />
                                     <span>
                                       Version {m.version.number} <span className="text-[#6b6d73]">· the deck as it was here</span>
                                     </span>
@@ -1050,7 +1042,7 @@ export default function Chat({
                                     className="text-xs text-[#F28C28] hover:text-[#DFA36D] transition-colors cursor-pointer flex items-center gap-1 font-medium"
                                   >
                                     <span>{open ? 'Hide' : 'View this version'}</span>
-                                    <span className="material-symbols-outlined text-xs">{open ? 'expand_less' : 'expand_more'}</span>
+                                    <Glyph name={open ? 'collapse' : 'expand'} className="text-xs" />
                                   </button>
                                 </div>
                                 {open && (
@@ -1128,7 +1120,7 @@ export default function Chat({
             {user && pendingConfirmation && (
               <div className="mb-2.5 flex items-center justify-between rounded-2xl border border-[#F28C28]/35 bg-[#17191E]/95 backdrop-blur-xl px-4 py-2 text-xs shadow-xl">
                 <div className="flex items-center gap-2 truncate pr-2">
-                  <span className="material-symbols-outlined text-[#F28C28] text-sm">mark_chat_unread</span>
+                  <Glyph name="chat" className="text-[#F28C28] text-sm" />
                   <span className="text-[#888A90]">Ready to send:</span>
                   <strong className="text-[#F4E6D3] font-medium truncate">"{pendingConfirmation}"</strong>
                 </div>
@@ -1222,7 +1214,7 @@ export default function Chat({
                 onClick={() => setCitation(null)}
                 className="rounded-lg p-1.5 text-[#888A90] hover:text-[#F4E6D3]"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <Glyph name="close" className="text-lg" />
               </button>
             </div>
             <div className="rounded-xl bg-[#1E2026] border border-white/[0.08] p-4 text-xs leading-relaxed text-[#C5C0B8] font-mono">

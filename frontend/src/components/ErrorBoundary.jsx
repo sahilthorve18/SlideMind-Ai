@@ -1,3 +1,4 @@
+import Glyph from './Glyph'
 import React from 'react'
 
 /**
@@ -35,7 +36,7 @@ export default class ErrorBoundary extends React.Component {
       return (
         <div className="my-4 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200 backdrop-blur-md">
           <div className="flex items-center gap-2.5 font-semibold text-red-300 mb-1">
-            <span className="material-symbols-outlined text-base">error</span>
+            <Glyph name="alert" className="text-base" />
             <span>Something went wrong in this component</span>
           </div>
           <p className="text-xs font-mono text-red-300/80 mb-3 break-all">
