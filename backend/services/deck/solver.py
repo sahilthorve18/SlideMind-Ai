@@ -24,6 +24,7 @@ class Ctx:
     warnings: list = field(default_factory=list)
     gid: int = 0
     rail_slot: tuple | None = None
+    source_note: str = ""
 
     def add(self, p):
         p.setdefault("g", self.gid)
@@ -618,9 +619,22 @@ def r_stat(c, b, r):
     r_stat_row(c, {"items": [b]}, r)
 
 
+def r_sources(c, b, r):
+    x, y, w, h = r
+    t = c.t
+    items = b["items"]
+    cols = 2 if len(items) > 6 else 1
+    rows = (len(items) + cols - 1) // cols
+    cw, each = (w - 0.4 * (cols - 1)) / cols, min(0.72, h / rows)
+    for i, s in enumerate(items):
+        cx, cy = x + (i // rows) * (cw + 0.4), y + (i % rows) * each
+        fit_text(c, cx, cy, cw, each * 0.52, s["title"], 16, 12, t.title, bold=True, valign="b")
+        fit_text(c, cx, cy + each * 0.52, cw, each * 0.42, s["url"], 12, 9, t.muted)
+
+
 RENDER = {"headline": r_headline, "stat": r_stat, "stat_row": r_stat_row, "steps": r_steps, "diagram": r_diagram, "timeline": r_timeline,
           "comparison_table": r_table, "matrix_2x2": r_matrix, "chart": r_chart, "cards": r_cards, "callout": r_callout, "quote": r_quote,
-          "image": r_image, "bullets": r_bullets}
+          "image": r_image, "bullets": r_bullets, "sources": r_sources}
 
 
 # ---------------------------------------------------------------- arrangement
@@ -723,7 +737,10 @@ def _ornament(c, kind, x, y, align="l"):
 def _footer(c, light=False):
     t = c.t
     col = t.muted
-    text(c, 0.75, H - 0.5, 8, 0.3, c.deck_title, 12, col)
+    if c.source_note:  # the credit takes the deck title's place
+        fit_text(c, 0.75, H - 0.5, 10.2, 0.3, c.source_note, 12, 10, col)
+    else:
+        text(c, 0.75, H - 0.5, 8, 0.3, c.deck_title, 12, col)
     text(c, W - 1.75, H - 0.5, 1.0, 0.3, f"{c.idx + 1} / {c.total}", 12, col, align="r")
 
 
@@ -1180,7 +1197,7 @@ def _section_slide(c, spec, img=None):
 def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
     """spec: {title, tagline?, kicker?, kind: title|section|content, blocks[], image?}"""
     t = resolve_theme(theme_name)
-    c = Ctx(t=t, idx=idx, total=total, deck_title=deck_title)
+    c = Ctx(t=t, idx=idx, total=total, deck_title=deck_title, source_note=str(spec.get("source_note") or ""))
     kind = spec.get("kind") or "content"
     img = spec.get("image")
     if kind == "title":

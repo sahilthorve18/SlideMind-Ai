@@ -113,6 +113,11 @@ def build_contact_sheet(items: List[Dict[str, Any]]) -> bytes:
     return out.getvalue()
 
 
+def _is_sources_slide(slide) -> bool:
+    blocks = ((getattr(slide, "content", None) or {}).get("spec") or {}).get("blocks") or []
+    return any(isinstance(b, dict) and b.get("type") == "sources" for b in blocks)
+
+
 def _critique_error() -> dict:
     return {"score": None, "passed": None, "status": "error", "problems": [], "fix_instruction": ""}
 
@@ -185,6 +190,8 @@ def run_render_and_critique_repair(
 
         slides_by_pos = {s.position: s for s in presentation.slides}
         titles = {n: s.title for n, s in slides_by_pos.items()}
+        # the list of sources is reference text, not a design to judge or rewrite
+        images = [i for i in images if not _is_sources_slide(slides_by_pos.get(i["slide_number"]))]
 
         critique_results: List[Dict[str, Any]] = []
         for start in range(0, len(images), SLIDES_PER_SHEET):
