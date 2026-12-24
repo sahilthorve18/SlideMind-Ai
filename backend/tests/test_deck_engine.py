@@ -311,6 +311,8 @@ def test_critique_repair_sheet_scoring_and_validator_guard(app, scripted, monkey
         def mock_critique(image_bytes, slide_title, topic):
             if "one tracked path" in slide_title.lower():
                 return {"score": 88, "passed": True, "status": "ok", "problems": [], "fix_instruction": ""}
+            if "three roles coordinate" in slide_title.lower():
+                return {"score": rescored[0], "passed": True, "status": "ok", "problems": [], "fix_instruction": ""}
             if "responsibilities" in slide_title.lower():
                 return {
                     "score": 68,
@@ -322,7 +324,7 @@ def test_critique_repair_sheet_scoring_and_validator_guard(app, scripted, monkey
             # Simulate transient error on remaining slides -> must NOT fake score=85/passed
             return {"score": None, "passed": None, "status": "error", "problems": [], "fix_instruction": ""}
 
-        sheets = []
+        sheets, rescored = [], [60]
 
         def mock_sheet(items, titles, topic):
             sheets.append([i["slide_number"] for i in items])
@@ -371,6 +373,12 @@ def test_critique_repair_sheet_scoring_and_validator_guard(app, scripted, monkey
             }]
         }
         monkeypatch.setattr(gemini, "generate_json", lambda *a, **k: good_spec)
+        # a valid repair that does not look better is undone
+        assert visual_quality_checker.run_render_and_critique_repair(p, TOPIC, max_repairs=2) == []
+        assert next(s for s in p.slides if s.position == 3).title == original_s3_title
+        assert p.settings["visual_critique"]["repaired_slides"] == []
+
+        rescored[0] = 90
         repairs_ok = visual_quality_checker.run_render_and_critique_repair(p, TOPIC, max_repairs=2)
         assert len(repairs_ok) == 1
         s3_after = next(s for s in p.slides if s.position == 3)

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from . import fit as F
 from .blocks import SMALL, WIDE, normalize_blocks
+from .icons import all_icons
 from .tokens import Theme, _mix, font_kind, resolve_theme
 
 W, H = 13.333, 7.5
@@ -44,11 +45,11 @@ def line(c, x1, y1, x2, y2, color, lw=1.5, arrow=False, dash=False):
     c.add({"k": "line", "x1": x1, "y1": y1, "x2": x2, "y2": y2, "color": color, "lw": lw, "arrow": arrow, "dash": dash})
 
 
-def text(c, x, y, w, h, s, size, color, bold=False, italic=False, align="l", valign="t", font=None, upper=False):
+def text(c, x, y, w, h, s, size, color, bold=False, italic=False, align="l", valign="t", font=None, upper=False, role=""):
     if not s:
         return
     c.add({"k": "text", "x": x, "y": y, "w": w, "h": h, "text": s.upper() if upper else s, "size": size, "color": color, "bold": bold,
-           "italic": italic, "align": align, "valign": valign, "font": font or c.t.font_body})
+           "italic": italic, "align": align, "valign": valign, "font": font or c.t.font_body, **({"role": role} if role else {})})
 
 
 def fit_text(c, x, y, w, h, s, max_size, min_size, color, bold=False, italic=False, align="l", valign="t", font=None,
@@ -71,8 +72,15 @@ def fit_text(c, x, y, w, h, s, max_size, min_size, color, bold=False, italic=Fal
         lines = F.wrap(display_s, w, size, bold, serif)
     used = F.height_in(len(lines), size)
     box_h = min(h, used + 0.04) if valign == "t" else h
-    text(c, x, y, w, box_h, display_s, size, color, bold, italic, align, valign, font, upper=False)
+    text(c, x, y, w, box_h, display_s, size, color, bold, italic, align, valign, font, upper=False, role="title" if role == "slide_title" else "")
     return used
+
+
+def icon(c, x, y, size, name, color, lw=2.0):
+    """A line icon; `d` is its path on a 24x24 grid."""
+    d = all_icons().get(name)
+    if d:
+        c.add({"k": "icon", "x": x, "y": y, "w": size, "h": size, "d": d, "color": color, "lw": lw, "name": name})
 
 
 def card(c, x, y, w, h, style=None, tint=False):
@@ -124,6 +132,9 @@ def r_stat_row(c, b, r):
     t = c.t
     items = b["items"]
     n = len(items)
+    if n == 1 and h >= 2.4 and w >= 4.2:
+        r_stat(c, items[0], r)
+        return
     gap = 0.3 * t.comp.gap
     cw = (w - gap * (n - 1)) / n
     if cw < 2.6:  # narrow area: one stat per row, the number large on top and its label beneath
@@ -147,8 +158,9 @@ def r_stat_row(c, b, r):
                 ny = ly + max(used, 0.26) + 0.03
                 fit_text(c, x + pad, ny, iw, max(ry + rh - 0.08 - ny, 0.22), it["note"], 14, 12, mc)
         return
-    ch = min(h, 3.4)
-    y0 = y + (h - ch) / 2
+    noted = any(it.get("note") for it in items)
+    ch = min(h, 3.3 if noted else 2.6)
+    y0 = y + (h - ch) * 0.3
     pad = 0.22
     iw = cw - 2 * pad
     vh = min(1.3, ch * 0.44)
@@ -178,12 +190,13 @@ def r_steps(c, b, r):
     gap = 0.3 * t.comp.gap
     cw = (w - gap * (cols - 1)) / cols
     rh = h / rows
-    shift = max(0.0, (h - 3.2) * 0.35) if rows == 1 else 0.0
+    shift = max(0.0, (h - 3.2) * 0.25) if rows == 1 else 0.0
     for i, it in enumerate(items):
         col, row = i % cols, i // cols
         cx, cy = x + col * (cw + gap), y + row * rh + shift
         compact = rh < 2.8          # a short band (steps above a stat row): smaller marker, one-line titles
-        d = 0.46 if compact else 0.62
+        tall = rh >= 3.6 and cw >= 2.6
+        d = 0.46 if compact else (0.8 if tall else 0.62)
         outline = t.comp.number_style == "outline"
         if col < cols - 1 and i < n - 1:
             line(c, cx + d + 0.1, cy + d / 2, cx + cw + gap - 0.05, cy + d / 2, t.border if not t.dark else t.muted, 1.5)
@@ -193,14 +206,14 @@ def r_steps(c, b, r):
              t.accent if outline else t.on_accent, True, align="c", valign="m")
         if t.comp.number_style == "plain":
             ellipse(c, cx, cy, d, d, fill=None, line=t.accent, lw=1.5)
-        t_max = 20 if compact else 22
+        t_max = 20 if compact else (28 if tall else 22)
         one = _one_line_size(it["title"], cw - 0.1, t_max, 15 if compact else 17, t.title_serif)
         if F.text_width_in(it["title"], one, True, t.title_serif) <= (cw - 0.1) * 0.9:
             t_max = one             # a title that fits on one line slightly smaller leaves the body its room
         used = fit_text(c, cx, cy + d + 0.12, cw - 0.1, 0.95, it["title"], t_max, min(18, t_max), t.title, True, font=t.font_title)
         if it.get("body"):
             top = cy + d + (0.16 if compact else 0.2) + max(used, 0.3 if compact else 0.35)
-            fit_text(c, cx, top, cw - 0.1, rh - (top - cy) - 0.1, it["body"], 16 if compact else 20, 14, t.body)
+            fit_text(c, cx, top, cw - 0.1, rh - (top - cy) - 0.1, it["body"], 16 if compact else (22 if tall else 20), 14, t.body)
 
 
 def _layers(nodes, edges):
@@ -317,6 +330,8 @@ def r_diagram(c, b, r):
             lw_ = F.text_width_in(e["label"], 12) + 0.2
             rect(c, label_at[0] - lw_ / 2, label_at[1] - 0.3, lw_, 0.24, fill=t.bg, radius=0.04)
             text(c, label_at[0] - lw_ / 2, label_at[1] - 0.3, lw_, 0.24, e["label"], 12, t.muted, bold=True, align="c", valign="m")
+    pad_ = 0.18 if few and nh > 1.4 else 0.1
+    shared = min(_one_line_size(n["label"], nw - 2 * pad_, 24 if few else 20, 13, t.title_serif) for n in nodes) if has_detail else None
     for i, n in enumerate(nodes):
         bx, by, bw, bh = box[n["id"]]
         tc, mc, pad = card(c, bx, by, bw, bh, style="filled" if t.comp.card_style in ("underline",) else None)
@@ -328,8 +343,17 @@ def r_diagram(c, b, r):
         lab_h = bh - 2 * p if not n["detail"] else min(0.7, bh * 0.5)
         p = 0.18 if few and bh > 1.4 else 0.1
         lab_max = 24 if few else 20
-        if n["detail"]:   # keep the label on one line so the detail under it keeps its room
-            lab_max = _one_line_size(n["label"], bw - 2 * p, lab_max, 15, t.title_serif)
+        if shared:
+            lab_max = shared
+        if n["detail"]:   # label and detail are centred in the box as one unit
+            lh_ = F.height_in(1, lab_max)
+            deepest = 0.0   # the longest detail decides, so all labels stay on one line across the row
+            for m in nodes:
+                if m["detail"]:
+                    ds, dl, _ = F.fit(m["detail"], bw - 2 * p, max(bh - 2 * p - lh_ - 0.08, 0.3), 19 if few else 16, 14, False, t.font_body)
+                    deepest = max(deepest, F.height_in(len(dl), ds))
+            by += max(0.0, (bh - 2 * p - lh_ - 0.08 - deepest) / 2)
+            bh = box[n["id"]][1] + box[n["id"]][3] - by
         used = fit_text(c, bx + p, by + p, bw - 2 * p, lab_h, n["label"], lab_max, min(18, lab_max), tc, True, align="c",
                         valign="m" if not n["detail"] else "t", font=t.font_title)
         if n["detail"]:
@@ -515,7 +539,9 @@ def r_cards(c, b, r):
 
     # Baseline pass (16pt–18pt body); if cards use <60% of content height, enlarge body by up to +4pt (max 22pt) and center vertically
     plans = _measure_cards(18.0)
-    natural_h = max(p[3] + 2 * pad + 0.16 for p in plans)
+    with_icons = all(it.get("icon") for it in items)
+    icon_h = 0.72 if with_icons and max_chh - max(p[3] for p in plans) - 2 * pad > 0.9 else 0.0
+    natural_h = max(p[3] + 2 * pad + 0.16 for p in plans) + icon_h
     chh = min(max_chh, max(natural_h, min(max_chh, 1.65)))
     group_h = chh * rows + gap * (rows - 1)
     is_sparse = group_h < 0.60 * h
@@ -523,19 +549,24 @@ def r_cards(c, b, r):
         base_b = min((p[1] for p in plans), default=18.0)
         boosted_cap = min(22.0, max(16.0, base_b + 4.0))
         plans = _measure_cards(boosted_cap)
-        natural_h = max(p[3] + 2 * pad + 0.16 for p in plans)
-        chh = min(max_chh, max(natural_h, min(max_chh, 1.65)))
+        natural_h = max(p[3] + 2 * pad + 0.16 for p in plans) + icon_h
+        chh = min(max_chh, max(natural_h + 0.5, 0.62 * h / rows))
         group_h = chh * rows + gap * (rows - 1)
 
-    oy = y + max(0.0, (h - group_h) / 2) if (is_sparse or group_h < h) else y
+    oy = y + max(0.0, (h - group_h) * 0.3)
     for i, it in enumerate(items):
         cx, cy = x + (i % cols) * (cw + gap), oy + (i // cols) * (chh + gap)
         tc, mc, pad = card(c, cx, cy, cw, chh)
         _, b_fit_sz, _, content_h = plans[i]
         # Center content vertically inside card when leftover vertical space exists
-        leftover = max(0.0, chh - 2 * pad - content_h)
-        top_y = cy + pad + leftover * 0.45
-        badge = it.get("tag") or f"{i + 1:02d}"
+        leftover = max(0.0, chh - 2 * pad - content_h - icon_h)
+        top_y = cy + pad + (0.1 if leftover > 0.3 else 0.0)  # all cards start on one line, whatever their length
+        if icon_h:
+            icon(c, cx + pad, top_y, 0.56, it["icon"], t.accent if t.comp.card_style != "accent" else t.on_accent)
+            top_y += icon_h
+        badge = it.get("tag") or ("" if icon_h else f"{i + 1:02d}")
+        if not badge:
+            top_y -= 0.3
         text(c, cx + pad, top_y, cw - 2 * pad, 0.26, badge, 12, t.accent if t.comp.card_style != "accent" else t.on_accent, True, upper=True)
         t_avail = max(chh - (top_y - cy) - pad - (0.55 if it["body"] else 0.30), 0.40)
         used = fit_text(c, cx + pad, top_y + 0.30, cw - 2 * pad, min(1.25, t_avail), it["title"], 24, 18, tc, True, font=t.font_title)
@@ -561,7 +592,7 @@ def r_callout(c, b, r):
 def r_quote(c, b, r):
     x, y, w, h = r
     t = c.t
-    text(c, x, y - 0.1, 1.0, 1.2, "“", 88, t.accent, True, font="Georgia")
+    text(c, x, y - 0.1, 1.0, 1.2, "“", 88, t.accent, True, font=t.font_title)
     by_h = 0.4 if b.get("by") else 0
     fit_text(c, x + 1.0, y, w - 1.0, h - by_h, b["text"], 30, 20, t.title, False, True, font=t.font_title, valign="m")
     if b.get("by"):
@@ -569,15 +600,20 @@ def r_quote(c, b, r):
 
 
 def r_bullets(c, b, r):
+    """Rows separated by hairlines, all in one size; the marker sits level with the middle of its text."""
     x, y, w, h = r
     t = c.t
     items = b["items"]
     n = len(items)
-    each = h / n
+    each = min(h / n, 1.35)
+    iw = w - 0.45
+    size = min(F.fit(s, iw, each - 0.2, 26, 16, False, t.font_body)[0] for s in items)
     for i, s in enumerate(items):
         yy = y + i * each
-        rect(c, x, yy + 0.16, 0.14, 0.14, fill=t.accent, radius=0 if t.radius < 0.05 else 0.07)
-        fit_text(c, x + 0.4, yy, w - 0.4, each - 0.05, s, 24, 18, t.title, valign="m")
+        if i:
+            line(c, x, yy, x + w, yy, t.border, 0.75)
+        rect(c, x, yy + each / 2 - 0.07, 0.14, 0.14, fill=t.accent, radius=0 if t.radius < 0.05 else 0.07)
+        fit_text(c, x + 0.45, yy + 0.1, iw, each - 0.2, s, size, min(size, 16), t.title, valign="m")
 
 
 def _is_masked_img(src) -> bool:
@@ -616,7 +652,34 @@ def r_image(c, b, r, style=None):
 
 
 def r_stat(c, b, r):
-    r_stat_row(c, {"items": [b]}, r)
+    """One number that matters: as large as the space allows, on the slide itself, with its meaning beside or under it."""
+    x, y, w, h = r
+    t = c.t
+    if h < 2.4 or w < 4.2:
+        r_stat_row(c, {"items": [b]}, r)
+        return
+    beside = w >= 9.0 and F.text_width_in(b["value"], 110, True, t.font_title) <= w * 0.6
+    vw = w * 0.6 if beside else w
+    vh = min(h, 2.6) if beside else h * 0.52
+    size = _one_line_size(b["value"], vw, 150, 40, t.title_serif, vh)
+    vw = min(vw, F.text_width_in(b["value"], size, True, t.font_title) + 0.15)
+    top = y + (h - vh) * 0.38 if beside else y + h * 0.04
+    text(c, x, top, vw, vh, b["value"], size, t.accent, True, font=t.font_title, valign="m")
+    if beside:
+        lx = x + vw + 0.45
+        rect(c, lx, top + vh * 0.2, 0.06, vh * 0.6, fill=t.accent2)
+        lx, lw = lx + 0.35, w - vw - 0.8
+        used = F.height_in(len(F.fit(b["label"], lw, vh * 0.55, 30, 18, True, t.font_body)[1]), F.fit(b["label"], lw, vh * 0.55, 30, 18, True, t.font_body)[0])
+        nh = vh * 0.4 if b.get("note") else 0
+        ly = top + max(0.0, (vh - used - (0.12 + min(nh, 0.7) if nh else 0)) / 2)
+        got = fit_text(c, lx, ly, lw, vh * 0.55, b["label"], 30, 18, t.title, True)
+        if nh:
+            fit_text(c, lx, ly + got + 0.12, lw, nh, b["note"], 20, 14, t.muted)
+        return
+    ly = top + vh + 0.1
+    got = fit_text(c, x, ly, w, h * 0.22, b["label"], 30, 18, t.title, True)
+    if b.get("note"):
+        fit_text(c, x, ly + got + 0.1, w, max(y + h - ly - got - 0.1, 0.3), b["note"], 20, 14, t.muted)
 
 
 def r_sources(c, b, r):
@@ -632,33 +695,66 @@ def r_sources(c, b, r):
         fit_text(c, cx, cy + each * 0.52, cw, each * 0.42, s["url"], 12, 9, t.muted)
 
 
-RENDER = {"headline": r_headline, "stat": r_stat, "stat_row": r_stat_row, "steps": r_steps, "diagram": r_diagram, "timeline": r_timeline,
+def r_before_after(c, b, r):
+    """Two panels: the old state quiet, the new one in the theme's accent, with an arrow between them."""
+    x, y, w, h = r
+    t = c.t
+    stacked = w < 6.4
+    gap = 0.7 if not stacked else 0.45
+    pw, ph = ((w - gap) / 2, min(h, 4.4)) if not stacked else (w, (h - gap) / 2)
+    y += 0 if stacked else (h - ph) * 0.3
+    size = 22
+    for k in ("before", "after"):
+        room = ph - 1.35 if not stacked else ph - 0.95
+        for p in b[k]["points"]:
+            size = min(size, F.fit(p, pw - 0.95, room / len(b[k]["points"]) - 0.1, 22, 13, False, t.font_body)[0])
+    for i, k in enumerate(("before", "after")):
+        px, py = (x + i * (pw + gap), y) if not stacked else (x, y + i * (ph + gap))
+        new = k == "after"
+        rect(c, px, py, pw, ph, fill=t.accent if new else t.card, line=None if new else t.border, lw=0.75, radius=t.radius)
+        tc = t.on_accent if new else t.title
+        pad = 0.3
+        fit_text(c, px + pad, py + pad * 0.8, pw - 2 * pad, 0.6, b[k]["title"], 28 if not stacked else 22, 16, tc, True, font=t.font_title, valign="m")
+        top = py + (1.1 if not stacked else 0.85)
+        rows = b[k]["points"]
+        each = min((py + ph - top - 0.2) / len(rows), 0.95)
+        for j, p in enumerate(rows):
+            yy = top + j * each
+            icon(c, px + pad, yy + each / 2 - 0.14, 0.28, "check" if new else "x", tc if new else t.muted, 2.25)
+            fit_text(c, px + pad + 0.42, yy + 0.04, pw - 2 * pad - 0.42, each - 0.08, p, size, min(size, 12), tc if new else t.body, valign="m")
+    if stacked:
+        icon(c, x + w / 2 - 0.18, y + ph + gap / 2 - 0.18, 0.36, "arrow-down", t.accent, 2.5)
+    else:
+        icon(c, x + pw + gap / 2 - 0.22, y + ph / 2 - 0.22, 0.44, "arrow-right", t.accent, 2.5)
+
+
+RENDER = {"before_after": r_before_after, "headline": r_headline, "stat": r_stat, "stat_row": r_stat_row, "steps": r_steps, "diagram": r_diagram, "timeline": r_timeline,
           "comparison_table": r_table, "matrix_2x2": r_matrix, "chart": r_chart, "cards": r_cards, "callout": r_callout, "quote": r_quote,
           "image": r_image, "bullets": r_bullets, "sources": r_sources}
 
 
 # ---------------------------------------------------------------- arrangement
-def _need_height(b, w):
+def _need_height(b, w, font=None):
     t = b["type"]
     if t == "callout":
-        s, lines, _ = F.fit(b["text"], w - 0.65, 3, 26, 20, True)
+        s, lines, _ = F.fit(b["text"], w - 0.65, 3, 26, 20, True, font)
         return F.height_in(len(lines), s) + (0.34 if b.get("label") else 0) + 0.5
     if t == "quote":
-        s, lines, _ = F.fit(b["text"], w - 1.0, 3, 30, 20, False)
+        s, lines, _ = F.fit(b["text"], w - 1.0, 3, 30, 20, False, font)
         return F.height_in(len(lines), s) + 0.5 + (0.4 if b.get("by") else 0)
     if t == "headline":
-        s, lines, _ = F.fit(b["text"], w, 3, 40, 28, True)
+        s, lines, _ = F.fit(b["text"], w, 3, 40, 28, True, font)
         return F.height_in(len(lines), s) + (0.7 if b.get("sub") else 0.35)
     return 1.0
 
 
-def _place(blocks, rect_, gap, mirror=False):
+def _place(blocks, rect_, gap, mirror=False, font=None):
     x, y, w, h = rect_
     n = len(blocks)
     if n == 1:
         b0 = blocks[0]
         if b0["type"] in ("callout", "quote"):
-            bh = min(h, max(_need_height(b0, w) + 0.7, 2.2))
+            bh = min(h, max(_need_height(b0, w, font) + 0.7, 2.2))
             return [(b0, (x, y + (h - bh) * 0.4, w, bh))]
         return [(b0, rect_)]
     small = [b for b in blocks if b["type"] in SMALL]
@@ -666,21 +762,21 @@ def _place(blocks, rect_, gap, mirror=False):
     if len(small) == 1 and len(rest) == 1 and rest[0]["type"] in ("chart", "matrix_2x2") and w >= 9.0:
         # A chart with one takeaway: chart takes the height, the takeaway sits beside it (never a thin strip above)
         sw = w * 0.34
-        sh = min(max(_need_height(small[0], sw) + 0.25, 1.6), h)
+        sh = min(max(_need_height(small[0], sw, font) + 0.25, 1.6), h)
         chart_rect = (x, y, w - sw - gap, h) if not mirror else (x + sw + gap, y, w - sw - gap, h)
         small_rect = (x + w - sw, y + (h - sh) / 2, sw, sh) if not mirror else (x, y + (h - sh) / 2, sw, sh)
         return [(rest[0], chart_rect), (small[0], small_rect)]
     if small and rest:
-        sh = min(max(_need_height(b, w) for b in small), h * 0.45)
+        sh = min(max(_need_height(b, w, font) for b in small), h * 0.45)
         out = []
         if mirror:  # small block below instead of above, for compositional variety
-            out += _place(rest, (x, y, w, h - sh - gap), gap, mirror)
+            out += _place(rest, (x, y, w, h - sh - gap), gap, mirror, font=font)
             out += [(small[0], (x, y + h - sh, w, sh))]
             if len(small) > 1:
-                out += _place(small[1:], (x, y + h - sh, w, sh), gap)
+                out += _place(small[1:], (x, y + h - sh, w, sh), gap, font=font)
         else:
             out += [(small[0], (x, y, w, sh))]
-            out += _place(rest, (x, y + sh + gap, w, h - sh - gap), gap, mirror)
+            out += _place(rest, (x, y + sh + gap, w, h - sh - gap), gap, mirror, font=font)
         return out
     if n == 2:
         a, b = blocks
@@ -709,7 +805,7 @@ def _place(blocks, rect_, gap, mirror=False):
         if any(b["type"] in WIDE for b in blocks):
             first = blocks[0]
             top_h = h * 0.5
-            return [(first, (x, y, w, top_h - gap / 2))] + _place(blocks[1:], (x, y + top_h + gap / 2, w, h - top_h - gap / 2), gap)
+            return [(first, (x, y, w, top_h - gap / 2))] + _place(blocks[1:], (x, y + top_h + gap / 2, w, h - top_h - gap / 2), gap, font=font)
         cw = (w - 2 * gap) / 3
         return [(b, (x + i * (cw + gap), y, cw, h)) for i, b in enumerate(blocks)]
     cw, ch = (w - gap) / 2, (h - gap) / 2
@@ -762,7 +858,7 @@ def _frame(c, title, tagline, kicker, side_bleed=None, rail_img=False):
         # with a photo to place under it, the title is held to a height that leaves the photo a usable slot
         t_room = max(1.8, 4.4 - t_top) if not rail_img else max(1.8, min(4.4 - t_top, H - 1.0 - 1.9 - 0.6 - t_top))
         used = fit_text(c, m, t_top, rw, t_room, title, min(t.comp.title_max, 38), 28 if not rail_img else 24, t.title, True,
-                        font=t.font_title)
+                        font=t.font_title, role="slide_title")
         yy = t_top + used + 0.25
         if t.comp.ornament == "rule":
             rect(c, m, yy, 1.0, 0.07, fill=t.accent)
@@ -781,7 +877,7 @@ def _frame(c, title, tagline, kicker, side_bleed=None, rail_img=False):
             rect(c, 0, bh, W, 0.06, fill=t.accent2)
         kw = 2.6 if kicker else 0.0
         title_w = W - 2 * m - (kw + 0.3 if kicker else 0.0)
-        fit_text(c, m, 0.2, title_w, bh - 0.4, title, min(t.comp.title_max, 38), 28, band_col, True, font=t.font_title, valign="m")
+        fit_text(c, m, 0.2, title_w, bh - 0.4, title, min(t.comp.title_max, 38), 28, band_col, True, font=t.font_title, valign="m", role="slide_title")
         if kicker:
             fit_text(c, W - m - kw, 0.25, kw, bh - 0.5, kicker, 12, 10, band_col, True, align="r", upper=t.comp.uppercase_kicker)
         _footer(c)
@@ -796,6 +892,8 @@ def _frame(c, title, tagline, kicker, side_bleed=None, rail_img=False):
         if bflip:
             tx = biw + 0.5
 
+    if t.comp.ornament in ("dots", "corner") and not side_bleed and place != "center":
+        tw -= 1.5  # the ornament sits in the top right corner
     al = "c" if place == "center" and not side_bleed else "l"
     _ornament(c, t.comp.ornament if t.comp.ornament != "rule" else "none", tx, 0.55)
     ky = 0.48
@@ -807,7 +905,7 @@ def _frame(c, title, tagline, kicker, side_bleed=None, rail_img=False):
     else:
         title_y = 0.85
     # beside a full-height photo the title column is narrow: let it run to a third line instead of cutting it off
-    used = fit_text(c, tx, title_y, tw, 1.7 if side_bleed else 1.1, title, t.comp.title_max, 32, t.title, True, align=al, font=t.font_title)
+    used = fit_text(c, tx, title_y, tw, 1.75 if side_bleed else 1.22, title, min(t.comp.title_max, 36), 28, t.title, True, align=al, font=t.font_title, role="slide_title")
     yy = title_y + used + 0.08
     if t.comp.ornament == "rule":
         rect(c, tx if al == "l" else (W - 1.2) / 2, yy + 0.06, 1.2, 0.07, fill=t.accent)
@@ -953,7 +1051,7 @@ def _title_slide(c, spec, img):
         tw = 7.1 if img else 10.8
         if kicker:
             fit_text(c, 0.9, 1.05, tw, 0.38, kicker, 12, 10, t.accent, True, upper=True)
-        fit_text(c, 0.9, 1.55, tw, 2.85, title, max(t.comp.title_max, 50), 36, t.title, True, font=t.font_title, valign="m")
+        fit_text(c, 0.9, 1.55, tw, 2.85, title, max(t.comp.title_max, 50), 36, t.title, True, font=t.font_title, valign="m", role="slide_title")
         rect(c, 0.9, 4.62, 0.85, 0.08, fill=t.accent)
         rect(c, 1.80, 4.62, 0.55, 0.08, fill=t.accent2)
         if tag:
@@ -968,7 +1066,7 @@ def _title_slide(c, spec, img):
             rect(c, 0, 0, split_x, H, fill=t.accent)
             if kicker:
                 fit_text(c, 0.85, 1.15, split_x - 1.5, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
-            fit_text(c, 0.85, 1.65, split_x - 1.4, 3.05, title, max(t.comp.title_max, 50), 34, t.on_accent, True, font=t.font_title, valign="m")
+            fit_text(c, 0.85, 1.65, split_x - 1.4, 3.05, title, max(t.comp.title_max, 50), 34, t.on_accent, True, font=t.font_title, valign="m", role="slide_title")
             rect(c, 0.85, 4.85, 1.1, 0.07, fill=t.accent2)
             if tag:
                 fit_text(c, 0.85, 5.15, split_x - 1.4, 1.45, tag, 20, 16, t.on_accent)
@@ -981,7 +1079,7 @@ def _title_slide(c, spec, img):
             tw = W - 2.3
             if kicker:
                 fit_text(c, 0.95, 1.15, tw, 0.40, kicker, 12, 10, t.accent2, True, upper=False)
-            fit_text(c, 0.95, 1.65, tw, 2.95, title, max(t.comp.title_max, 54), 34, t.on_accent, True, font=t.font_title, valign="m")
+            fit_text(c, 0.95, 1.65, tw, 2.95, title, max(t.comp.title_max, 54), 34, t.on_accent, True, font=t.font_title, valign="m", role="slide_title")
             rect(c, 0.95, 4.78, 1.4, 0.08, fill=t.accent2)
             if tag:
                 fit_text(c, 0.95, 5.08, tw - 0.4, 1.35, tag, 22, 16, t.on_accent)
@@ -1005,7 +1103,7 @@ def _title_slide(c, spec, img):
         x0, ww = (1.2, W - 2.4) if al == "c" else (0.9, 8.6)
         if kicker:
             fit_text(c, x0, 1.85, ww, 0.42, kicker, 12, 10, t.accent if not light else "FFFFFF", True, align=al, upper=True)
-        used = fit_text(c, x0, 2.4, ww, 2.4, title, max(t.comp.title_max, 54), 40, tcol, True, align=al, font=t.font_title, valign="m")
+        used = fit_text(c, x0, 2.4, ww, 2.4, title, max(t.comp.title_max, 54), 40, tcol, True, align=al, font=t.font_title, valign="m", role="slide_title")
         rect(c, x0 if al == "l" else (W - 1.4) / 2, 4.95, 1.4, 0.08, fill=t.accent)
         if tag:
             fit_text(c, x0, 5.2, ww, 1.2, tag, 24, 18, mcol, align=al)
@@ -1014,7 +1112,7 @@ def _title_slide(c, spec, img):
         rect(c, 0, 0, 0.2, H, fill=t.accent)
         if kicker:
             fit_text(c, 1.0, 1.4, 6.8, 0.4, kicker, 12, 10, t.accent, True, upper=True)
-        fit_text(c, 1.0, 1.9, 6.8, 3.0, title, max(t.comp.title_max, 50), 40, tcol, True, font=t.font_title, valign="m")
+        fit_text(c, 1.0, 1.9, 6.8, 3.0, title, max(t.comp.title_max, 50), 40, tcol, True, font=t.font_title, valign="m", role="slide_title")
         if tag:
             fit_text(c, 1.0, 5.1, 6.4, 1.4, tag, 22, 18, mcol)
         _hero_panel(c, img, (8.3, 0.0, W - 8.3, H))
@@ -1026,7 +1124,7 @@ def _title_slide(c, spec, img):
             fit_text(c, 0.6, 0.7, pw - 1.0, 0.6, kicker, 12, 10, t.on_accent, True, upper=True)
         text(c, 0.6, H - 1.3, pw - 1, 0.6, f"{c.total} slides", 14, t.on_accent)
         tw = W - pw - (5.2 if img else 1.6)
-        fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 28, tcol, True, font=t.font_title, valign="m")
+        fit_text(c, pw + 0.8, 1.6, tw, 3.0, title, max(t.comp.title_max, 48), 28, tcol, True, font=t.font_title, valign="m", role="slide_title")
         if tag:
             fit_text(c, pw + 0.8, 4.9, tw, 1.5, tag, 22, 18, mcol)
         if img:
@@ -1035,7 +1133,7 @@ def _title_slide(c, spec, img):
     # top: big title, framed hero at right
     if kicker:
         fit_text(c, 0.9, 0.85, 7.0, 0.38, kicker, 12, 10, t.accent, True, upper=True)
-    fit_text(c, 0.9, 1.3, 6.3, 3.0, title, max(t.comp.title_max, 50), 36, tcol, True, font=t.font_title, valign="m")
+    fit_text(c, 0.9, 1.3, 6.3, 3.0, title, max(t.comp.title_max, 50), 36, tcol, True, font=t.font_title, valign="m", role="slide_title")
     rect(c, 0.9, 4.5, 1.2, 0.08, fill=t.accent)
     if tag:
         fit_text(c, 0.9, 4.85, 6.2, 1.6, tag, 22, 18, mcol)
@@ -1052,8 +1150,9 @@ def _hero_panel(c, img, r, framed=False):
         return
     # No relevant photo: a purely geometric composition from the theme's own colours (not a fake image)
     rect(c, x, y, w, h, fill=t.accent, radius=t.radius if framed else 0)
-    ellipse(c, x + w * 0.15, y + h * 0.12, w * 0.9, w * 0.9, fill=t.accent2, alpha=0.55)
-    ellipse(c, x - w * 0.2, y + h * 0.55, w * 0.8, w * 0.8, fill=t.bg, alpha=0.25)
+    d = min(w, h)
+    ellipse(c, x + w - d * 0.86, y + h * 0.1, d * 0.8, d * 0.8, fill=t.accent2, alpha=0.55)
+    ellipse(c, x + d * 0.06, y + h - d * 0.56, d * 0.5, d * 0.5, fill=t.bg, alpha=0.25)
     rect(c, x + w * 0.1, y + h * 0.86, w * 0.5, 0.07, fill=t.on_accent)
 
 
@@ -1072,7 +1171,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.95, 3.30, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
         title_y = 3.80 if small_kicker else 3.45
-        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title, role="slide_title")
         if spec.get("tagline"):
             tag_y = max(5.70, title_y + used + 0.22)
             if H - 0.5 - tag_y > 0.35:
@@ -1088,7 +1187,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.9, 3.30, tw, 0.38, small_kicker, 12, 10, t.accent2, True, upper=True)
         title_y = 3.82
-        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title, role="slide_title")
         if spec.get("tagline"):
             tag_y = max(5.75, title_y + used + 0.20)
             if H - 0.5 - tag_y > 0.35:
@@ -1106,7 +1205,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.9, 3.30, tw, 0.38, small_kicker, 12, 10, t.accent2, True, upper=True)
         title_y = 3.82
-        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.on_accent, True, font=t.font_title)
+        used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, t.on_accent, True, font=t.font_title, role="slide_title")
         if spec.get("tagline"):
             tag_y = max(5.75, title_y + used + 0.20)
             if H - 0.5 - tag_y > 0.35:
@@ -1131,7 +1230,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.95, 3.30, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
         title_y = 3.80 if small_kicker else 3.45
-        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title, role="slide_title")
         if spec.get("tagline"):
             tag_y = max(5.70, title_y + used + 0.22)
             if H - 0.5 - tag_y > 0.35:
@@ -1148,7 +1247,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.95, 3.15, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
         title_y = 3.65 if small_kicker else 3.35
-        used = fit_text(c, 0.95, title_y, tw, 1.80, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        used = fit_text(c, 0.95, title_y, tw, 1.80, spec["title"], 48, 32, t.title, True, font=t.font_title, role="slide_title")
         line(c, 0.95, min(H - 0.85, title_y + used + 0.25), W - 0.95, min(H - 0.85, title_y + used + 0.25), t.border, lw=1.0)
         if spec.get("tagline"):
             tag_y = max(5.75, title_y + used + 0.38)
@@ -1169,7 +1268,7 @@ def _section_slide(c, spec, img=None):
         if small_kicker:
             fit_text(c, 0.95, 3.35, tw, 0.36, small_kicker, 12, 10, t.accent, True, upper=True)
         title_y = 3.82 if small_kicker else 3.48
-        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title)
+        used = fit_text(c, 0.95, title_y, tw, 1.75, spec["title"], 48, 32, t.title, True, font=t.font_title, role="slide_title")
         if spec.get("tagline"):
             tag_y = max(5.72, title_y + used + 0.22)
             if H - 0.5 - tag_y > 0.35:
@@ -1185,13 +1284,40 @@ def _section_slide(c, spec, img=None):
     if small_kicker:
         fit_text(c, 0.9, 3.35, tw, 0.38, small_kicker, 12, 10, kcol, True, upper=True)
     title_y = 3.85
-    used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, col, True, font=t.font_title)
+    used = fit_text(c, 0.9, title_y, tw, 1.75, spec["title"], 48, 32, col, True, font=t.font_title, role="slide_title")
     if spec.get("tagline"):
         tag_y = max(5.75, title_y + used + 0.20)
         if H - 0.5 - tag_y > 0.35:
             fit_text(c, 0.9, tag_y, tw, H - 0.5 - tag_y, spec["tagline"], 22, 16, col)
     if img:
         _hero_panel(c, img, (W - 4.3, 0.9, 3.4, H - 1.8), framed=True)
+
+
+def _is_photo_statement(spec, img) -> bool:
+    blocks = normalize_blocks(spec.get("blocks"))
+    return bool(img) and not _is_masked_img(img) and len(blocks) == 1 and blocks[0]["type"] in SMALL
+
+
+def _photo_statement(c, spec, img, block):
+    """A full-slide photo with one sentence on it. The photo is darkened, so white text reads on any picture."""
+    t = c.t
+    c.gid = 0
+    _add_image(c, img, 0, 0, W, H)
+    rect(c, 0, 0, W, H, fill="0B0B0F", alpha=0.56)
+    tw = 10.6
+    if spec.get("kicker"):
+        fit_text(c, 0.9, 3.05, tw, 0.35, spec["kicker"], 13, 11, "FFFFFF", True, upper=t.comp.uppercase_kicker)
+    rect(c, 0.9, 3.48, 1.2, 0.07, fill=t.accent)
+    used = fit_text(c, 0.9, 3.7, tw, 1.7, spec.get("title", ""), 46, 28, "FFFFFF", True, font=t.font_title, role="slide_title")
+    c.gid = 1
+    top = 3.7 + used + 0.18
+    by = block.get("by") or ""
+    fit_text(c, 0.9, top, tw, max(6.75 - top - (0.35 if by else 0), 0.5), block["text"], 24, 16, "F2F2F5", italic=block["type"] == "quote")
+    if by:
+        text(c, 0.9, 6.45, tw, 0.32, "— " + by, 14, "D8D8DE")
+    c.gid = 0
+    fit_text(c, 0.75, H - 0.5, 10.2, 0.3, c.source_note or c.deck_title, 12, 10, "D8D8DE")
+    text(c, W - 1.75, H - 0.5, 1.0, 0.3, f"{c.idx + 1} / {c.total}", 12, "D8D8DE", align="r")
 
 
 def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
@@ -1204,6 +1330,8 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
         _title_slide(c, spec, img)
     elif kind == "section":
         _section_slide(c, spec, img)
+    elif _is_photo_statement(spec, img):
+        _photo_statement(c, spec, img, normalize_blocks(spec.get("blocks"))[0])
     else:
         blocks = normalize_blocks(spec.get("blocks"))
         flip = t.comp.mirror and idx % 2 == 1
@@ -1253,8 +1381,10 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
                     x += iw + 0.4
                     w -= iw + 0.4
         gap = 0.35 * t.comp.gap
-        for i, (b, rr) in enumerate(_place(blocks, (x, y, w, h), gap, flip)):
+        for i, (b, rr) in enumerate(_place(blocks, (x, y, w, h), gap, flip, t.font_title)):
             c.gid = i + 1
             RENDER[b["type"]](c, b, rr)
     return {"w": W, "h": H, "bg": t.bg, "items": c.items, "transition": t.comp.transition, "entrance": t.comp.entrance,
-            "warnings": c.warnings, "theme": t.id, "notes": spec.get("notes", ""), "kind": kind}
+            "warnings": c.warnings, "theme": t.id, "title": spec.get("title", ""),
+            "tokens": {"bg": t.bg, "card": t.card, "title": t.title, "body": t.body, "muted": t.muted, "accent": t.accent, "accent2": t.accent2,
+                       "border": t.border, "font_title": t.font_title, "font_body": t.font_body}, "notes": spec.get("notes", ""), "kind": kind}
