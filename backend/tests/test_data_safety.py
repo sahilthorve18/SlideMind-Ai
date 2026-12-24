@@ -115,3 +115,77 @@ def test_copy_database_between_postgres_servers_keeps_vectors_and_files():
         assert db.session.get(StoredFile, "u/k").data == b"\x00\xff"
         db.session.remove()
         db.engine.dispose()
+
+
+def _fill(url):
+    """One row of each awkward kind: dates, files, JSON, empty values and vectors."""
+    from models import EMBED_DIM, Document, DocumentChunk
+    u = User(email="b@example.com")
+    db.session.add(u)
+    db.session.flush()
+    p = Presentation(user_id=u.id, title="Käse 蜂", settings={"facts": [1]})
+    d = Document(user_id=u.id, filename="a.txt", file_type="txt", size_bytes=1, content_hash="h", status="indexed")
+    db.session.add_all([p, d])
+    db.session.flush()
+    db.session.add_all([Slide(presentation_id=p.id, position=i, title=f"S{i}", content={"n": i}) for i in range(450)])
+    db.session.add(DocumentChunk(document_id=d.id, user_id=u.id, chunk_index=0, text="t", embedding=[0.5] * EMBED_DIM))
+    storage._save_in_database("u/k", b"\x00\xff", "image/png")
+    db.session.commit()
+    return u.created_at
+
+
+def _backup_round_trip(src, dst, tmp_path):
+    from models import EMBED_DIM, DocumentChunk
+    from scripts import backup
+    quiet, path = (lambda *_: None), tmp_path / "x" / "b.jsonl.gz"
+    with _app(src).app_context():
+        made = _fill(src)
+        saved = backup.save(src, path, out=quiet)
+        db.session.remove()
+        db.engine.dispose()
+    assert saved["slides"] == 450 and [f.name for f in path.parent.iterdir()] == ["b.jsonl.gz"]
+    with _app(dst).app_context():
+        assert backup.restore(path, dst, out=quiet) == saved
+        u, p = User.query.one(), Presentation.query.one()
+        assert u.created_at.replace(tzinfo=None) == made.replace(tzinfo=None) and u.session_version is None
+        assert p.title == "Käse 蜂" and p.settings == {"facts": [1]} and len(p.slides) == 450
+        assert [float(x) for x in DocumentChunk.query.one().embedding] == [0.5] * EMBED_DIM
+        assert db.session.get(StoredFile, "u/k").data == b"\x00\xff"
+        db.session.remove()
+        with pytest.raises(SystemExit, match="already has rows"):
+            backup.restore(path, dst, out=quiet)
+        db.engine.dispose()
+    return path
+
+
+def test_backup_and_restore(tmp_path):
+    from scripts import backup
+    path = _backup_round_trip(*(f"sqlite:///{(tmp_path / n).as_posix()}" for n in ("a.db", "b.db")), tmp_path)
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        lines = f.readlines()
+    for name, kept in (("cut.gz", lines[:-1]), ("gap.gz", lines[:5] + lines[6:])):
+        with gzip.open(tmp_path / name, "wt", encoding="utf-8") as f:
+            f.writelines(kept)
+        with pytest.raises(RuntimeError, match="incomplete"):
+            backup.restore(tmp_path / name, f"sqlite:///{(tmp_path / 'c.db').as_posix()}", out=lambda *_: None)
+
+
+@pytest.mark.skipif(not os.getenv("TEST_POSTGRES_URL"), reason="needs a PostgreSQL server (set in CI)")
+def test_backup_restore_and_sign_in_codes_on_postgres(tmp_path):
+    import sqlalchemy as sa
+    from services import login_codes
+    base = os.environ["TEST_POSTGRES_URL"]
+    with sa.create_engine(base, isolation_level="AUTOCOMMIT").connect() as c:
+        for n in ("bk_src", "bk_dst"):
+            c.execute(sa.text(f"DROP DATABASE IF EXISTS {n} WITH (FORCE)"))
+            c.execute(sa.text(f"CREATE DATABASE {n}"))
+    urls = [base.rsplit("/", 1)[0] + "/" + n for n in ("bk_src", "bk_dst")]
+    _backup_round_trip(*urls, tmp_path)
+    with _app(urls[1], SECRET_KEY="s").app_context():
+        code = login_codes.create("a@example.com")
+        with pytest.raises(login_codes.TooManyCodes):
+            login_codes.create("a@example.com")
+        assert not login_codes.check("a@example.com", "x") and login_codes.check("a@example.com", code)
+        assert not login_codes.check("a@example.com", code)
+        db.session.remove()
+        db.engine.dispose()

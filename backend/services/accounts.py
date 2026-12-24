@@ -1,7 +1,7 @@
 """Account rules shared by every way of signing in."""
 from database import db
-from models import (BackgroundJob, BrandTemplate, Conversation, Document, LoginCode, Presentation, StoredFile, User,
-                    VisualAsset)
+from models import (BackgroundJob, BrandTemplate, Conversation, Document, DocumentChunk, LoginCode, Presentation, StoredFile,
+                    ToolExecutionLog, User, VisualAsset)
 from services import google_auth, jobs, storage
 
 
@@ -34,7 +34,7 @@ def move_guest_work(guest: User, owner: User) -> None:
         else:
             d.user_id = owner.id
     db.session.flush()
-    for model in (Presentation, Conversation, BrandTemplate, BackgroundJob, VisualAsset):
+    for model in (Presentation, Conversation, BrandTemplate, BackgroundJob, VisualAsset, DocumentChunk, ToolExecutionLog):
         model.query.filter_by(user_id=guest.id).update({"user_id": owner.id}, synchronize_session=False)
     db.session.expire_all()
     User.query.filter_by(id=guest.id).delete(synchronize_session=False)
@@ -51,6 +51,7 @@ def delete(user: User) -> None:
     # files are saved under "<user id>/", which also catches any whose record is already gone
     StoredFile.query.filter(StoredFile.storage_key.startswith(f"{uid}/", autoescape=True)).delete(synchronize_session=False)
     BrandTemplate.query.filter_by(user_id=uid).delete(synchronize_session=False)
+    ToolExecutionLog.query.filter_by(user_id=uid).delete(synchronize_session=False)
     LoginCode.query.filter_by(email=email).delete(synchronize_session=False)
     for model in (Presentation, Conversation, Document, BackgroundJob):
         for row in model.query.filter_by(user_id=uid).all():

@@ -51,6 +51,9 @@ npm run dev                 # http://localhost:5173
 ## Keeping data on free hosting
 - **Files**: Render's free disk is wiped on every restart. `STORAGE_PROVIDER=database` (set in `render.yaml`) keeps uploads in the
   database. For more room, use `s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` of any S3-compatible service.
+- **Backups**: in `backend/`, run `python scripts/backup.py save` and paste the database's external address (it stays hidden). It only reads,
+  checks the row counts, and saves one file in `SlideMind backups` in your home folder. `python scripts/backup.py restore <file>` puts it into an
+  empty database. The file holds user data: keep it private and out of the repository.
 - **Database**: Render's free PostgreSQL expires 30 days after it is created. To move to a free database that does not, such as Neon:
   1. Create an empty PostgreSQL database there and copy its connection string.
   2. Suspend the web service in Render so nothing is written during the copy.
