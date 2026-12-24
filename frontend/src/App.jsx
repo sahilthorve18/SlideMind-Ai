@@ -5,6 +5,7 @@ import FloatingNavigation from './components/FloatingNavigation'
 import DocumentsPanel from './components/DocumentsPanel'
 import SettingsModal from './components/SettingsModal'
 import AuthModal from './components/AuthModal'
+import WakingNotice from './components/WakingNotice'
 import Toasts from './components/Toasts'
 import CommandPalette from './components/CommandPalette'
 import AmbientParticles from './components/AmbientParticles'
@@ -78,7 +79,7 @@ export default function App() {
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0E0F12] text-[#F4E6D3]" role="status">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/15 border-t-[#F28C28]" />
         <p className="mt-4 text-sm text-[#C9C4BB]">Starting SlideMind</p>
-        <p className="mt-1 text-xs text-[#9A9BA1]">The server can take a few seconds to wake up.</p>
+        <p className="mt-1 text-xs text-[#9A9BA1]">If nobody used it for a while, the server needs about a minute to wake up.</p>
       </div>
     )
   }
@@ -193,6 +194,7 @@ export default function App() {
       {authModalOpen && <AuthModal key="auth" onClose={closeAuthModal} />}
       </AnimatePresence>
       <Toasts />
+      <WakingNotice />
       <CommandPalette />
     </>
   )

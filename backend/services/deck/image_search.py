@@ -488,6 +488,13 @@ def retrieve_image_candidates(
 
     keywords = [k for k in (brief.search_keywords or [brief.slide_title]) if k and str(k).strip()]
 
+    def _search(name, provider, query):
+        """Same search within a week: the saved result."""
+        from services import topic_cache
+        rows = topic_cache.remember(name, (query, limit_per_provider),
+                                    lambda: [c.to_dict() for c in provider(query, limit=limit_per_provider)])
+        return [CandidateImage(**r) for r in rows]
+
     def _take(found):
         for c in found:
             if c.image_url and c.image_url not in seen_urls and c.image_url not in already_used:
@@ -499,17 +506,17 @@ def retrieve_image_candidates(
     for query in keywords:
         if len(aggregated) >= target:
             break
-        _take(search_pexels(query, limit=limit_per_provider))
-        _take(search_unsplash(query, limit=limit_per_provider))
+        _take(_search("pexels", search_pexels, query))
+        _take(_search("unsplash", search_unsplash, query))
 
     # 2. Encyclopedic sources (best for named people, places, events, objects)
     for query in keywords:
         if len(aggregated) >= target:
             break
-        _take(search_wikipedia_images(query, limit=limit_per_provider))
+        _take(_search("wikipedia_images", search_wikipedia_images, query))
         if len(aggregated) >= target:
             break
-        _take(search_wikimedia_commons(query, limit=limit_per_provider))
+        _take(_search("wikimedia_commons", search_wikimedia_commons, query))
 
     # Bespoke AI fallback if no candidate found
     if not aggregated and keywords:

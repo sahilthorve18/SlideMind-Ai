@@ -70,6 +70,35 @@ class GeminiRateLimitError(GeminiError):
     def __init__(self, message="The AI service is currently rate-limited. Please wait a moment and try again."):
         super().__init__(message)
         self.code = 429
+        self.daily = False
+
+
+def _is_daily_quota(raw: BaseException | None) -> bool:
+    text = str(raw or "")
+    return "PerDay" in text or "per day" in text.lower()
+
+
+def _hours_to_reset(now=None) -> int:
+    """Free daily quotas start again at midnight Pacific time. Worked out here because Windows has no time zone data."""
+    from datetime import datetime, timedelta, timezone
+    now = now or datetime.now(timezone.utc)
+
+    def sunday(month, nth):
+        first = datetime(now.year, month, 1, tzinfo=timezone.utc)
+        return first + timedelta(days=(6 - first.weekday()) % 7 + 7 * (nth - 1))
+    summer = sunday(3, 2) + timedelta(hours=10) <= now < sunday(11, 1) + timedelta(hours=9)
+    local = now - timedelta(hours=7 if summer else 8)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    return max(1, round((midnight - local).total_seconds() / 3600))
+
+
+def _rate_limit_error(raw: BaseException | None = None) -> "GeminiRateLimitError":
+    if not _is_daily_quota(raw):
+        return GeminiRateLimitError()
+    hours = _hours_to_reset()
+    err = GeminiRateLimitError(f"Today's free AI limit is used up. It resets in about {hours} hour{'s' if hours != 1 else ''}.")
+    err.daily = True
+    return err
 
 
 def _client():
@@ -112,8 +141,7 @@ def _is_busy_error(raw: BaseException) -> bool:
 def _quota_pause_seconds(raw: BaseException) -> float:
     """How long to stop offering a rate-limited model. A spent daily quota will not recover in seconds,
     and retrying it on every call adds a failed round trip to each step of a generation."""
-    text = str(raw or "")
-    if "PerDay" in text or "per day" in text.lower():
+    if _is_daily_quota(raw):
         return 1800.0
     hint = _extract_retry_delay(raw)
     return min(max(hint or 30.0, 20.0), 300.0)
@@ -226,6 +254,9 @@ def _call_with_retry(func, max_retries=2, base_delay=2.0):
             )
             if is_transient:
                 last_error = e
+                if _is_daily_quota(e):  # waiting will not bring it back today
+                    log.warning("Gemini daily quota is spent: %s", str(e)[:200])
+                    raise _rate_limit_error(e) from e
                 if attempt < max_retries:
                     delay = min(base_delay * (2 ** attempt), 15.0)
                     hint = _extract_retry_delay(e)
@@ -233,9 +264,7 @@ def _call_with_retry(func, max_retries=2, base_delay=2.0):
                         if hint > 20.0:
                             # Long quota window: fail over to another model immediately rather than blocking
                             if code == 429 or '429' in err_str or 'quota' in err_str:
-                                raise GeminiRateLimitError(
-                                    "The AI service is currently rate-limited. Please wait a moment and try again."
-                                ) from e
+                                raise _rate_limit_error(e) from e
                             raise GeminiError(SAFE_UNAVAILABLE_MSG) from e
                         delay = min(max(delay, hint), 15.0)
                     log.warning(f"Gemini transient API error {code} (attempt {attempt + 1}/{max_retries + 1}). Retrying in {delay:.1f}s...")
@@ -244,9 +273,7 @@ def _call_with_retry(func, max_retries=2, base_delay=2.0):
                 else:
                     if code == 429 or '429' in err_str or 'quota' in err_str:
                         log.warning("Gemini rate limit error (code=%s): %s", code, e)
-                        raise GeminiRateLimitError(
-                            "The AI service is currently rate-limited. Please wait a moment and try again."
-                        ) from e
+                        raise _rate_limit_error(e) from e
                     log.warning("Gemini transient API error (code=%s): %s", code, e)
                     raise GeminiError(SAFE_UNAVAILABLE_MSG) from e
             else:
@@ -259,9 +286,7 @@ def _call_with_retry(func, max_retries=2, base_delay=2.0):
             raise GeminiError("Could not reach the AI service.") from e
     
     if last_error:
-        raise GeminiRateLimitError(
-            "The AI service is currently rate-limited. Please wait a moment and try again."
-        ) from last_error
+        raise _rate_limit_error(last_error) from last_error
     raise GeminiError("Unexpected error in retry logic.")
 
 
@@ -309,7 +334,8 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
             elif not testing and isinstance(e, GeminiRateLimitError):
                 _MODEL_404_UNTIL[model] = time.monotonic() + _quota_pause_seconds(raw)
             errors_by_model.append((model, raw))
-            if isinstance(e, GeminiRateLimitError) and rate_limit_err is None:
+            # "wait a moment" beats "tomorrow" as long as one model only has its minute limit reached
+            if isinstance(e, GeminiRateLimitError) and (rate_limit_err is None or (rate_limit_err.daily and not e.daily)):
                 rate_limit_err = e
             if first_err is None:
                 first_err = e
@@ -358,6 +384,27 @@ def call_with_model_fallback(call_fn, candidates: list[str] | None = None, calle
     raise GeminiError(SAFE_UNAVAILABLE_MSG)
 
 
+def _with_backup(run, candidates: list[str], caller: str, backup):
+    """Gemini first; the backup provider when every Gemini model failed, or straight away while all of them are out of quota."""
+    from services import groq
+    if not groq.is_configured():
+        return call_with_model_fallback(run, candidates=candidates, caller=caller)
+    now = time.monotonic()
+    if not _is_testing_mode() and all(_MODEL_404_UNTIL.get(m, 0.0) > now for m in candidates):
+        try:
+            return backup()
+        except (groq.GroqError, GeminiError) as e:
+            log.warning("Backup provider failed in %s: %s", caller, e)
+    try:
+        return call_with_model_fallback(run, candidates=candidates, caller=caller)
+    except GeminiError as first:
+        try:
+            return backup()
+        except (groq.GroqError, GeminiError) as e:
+            log.warning("Backup provider failed in %s: %s", caller, e)
+            raise first from None
+
+
 def generate_reply(history: list[dict], sources=None, retrieval_failed: bool = False) -> str:
     """Generate the assistant's next reply for the given conversation history."""
     from google.genai import types
@@ -380,7 +427,11 @@ def generate_reply(history: list[dict], sources=None, retrieval_failed: bool = F
             raise GeminiError("The AI service returned an empty response (it may have been filtered).")
         return text
 
-    return call_with_model_fallback(_run, caller="generate_reply")
+    def _backup() -> str:
+        from services import groq
+        return groq.generate_reply(sys_prompt, history)
+
+    return _with_backup(_run, get_model_candidates(), "generate_reply", _backup)
 
 
 def _guess_image_mime(data: bytes) -> str:
@@ -432,7 +483,10 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
                 raise
             log.warning("Model %s refused the JSON schema, asking without it: %s", cand_model, str(raw)[:300])
             resp = _call_with_retry(lambda: _call(None))
-        text = (getattr(resp, "text", None) or "").strip()
+        return _parse(getattr(resp, "text", None))
+
+    def _parse(raw_text) -> dict:
+        text = (raw_text or "").strip()
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
         data = None
         try:
@@ -455,4 +509,11 @@ def generate_json(prompt: str, system: str | None = None, temperature: float = 0
             raise GeminiError("The AI service returned an unexpected JSON shape.")
         return data
 
-    return call_with_model_fallback(_run, candidates=candidates, caller="generate_json")
+    if images:  # the backup reads text only
+        return call_with_model_fallback(_run, candidates=candidates, caller="generate_json")
+
+    def _backup() -> dict:
+        from services import groq
+        return _parse(groq.generate_json(prompt, system, temperature, schema))
+
+    return _with_backup(_run, candidates, "generate_json", _backup)
