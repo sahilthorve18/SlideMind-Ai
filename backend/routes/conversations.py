@@ -116,6 +116,7 @@ def get_conversation(conv_id):
          "presentation_id": (m.meta or {}).get("presentation_id"),
          "version": (m.meta or {}).get("version"),
          "job_id": (m.meta or {}).get("job_id"),
+         "outline_review": bool((m.meta or {}).get("outline_review")),
          "error": (m.meta or {}).get("error")}
         for m in c.messages
     ]
@@ -235,7 +236,8 @@ def chat():
                 )
 
     if intent_res.intent == INTENT_CREATE_PRESENTATION:
-        topic = intent_res.topic or text
+        from services import language
+        topic = language.without_language(intent_res.topic or text)
         slide_count = intent_res.slide_count or 6
         if getattr(g.user, "is_guest", False):
             limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3)
@@ -261,7 +263,9 @@ def chat():
             "theme": resolved_theme,
             "citation_style": "APA",
             "complexity": "intermediate",
-            "language": "English",
+            "language": language.detect(text),
+            "density": density if density in ("detailed", "balanced", "concise") else "detailed",
+            "review_outline": data.get("review_outline") is True,
             "use_web_research": deep_research,
             "publish": False,
             "document_ids": [d.id for d in docs]
@@ -270,7 +274,8 @@ def chat():
             job = jobs.start_generation(current_app._get_current_object(), g.user.id, params, doc_names, conversation_id=c.id)
         except jobs.JobCapacityExceeded as e:
             return fail("engine_busy", str(e), 503)
-        reply = f"Generating a {slide_count}-slide presentation on **{topic}**..."
+        reply = (f"Planning an outline on **{topic}**. You can change it before the slides are made." if params["review_outline"]
+                 else f"Generating a {slide_count}-slide presentation on **{topic}**...")
         return ok({
             "conversation_id": c.id,
             "job_id": job.id,

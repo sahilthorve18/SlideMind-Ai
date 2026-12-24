@@ -140,6 +140,16 @@ def download_presentation(pid):
                     headers={"Content-Disposition": f'attachment; filename="{name}.{_EXT[fmt]}"'})
 
 
+# One-click changes: what the button says -> what the writer is told
+SLIDE_ACTIONS = {
+    "shorter": "Cut the text on this slide by about half. Keep the strongest point and its figures, use fewer and shorter items, and drop repetition. Keep the same kind of blocks.",
+    "simpler": "Rewrite this slide for someone new to the subject: everyday words, short sentences, no jargon (or explain a term in a few words). Keep every figure and name correct.",
+    "visual": "Show this slide's content instead of describing it: use a diagram, timeline, steps, before_after, chart or one big number, whichever fits the content, with only a few words of text. "
+              "Do not use bullets.",
+    "data": "Bring the figures from the facts onto this slide as a chart (when at least two comparable figures exist) or a stat_row, with one line saying what they mean. Use only figures in the facts.",
+}
+
+
 @bp.post("/presentation/<pid>/slide/<int:pos>/regenerate")
 @require_auth
 def regenerate_slide(pid, pos):
@@ -154,6 +164,15 @@ def regenerate_slide(pid, pos):
     data = request.get_json(silent=True) or {}
     instructions = data.get("instructions", "")
     requested_layout = data.get("layout")
+    slide_action, more_facts = data.get("action"), None
+    if slide_action is not None:
+        if slide_action not in SLIDE_ACTIONS:
+            return fail("invalid_request", f"action must be one of {list(SLIDE_ACTIONS)}.")
+        instructions = SLIDE_ACTIONS[slide_action]
+        if slide_action == "data":
+            more_facts = [f["id"] for f in (p.settings or {}).get("facts") or [] if f.get("number")][:12]
+            if not more_facts:
+                return fail("no_data", "The research for this deck has no figures to add. Attach a document with numbers, or type them in the chat.", 422)
 
     if (target_slide.content or {}).get("layout") == "composed" or isinstance((target_slide.content or {}).get("spec"), dict):
         from services.deck import pipeline
@@ -175,7 +194,7 @@ def regenerate_slide(pid, pos):
                 layout_desc = layout_map.get(requested_layout, requested_layout)
                 prefix = f"Transform this slide into a {layout_desc} layout."
                 req_instructions = f"{prefix} {instructions}".strip() if instructions else prefix
-            done, errs = pipeline.respec_slide(p, target_slide, req_instructions or "Make this slide clearer and more visual.")
+            done, errs = pipeline.respec_slide(p, target_slide, req_instructions or "Make this slide clearer and more visual.", more_facts)
         except gemini.GeminiError as e:
             return fail("ai_unavailable", str(e), 502)
         if not done:
@@ -530,6 +549,33 @@ def presentation_status(job_id=None):
     return ok(jobs.job_dict(jobs.reap_if_stale(job)))
 
 
+@bp.post("/presentation/outline/<job_id>")
+@require_auth
+def build_from_outline(job_id):
+    """The reviewed outline: {deck_title, slides: [{key, message}]}. Starts writing the slides."""
+    data, err = json_body({"slides": list})
+    if err:
+        return err
+    job = BackgroundJob.query.filter_by(id=job_id, user_id=g.user.id).first()
+    if not job:
+        return fail("not_found", "Outline not found.", 404)
+    if job.status != jobs.REVIEW:
+        return fail("not_waiting", "This outline was already used or discarded.", 409)
+    running = jobs.active_job_for(g.user.id)
+    if running:
+        return fail("job_in_progress", "Another request is in progress. Wait for it to finish.", 409, {"job_id": running.id})
+    limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3)
+    if getattr(g.user, "is_guest", False) and Presentation.query.filter_by(user_id=g.user.id).count() >= limit:
+        return fail("guest_limit_reached", f"Guest accounts are limited to {limit} presentations. Sign in with Google to create unlimited presentations.", 403)
+    try:
+        job = jobs.start_from_outline(current_app._get_current_object(), job, data)
+    except ValueError as e:
+        return fail("invalid_outline", str(e))
+    except jobs.JobCapacityExceeded as e:
+        return fail("engine_busy", str(e), 503)
+    return ok(jobs.job_dict(job), 202)
+
+
 @bp.post("/presentation/cancel")
 @bp.post("/presentation/jobs/<job_id>/cancel")
 @require_auth
@@ -602,7 +648,7 @@ def presentation_status_stream():
                     # Send SSE heartbeat comment every ~10s to keep proxy connections alive
                     yield ": keepalive\n\n"
 
-                if j_dict["status"] in ("done", "failed", "cancelled"):
+                if j_dict["status"] in ("done", "failed", "cancelled", jobs.REVIEW):
                     break
             except Exception as exc:
                 logging.getLogger(__name__).warning("SSE status stream error for job %s: %s", job_id, exc)

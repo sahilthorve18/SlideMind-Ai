@@ -28,6 +28,11 @@ export default function ChatInput({
   const [localResearch, setLocalResearch] = useState(true)
   const deepResearch = research ?? localResearch
   const setDeepResearch = onResearchChange ?? setLocalResearch
+  const [reviewOutline, setReviewOutlineState] = useState(() => localStorage.getItem('sm_review_outline') === '1')
+  const setReviewOutline = (on) => {
+    setReviewOutlineState(on)
+    localStorage.setItem('sm_review_outline', on ? '1' : '0')
+  }
   const [density, setDensity] = useState('detailed') // 'detailed' | 'balanced' | 'concise'
   const [showStyleMenu, setShowStyleMenu] = useState(false)
   const [showDensityMenu, setShowDensityMenu] = useState(false)
@@ -105,6 +110,7 @@ export default function ChatInput({
       style: currentStyle,
       deepResearch,
       density,
+      reviewOutline,
     }
     onSend(text.trim(), options)
     setText('')
@@ -225,6 +231,19 @@ export default function ChatInput({
                       </motion.span>
                     )}
                   </AnimatePresence>
+                </button>
+              </Tooltip>
+
+              <Tooltip label={reviewOutline ? 'You will check the outline before slides are made' : 'Check the outline before slides are made'}>
+                <button
+                  type="button"
+                  aria-pressed={reviewOutline}
+                  aria-label="Check the outline first"
+                  onClick={() => setReviewOutline(!reviewOutline)}
+                  className="composer-ctl"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
+                  <span className={reviewOutline ? '' : 'hidden'}>Outline</span>
                 </button>
               </Tooltip>
 

@@ -48,6 +48,7 @@ export const api = {
           ...(extra?.style ? { style: extra.style } : {}),
           ...(extra?.deepResearch !== undefined ? { deep_research: extra.deepResearch } : {}),
           ...(extra?.density ? { density: extra.density } : {}),
+          ...(extra?.reviewOutline ? { review_outline: true } : {}),
         },
         extra?.signal ? { signal: extra.signal } : {}
       )
@@ -56,6 +57,7 @@ export const api = {
   presentation: (id) => unwrap(client.get(`/api/presentation/${id}`)),
   createPresentation: (body) => unwrap(client.post('/api/presentation/create', body)),
   jobStatus: (jobId) => unwrap(client.get('/api/presentation/status', { params: { job_id: jobId } })),
+  buildFromOutline: (jobId, outline) => unwrap(client.post(`/api/presentation/outline/${jobId}`, outline)),
   cancelJob: (jobId) => unwrap(client.post('/api/presentation/cancel', { job_id: jobId })),
   publishPresentation: (id) => unwrap(client.post(`/api/presentation/${id}/publish`)),
   setTheme: (id, theme) => unwrap(client.post(`/api/presentation/${id}/theme`, { theme })),
