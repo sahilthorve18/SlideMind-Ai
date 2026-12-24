@@ -100,6 +100,21 @@ def _clean_html_text(raw_html: Optional[str]) -> str:
     return html.unescape(text).strip()
 
 
+_wikimedia_turn = threading.Lock()
+
+
+def _wikimedia_get(url: str, params: dict, headers: dict):
+    """Wikimedia drops connections that arrive in bursts: searches take turns, and a dropped one is tried once more."""
+    for attempt in range(2):
+        try:
+            with _wikimedia_turn:
+                return requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
+        except requests.ConnectionError:
+            if attempt:
+                raise
+            time.sleep(0.8)
+
+
 def search_wikipedia_images(query: str, limit: int = 4) -> List[CandidateImage]:
     """Retrieves encyclopedic photography from Wikipedia REST API with CC/Public Domain licensing."""
     clean_query = query.strip()
@@ -111,7 +126,7 @@ def search_wikipedia_images(query: str, limit: int = 4) -> List[CandidateImage]:
     headers = {"User-Agent": USER_AGENT}
 
     try:
-        resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
+        resp = _wikimedia_get(url, params, headers)
         if resp.status_code != 200:
             return []
         data = resp.json()
@@ -192,7 +207,7 @@ def search_wikimedia_commons(query: str, limit: int = 6) -> List[CandidateImage]
     try:
         data = {}
         for attempt in range(2):
-            resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
+            resp = _wikimedia_get(url, params, headers)
             if resp.status_code != 200:
                 log.warning("Wikimedia Commons search HTTP %s for '%s'", resp.status_code, clean_query)
                 return []
