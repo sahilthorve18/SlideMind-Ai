@@ -37,6 +37,7 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
     if (options.style) sessionStorage.setItem('initialStyle', options.style)
     sessionStorage.setItem('initialDeepResearch', options.deepResearch === false ? '0' : '1')
     if (options.density) sessionStorage.setItem('initialDensity', options.density)
+    sessionStorage.setItem('initialOutline', options.reviewOutline ? '1' : '0')
     if (onStartWithPrompt) onStartWithPrompt(text)
     else onNavigate?.('chat')
   }

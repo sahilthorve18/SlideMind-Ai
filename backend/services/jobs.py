@@ -23,6 +23,7 @@ KIND = "generate_presentation"
 KIND_EDIT = "edit_presentation"
 KINDS = (KIND, KIND_EDIT)
 ACTIVE = ("queued", "running")
+REVIEW = "review"  # the outline is ready and waits for the user; no worker is running
 STALE_SECONDS = 600
 JOB_MAX_STEPS = 25
 MAX_CONCURRENT_JOBS = 2
@@ -64,7 +65,7 @@ _RUNNING_JOB_IDS: set[str] = set()
 
 
 def cancel_job(job: BackgroundJob) -> BackgroundJob:
-    if job.status in ACTIVE:
+    if job.status in (*ACTIVE, REVIEW):
         job.status = "cancelled"
         job.error = "Cancelled by user."
         db.session.commit()
@@ -209,6 +210,51 @@ def start_generation(app, user_id: str, params: dict, doc_names: list[str], conv
     return job
 
 
+def start_from_outline(app, job: BackgroundJob, edits: dict) -> BackgroundJob:
+    """The user approved (and maybe changed) the outline: write the slides. Raises ValueError for an unusable outline."""
+    from services.deck import outline
+    payload = dict(job.payload or {})
+    plan = dict(payload["plan"])
+    plan["story"], typed = outline.apply(plan["story"], plan["facts"], edits)
+    payload["plan"] = plan
+    payload["params"] = {**payload["params"], "slide_count": len(plan["story"]["slides"]), "outline_text": typed}
+    reserved = _reserve_worker_slot(app, job.id)
+    try:
+        # only one of two quick clicks may start the work
+        won = BackgroundJob.query.filter_by(id=job.id, status=REVIEW).update({"status": "queued", "updated_at": _now()}, synchronize_session=False)
+        if won:
+            db.session.refresh(job)
+            job.payload, job.result = payload, None
+        db.session.commit()
+        if won and not app.config.get("JOBS_INLINE"):
+            threading.Thread(target=_run, args=(app, job.id), daemon=True, name=f"gen-{job.id[:8]}").start()
+            reserved = False  # the worker gives the slot back
+    finally:
+        if reserved:
+            with _RUNNING_JOBS_LOCK:
+                _RUNNING_JOB_IDS.discard(job.id)
+    if won and app.config.get("JOBS_INLINE"):
+        _run(app, job.id)
+        db.session.refresh(job)
+    return job
+
+
+def _wait_for_review(job_id: str, plan: dict) -> None:
+    from services.deck import outline
+    db.session.expire_all()
+    job = db.session.get(BackgroundJob, job_id)
+    if not job or job.status == "cancelled":
+        raise JobCancelled("Cancelled by user.")
+    job.payload = {**(job.payload or {}), "plan": plan}
+    job.result = {"outline": outline.public(plan["story"])}
+    job.status, job.progress = REVIEW, 45
+    conv_id = (job.payload or {}).get("conversation_id")
+    if conv_id and db.session.get(Conversation, conv_id):
+        db.session.add(Message(conversation_id=conv_id, role="assistant", content="Here is the outline. Change anything you like, then build the slides.",
+                               meta={"job_id": job_id, "outline_review": True}))
+    db.session.commit()
+
+
 def start_edit(
     app,
     user_id: str,
@@ -298,8 +344,15 @@ def _record(job_id: str, tool: str, status: str):
         raise JobCancelled("Cancelled by user.")
     stage, label = STAGES.get(tool, (job.progress, tool.replace("_", " ")))
     payload = dict(job.payload or {})
-    payload["log"] = [*payload.get("log", []), {"t": _now().isoformat(timespec="seconds"), "tool": tool,
-                                                  "label": label, "status": status}]
+    entry = {"t": _now().isoformat(timespec="seconds"), "tool": tool, "label": label, "status": status}
+    steps = list(payload.get("log", []))
+    # a step that started, or failed and then worked another way, is one line that changes, not several lines
+    open_at = next((i for i, e in enumerate(steps) if e.get("tool") == tool and (e["status"] in ("running", "repair") or (e["status"] == "error" and status != "error"))), None)
+    if open_at is not None:
+        steps[open_at] = entry
+    elif not (status in ("running", "repair") and any(e.get("tool") == tool and e["status"] == "success" for e in steps)):
+        steps.append(entry)
+    payload["log"] = steps
     job.payload = payload
     if status == "success":
         job.progress = min(max(job.progress, stage), 99)
@@ -331,9 +384,10 @@ def _run(app, job_id: str):
             try:
                 if job.status == "cancelled":
                     raise JobCancelled("Cancelled by user.")
-                job.status, job.progress = "running", 5
+                plan = job.payload.get("plan")
+                job.status, job.progress = "running", max(job.progress or 0, 5)
                 db.session.commit()
-                params, doc_names = job.payload["params"], job.payload.get("doc_names", [])
+                params = job.payload["params"]
                 user = db.session.get(User, job.user_id)
                 ctx = ToolContext(user_id=job.user_id, google_connected=google_auth.is_connected(user))
                 ctx.on_call = lambda name, status: _record(job_id, name, status)
@@ -344,7 +398,13 @@ def _run(app, job_id: str):
 
                 from services.deck import pipeline
                 progress = lambda name, status: _record(job_id, name, status)  # noqa: E731
-                p, deck_warnings = pipeline.generate_deck(ctx, params, progress)
+                if params.get("review_outline") and not plan:
+                    return _wait_for_review(job_id, pipeline.plan_deck(ctx, params, progress))
+                if plan:
+                    ctx.citations = list(plan.get("citations") or [])
+                    p, deck_warnings = pipeline.build_deck(ctx, params, plan, progress)
+                else:
+                    p, deck_warnings = pipeline.generate_deck(ctx, params, progress)
                 pid = p.id
                 raise_if_cancelled(job_id)
                 reply = "Created '%s' with %d slides." % (p.title, len(p.slides))

@@ -641,7 +641,8 @@ export const getDesignSystemById = (id) => {
     monochrome_monument: 'linear_dark',
   }
   const mappedId = aliases[id]
-  return DESIGN_SYSTEMS.find((ds) => ds.id === mappedId) || DESIGN_SYSTEMS[0]
+  // same default as the backend, which draws unknown styles as Swiss
+  return DESIGN_SYSTEMS.find((ds) => ds.id === (mappedId || 'swiss_bauhaus')) || DESIGN_SYSTEMS[0]
 }
 
 export const DENSITY_MODES = [

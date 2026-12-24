@@ -19,6 +19,13 @@ import { api } from '../services/api'
 import { getDesignSystemById } from '../services/designSystems'
 import { useApp } from '../context/AppContext'
 
+const SLIDE_ACTIONS = [
+  { id: 'shorter', label: 'Shorter' },
+  { id: 'simpler', label: 'Simpler' },
+  { id: 'visual', label: 'More visual' },
+  { id: 'data', label: 'Add data' },
+]
+
 export default function ChatDeckPreview({
   presentationId,
   onOpenPresent,
@@ -90,6 +97,21 @@ export default function ChatDeckPreview({
     setPickedVid(null)
     setHistoryOpen(false)
   }, [presentationsVersion])
+
+  const [acting, setActing] = useState(null)
+  const runAction = async (action) => {
+    const position = currentSlide.position
+    setActing(action.id)
+    try {
+      await api.regenerateSlide(presentationId, position, { action: action.id })
+      toast?.(`Slide ${position} updated. The version before is in History.`, 'success')
+      notifyPresentationsUpdated?.()
+    } catch (err) {
+      toast?.(err.message || 'The slide could not be changed.', 'error')
+    } finally {
+      setActing(null)
+    }
+  }
 
   const toggleHistory = () => {
     const next = !historyOpen
@@ -318,6 +340,12 @@ export default function ChatDeckPreview({
             first={idx === 0}
           />
         </motion.div>
+        {acting && (
+          <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 bg-black/55 text-sm font-medium text-white backdrop-blur-[2px]">
+            <Loader2 size={16} className="animate-spin" />
+            <span>Rewriting this slide</span>
+          </div>
+        )}
 
         {/* Hover Slide Nav Buttons */}
         <button
@@ -410,43 +438,20 @@ export default function ChatDeckPreview({
           viewingOld ? 'hidden' : 'flex'
         }`}
       >
-        <span className="shrink-0 text-xs text-[#9A9BA1]">Try next</span>
+        <span className="shrink-0 text-xs text-[#9A9BA1]">Slide {idx + 1}</span>
 
-        <button
-          onClick={() =>
-            onQuickPrompt?.(`Make slide ${idx + 1} ("${currentSlide?.title}") more visual with dynamic cards or stats.`)
-          }
-          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
-        >
-          <span>Make slide {idx + 1} more visual</span>
-        </button>
-
-        <button
-          onClick={() =>
-            onQuickPrompt?.(`Add an interactive data metric chart to slide ${idx + 1} ("${currentSlide?.title}").`)
-          }
-          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
-        >
-          <span>Add metric chart</span>
-        </button>
-
-        <button
-          onClick={() =>
-            onQuickPrompt?.(`Insert a 2x2 competitive positioning matrix slide comparing key competitors.`)
-          }
-          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
-        >
-          <span>Add competitor matrix</span>
-        </button>
-
-        <button
-          onClick={() =>
-            onQuickPrompt?.(`Add a quarterly milestone roadmap slide showing execution horizon for next 12 months.`)
-          }
-          className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
-        >
-          <span>Add milestone roadmap</span>
-        </button>
+        {(currentSlide?.content?.spec?.blocks?.some((b) => b.type === 'sources') ? [] : SLIDE_ACTIONS).map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            disabled={Boolean(acting)}
+            onClick={() => runAction(a)}
+            className="liquid-glass-pill flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 disabled:cursor-wait disabled:opacity-50"
+          >
+            {acting === a.id && <Loader2 size={12} className="animate-spin" />}
+            <span>{a.label}</span>
+          </button>
+        ))}
 
         <button
           onClick={() =>
@@ -454,7 +459,7 @@ export default function ChatDeckPreview({
           }
           className="liquid-glass-pill shrink-0 cursor-pointer rounded-full px-3 py-1"
         >
-          <span>Write speaker notes</span>
+          <span>Write notes</span>
         </button>
       </div>
 
