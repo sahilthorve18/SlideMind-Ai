@@ -1,7 +1,8 @@
 """Persistent Object Storage & Secure Asset Access Service for SlideMind AI.
 
 Supports:
-1. Configurable storage backends: 'local' (persistent disk volume), 's3' (AWS S3), 'gcs' (Google Cloud Storage).
+1. Configurable storage backends: 'local' (persistent disk volume), 'database' (rows in the app's own database),
+   's3' (AWS S3 or any S3-compatible service through S3_ENDPOINT_URL), 'gcs' (Google Cloud Storage).
 2. Prevents ephemeral filesystem data loss on platforms like Render.
 3. Cryptographically signed HMAC-SHA256 URLs for private user asset rendering in Google Slides, PPTX, and web preview.
 """
@@ -224,7 +225,37 @@ def get_storage_provider() -> str:
         return "s3"
     elif provider in ("gcs", "google_cloud"):
         return "gcs"
+    elif provider in ("database", "db"):
+        return "database"
     return "local"
+
+
+def _s3():
+    """(client, bucket). S3_ENDPOINT_URL points it at any S3-compatible service instead of AWS."""
+    import boto3
+    from botocore.config import Config
+
+    endpoint = _get_config_val("S3_ENDPOINT_URL") or None
+    client = boto3.client(
+        "s3",
+        region_name=_get_config_val("S3_REGION", "us-east-1"),
+        endpoint_url=endpoint,
+        aws_access_key_id=_get_config_val("S3_ACCESS_KEY_ID") or None,
+        aws_secret_access_key=_get_config_val("S3_SECRET_ACCESS_KEY") or None,
+        # other services usually serve buckets as a path and reject AWS's newer default checksums
+        config=Config(s3={"addressing_style": "path"}, request_checksum_calculation="when_required",
+                      response_checksum_validation="when_required") if endpoint else None,
+    )
+    return client, _get_config_val("S3_BUCKET")
+
+
+def _save_in_database(storage_key: str, data: bytes, content_type: str) -> None:
+    """Joins the caller's transaction, so the file and the row that refers to it are saved together."""
+    from database import db
+    from models import StoredFile
+
+    db.session.merge(StoredFile(storage_key=storage_key, data=data, content_type=content_type[:64]))
+    db.session.flush()
 
 
 def get_local_storage_dir() -> str:
@@ -260,11 +291,7 @@ def save_asset_file(
 
     if provider == "s3":
         try:
-            import boto3
-
-            bucket = _get_config_val("S3_BUCKET")
-            region = _get_config_val("S3_REGION", "us-east-1")
-            s3 = boto3.client("s3", region_name=region)
+            s3, bucket = _s3()
             s3.put_object(
                 Bucket=bucket,
                 Key=storage_key,
@@ -273,8 +300,8 @@ def save_asset_file(
             )
             return storage_key, "s3"
         except Exception as e:
-            log.warning("S3 upload failed (%s). Falling back to persistent local storage.", e)
-            provider = "local"
+            log.error("S3 upload failed (%s). Keeping the file in the database instead.", e)
+            provider = "database"
 
     if provider == "gcs":
         try:
@@ -287,8 +314,12 @@ def save_asset_file(
             blob.upload_from_string(data, content_type=content_type)
             return storage_key, "gcs"
         except Exception as e:
-            log.warning("GCS upload failed (%s). Falling back to persistent local storage.", e)
-            provider = "local"
+            log.error("GCS upload failed (%s). Keeping the file in the database instead.", e)
+            provider = "database"
+
+    if provider == "database":
+        _save_in_database(storage_key, data, content_type)
+        return storage_key, "database"
 
     # Default: Local persistent filesystem with directory traversal guard
     full_path = _safe_local_path(storage_key)
@@ -310,13 +341,18 @@ def _safe_local_path(storage_key: str) -> str:
 
 def read_asset_file(storage_key: str, provider: str = "local") -> bytes:
     """Reads file bytes from the specified storage provider."""
+    if provider == "database":
+        from database import db
+        from models import StoredFile
+
+        row = db.session.get(StoredFile, storage_key)
+        if row is None:
+            raise FileNotFoundError(f"Storage asset not found: {storage_key}")
+        return row.data
+
     if provider == "s3":
         try:
-            import boto3
-
-            bucket = _get_config_val("S3_BUCKET")
-            region = _get_config_val("S3_REGION", "us-east-1")
-            s3 = boto3.client("s3", region_name=region)
+            s3, bucket = _s3()
             resp = s3.get_object(Bucket=bucket, Key=storage_key)
             return resp["Body"].read()
         except Exception as e:
@@ -345,12 +381,16 @@ def read_asset_file(storage_key: str, provider: str = "local") -> bytes:
 def delete_asset_file(storage_key: str, provider: str = "local") -> bool:
     """Deletes an asset from storage."""
     try:
-        if provider == "s3":
-            import boto3
+        if provider == "database":
+            from database import db
+            from models import StoredFile
 
-            bucket = _get_config_val("S3_BUCKET")
-            region = _get_config_val("S3_REGION", "us-east-1")
-            s3 = boto3.client("s3", region_name=region)
+            row = db.session.get(StoredFile, storage_key)
+            if row is not None:
+                db.session.delete(row)
+            return True
+        if provider == "s3":
+            s3, bucket = _s3()
             s3.delete_object(Bucket=bucket, Key=storage_key)
             return True
         elif provider == "gcs":
