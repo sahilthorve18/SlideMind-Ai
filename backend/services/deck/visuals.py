@@ -6,6 +6,7 @@ import logging
 import os
 
 from services import gemini
+from services.safe_image import open_image
 
 log = logging.getLogger(__name__)
 MIN_SCORE = int(os.getenv("IMAGE_MIN_RELEVANCE", "65"))
@@ -15,7 +16,6 @@ MIN_THUMB_SIDE = 220    # px; smaller pictures look soft on a slide
 
 def _thumb_jpeg(url: str, fallback_url: str | None = None) -> bytes | None:
     """Small JPEG of a candidate for the judge. Tries the thumbnail first, then the full image."""
-    from PIL import Image
 
     from services import storage
     for u in dict.fromkeys(x for x in (url, fallback_url) if x):
@@ -23,7 +23,7 @@ def _thumb_jpeg(url: str, fallback_url: str | None = None) -> bytes | None:
             data = storage.get_or_cache_remote_image(u, timeout=8)
             if not data or len(data) < 200:
                 continue
-            im = Image.open(io.BytesIO(data))
+            im = open_image(data)
             w, h = im.size
             if min(w, h) < MIN_THUMB_SIDE or not (0.45 <= w / max(h, 1) <= 3.2):
                 return None  # too small, or a banner/strip that cannot be cropped into a slide frame
@@ -155,12 +155,11 @@ def _store_masked_asset(masked_png: bytes, owner_user_id: str, mask_type: str, t
     if not has_app_context() or not owner_user_id or not masked_png:
         return None
     try:
-        from PIL import Image
         from database import db
         from models import VisualAsset
         from services import storage
 
-        with Image.open(io.BytesIO(masked_png)) as im:
+        with open_image(masked_png) as im:
             mw, mh = im.size
 
         content_hash = hashlib.sha256(masked_png).hexdigest()
