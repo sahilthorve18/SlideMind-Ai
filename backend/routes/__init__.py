@@ -5,6 +5,7 @@ from routes.documents import bp as documents_bp
 from routes.presentations import bp as presentations_bp
 from routes.rehearsal import bp as rehearsal_bp
 from routes.research import bp as research_bp
+from routes.sharing import bp as sharing_bp
 
 ALL_BLUEPRINTS = [
     assets_bp,
@@ -14,4 +15,5 @@ ALL_BLUEPRINTS = [
     presentations_bp,
     rehearsal_bp,
     research_bp,
+    sharing_bp,
 ]

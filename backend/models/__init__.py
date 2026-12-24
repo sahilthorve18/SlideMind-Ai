@@ -120,6 +120,26 @@ class Presentation(TimestampMixin, db.Model):
     status = db.Column(db.String(16), default="draft", nullable=False)
     slides = db.relationship("Slide", backref="presentation", cascade="all, delete-orphan", order_by="Slide.position")
     versions = db.relationship("PresentationVersion", backref="presentation", cascade="all, delete-orphan")
+    share_links = db.relationship("ShareLink", backref="presentation", cascade="all, delete-orphan")
+
+
+class ShareLink(db.Model):
+    """A public read-only address for one deck. Deleting the row turns the address off for good."""
+    __tablename__ = "share_links"
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    presentation_id = db.Column(db.String(36), db.ForeignKey("presentations.id", ondelete="CASCADE"), nullable=False, unique=True)
+    token = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
+
+
+class BrandTemplate(db.Model):
+    """Colours, fonts and logo taken from a .pptx the user uploaded. The file itself is not kept."""
+    __tablename__ = "brand_templates"
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    user_id = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    data = db.Column(db.JSON, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
 
 
 class Slide(TimestampMixin, db.Model):
