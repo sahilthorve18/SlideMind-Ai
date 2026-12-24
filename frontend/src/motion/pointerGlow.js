@@ -14,6 +14,7 @@ export function initPointerGlow() {
   let current = null
   let frame = 0
   let event = null
+  const at = { x: 0, y: 0 }
 
   const clear = (el) => {
     el.style.removeProperty('--mx')
@@ -26,12 +27,18 @@ export function initPointerGlow() {
   const apply = () => {
     frame = 0
     const el = event.target instanceof Element ? event.target.closest(SELECTOR) : null
-    if (current && current !== el) clear(current)
+    const entered = current !== el
+    if (current && entered) clear(current)
     current = el
-    if (!el) return
+    if (!el || !el.isConnected) return
     const r = el.getBoundingClientRect()
-    const x = event.clientX - r.left
-    const y = event.clientY - r.top
+    const tx = event.clientX - r.left
+    const ty = event.clientY - r.top
+    // the light trails the cursor a little; it stops asking for frames once it has caught up
+    at.x = entered ? tx : at.x + (tx - at.x) * 0.24
+    at.y = entered ? ty : at.y + (ty - at.y) * 0.24
+    const { x, y } = at
+    if (Math.abs(tx - x) + Math.abs(ty - y) > 1) frame = requestAnimationFrame(apply)
     el.style.setProperty('--mx', `${x.toFixed(1)}px`)
     el.style.setProperty('--my', `${y.toFixed(1)}px`)
     // the lit edge sits on the side the cursor is nearest to

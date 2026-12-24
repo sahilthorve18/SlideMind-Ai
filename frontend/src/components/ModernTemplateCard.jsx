@@ -3,7 +3,9 @@ import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-moti
 import { ArrowRight } from 'lucide-react'
 import { spring } from '../motion/tokens'
 
-const MAX_TILT = 3.5
+const MAX_TILT = 5
+// a card that is not tilted needs no 3D layer of its own
+const flatAtRest = (t, css) => (parseFloat(t.rotateX) || parseFloat(t.rotateY) ? css : 'none')
 
 /**
  * ModernTemplateCard: a 16:9 preview drawn in each deck style, on a card that tilts
@@ -70,7 +72,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
       case 'bold_dark_tech':
         return (
           <div className="relative aspect-video w-full rounded-xl p-3 select-none grid grid-cols-12 gap-2 items-center overflow-hidden bg-[#080d1f] border border-[#23335c]">
-            <div className="pointer-events-none absolute -top-8 -right-6 w-28 h-28 rounded-full bg-gradient-to-br from-[#22f2ff]/40 to-[#a855f7]/40 blur-2xl" />
+            <div className="pointer-events-none absolute -top-20 -right-[4.5rem] h-52 w-52 bg-[radial-gradient(closest-side_at_42%_42%,rgba(34,242,255,0.24),transparent),radial-gradient(closest-side_at_58%_58%,rgba(168,85,247,0.26),transparent)]" />
             <span
               className="pointer-events-none absolute top-0 left-2 text-3xl font-extrabold leading-none text-transparent"
               style={{ WebkitTextStroke: '1px rgba(56,189,248,0.28)', fontFamily: "'Syne', sans-serif" }}
@@ -96,7 +98,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
                 ].map(([v, l]) => (
                   <div
                     key={v}
-                    className="rounded-md bg-white/[0.06] border border-cyan-400/30 p-1 text-center backdrop-blur-sm"
+                    className="rounded-md bg-white/[0.06] border border-cyan-400/30 p-1 text-center"
                   >
                     <div className="text-[9px] font-extrabold text-[#22f2ff]">{v}</div>
                     <div className="text-[6px] text-slate-300">{l}</div>
@@ -423,7 +425,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
         return (
           <div className="relative aspect-video w-full rounded-xl p-4 select-none flex flex-col justify-between items-center text-center overflow-hidden bg-black border border-[#222227]">
             {/* Ambient Optical Azure Radial Glow */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 rounded-full bg-sky-500/20 blur-2xl pointer-events-none" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 bg-[radial-gradient(closest-side,rgba(14,165,233,0.18),transparent)] pointer-events-none" />
 
             <span className="relative z-10 text-[8px] font-semibold tracking-widest text-sky-400 uppercase">
               SPECIAL KEYNOTE BRIEFING
@@ -729,7 +731,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
       case 'tokyo_neon':
         return (
           <div className="relative aspect-video w-full rounded-xl p-3 select-none flex flex-col justify-between overflow-hidden bg-[#080811] border border-[#232042] font-sans">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-purple-600/15 rounded-full blur-2xl pointer-events-none" />
+            <div className="absolute -top-12 -right-12 h-48 w-48 bg-[radial-gradient(closest-side,rgba(147,51,234,0.13),transparent)] pointer-events-none" />
             <div className="flex items-center justify-between border-b border-[#232042] pb-1.5 relative z-10">
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#a855f7] shadow-[0_0_8px_#a855f7]" />
@@ -841,6 +843,7 @@ export default function ModernTemplateCard({ tmpl, onInspect, onUse }) {
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={{ rotateX, rotateY, transformPerspective: 1000 }}
+      transformTemplate={flatAtRest}
       className="liquid-glass-card group flex w-full flex-col overflow-hidden p-3 select-none"
     >
       <button

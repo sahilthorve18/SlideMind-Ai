@@ -87,6 +87,7 @@ export default function AmbientParticles() {
     let frames = 0
 
     const pointer = { x: -9999, y: -9999, active: false }
+    let scrolled = window.scrollY
     const parallax = { x: 0, y: 0, tx: 0, ty: 0 }
 
     const budget = () => {
@@ -121,7 +122,7 @@ export default function AmbientParticles() {
     }
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.75)
+      dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5)
       const w = window.innerWidth
       const h = window.innerHeight
       const sx = width ? w / width : 1
@@ -150,8 +151,20 @@ export default function AmbientParticles() {
       parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 4)
       parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 4)
 
+      // scrolling carries the field along, near particles more than far ones; what leaves one edge returns at the other
+      const by = window.scrollY - scrolled
+      scrolled = window.scrollY
+      const carry = !assembling && Math.abs(by) < height ? by : 0
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i]
+        if (carry) {
+          let dy = -carry * p.z * 0.14
+          if (p.hy + dy < -30) dy += height + 60
+          else if (p.hy + dy > height + 30) dy -= height + 60
+          p.hy += dy
+          p.y += dy
+        }
         let tx, ty, k, damp
         if (assembling) {
           tx = targets[i][0]
