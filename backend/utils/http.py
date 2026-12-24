@@ -1,4 +1,5 @@
 """Structured responses, validation helpers and auth."""
+import time
 from functools import wraps
 
 from flask import current_app, g, jsonify, request
@@ -7,7 +8,10 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from database import db
 from models import User
 
-TOKEN_MAX_AGE = 60 * 60 * 24 * 7
+DAY = 60 * 60 * 24
+TOKEN_MAX_AGE = DAY * 30
+UNPROVEN_MAX_AGE = DAY * 7
+RENEW_AFTER = DAY
 
 
 def ok(data=None, status=200):
@@ -30,30 +34,47 @@ def _serializer():
 
 
 def issue_token(user_id: str) -> str:
-    return _serializer().dumps({"uid": user_id})
+    user = db.session.get(User, user_id)
+    return _serializer().dumps({"uid": user_id, "v": (user.session_version or 0) if user else 0})
+
+
+def user_from_token(token: str) -> tuple[User | None, float]:
+    """(user, age of the token in seconds), or (None, 0) when the session is not valid any more."""
+    try:
+        payload, issued = _serializer().loads(token or "", max_age=TOKEN_MAX_AGE, return_timestamp=True)
+    except (BadSignature, SignatureExpired):
+        return None, 0
+    if not isinstance(payload, dict) or not payload.get("uid"):
+        return None, 0
+    age = time.time() - issued.timestamp()
+    db.session.expire_all()
+    user = db.session.get(User, payload["uid"])
+    if not user or payload.get("v", 0) != (user.session_version or 0):
+        return None, 0
+    # Accounts whose email was never proven keep the old one-week limit and are not renewed
+    if age > UNPROVEN_MAX_AGE and not (user.is_guest or user.session_version):
+        return None, 0
+    return user, age
+
+
+def renewed_token(user: User, age: float) -> str | None:
+    """A fresh token when the current one is more than a day old, so people who keep visiting stay signed in."""
+    if age > RENEW_AFTER and (user.is_guest or user.session_version):
+        return issue_token(user.id)
+    return None
 
 
 def require_auth(fn):
+    """Only the Authorization header counts. A cookie would be sent by the browser from any website."""
     @wraps(fn)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
-        token = None
-        if header.startswith("Bearer "):
-            token = header[7:].strip()
-        elif "sm_token" in request.cookies:
-            token = request.cookies.get("sm_token")
-
-        if not token:
+        if not header.startswith("Bearer "):
             return fail("unauthorized", "Missing credentials.", 401)
-        try:
-            payload = _serializer().loads(token, max_age=TOKEN_MAX_AGE)
-        except (BadSignature, SignatureExpired):
-            return fail("unauthorized", "Invalid or expired session.", 401)
-        db.session.expire_all()
-        user = db.session.get(User, payload.get("uid"))
+        user, age = user_from_token(header[7:].strip())
         if not user:
-            return fail("unauthorized", "Unknown user.", 401)
-        g.user = user
+            return fail("unauthorized", "Invalid or expired session.", 401)
+        g.user, g.token_age = user, age
         return fn(*args, **kwargs)
 
     return wrapper

@@ -1,5 +1,5 @@
 import logging
-from flask import Blueprint, Response, current_app, g, request, stream_with_context
+from flask import Blueprint, Response, current_app, g, request
 
 from agents import registry
 from agents.registry import ToolContext
@@ -7,6 +7,7 @@ from database import db
 from models import BackgroundJob, Document, Presentation, PresentationVersion, Slide
 from services import design_auditor, design_systems, exporter, gemini, google_auth, intelligence, jobs, slides
 from services.google_auth import GoogleAuthExpired
+from services.limits import deck_limit_error, guest_limit_error
 from tools.draft import AUDIENCES, MAX_SLIDES, THEMES
 from utils.http import fail, json_body, ok, require_auth
 
@@ -514,13 +515,9 @@ def _validate_params():
 @require_auth
 def create_presentation():
     """Starts generation as a background job and returns immediately; poll /presentation/status."""
-    if getattr(g.user, "is_guest", False):
-        limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3)
-        count = Presentation.query.filter_by(user_id=g.user.id).count()
-        if count >= limit:
-            return fail("guest_limit_reached",
-                        f"Guest accounts are limited to {limit} presentations. Sign in with Google to create unlimited presentations.",
-                        403, {"limit": limit, "count": count})
+    err = deck_limit_error(g.user)
+    if err:
+        return err
     params, doc_names, err = _validate_params()
     if err:
         return err
@@ -566,9 +563,9 @@ def build_from_outline(job_id):
     running = jobs.active_job_for(g.user.id)
     if running:
         return fail("job_in_progress", "Another request is in progress. Wait for it to finish.", 409, {"job_id": running.id})
-    limit = current_app.config.get("GUEST_MAX_PRESENTATIONS", 3)
-    if getattr(g.user, "is_guest", False) and Presentation.query.filter_by(user_id=g.user.id).count() >= limit:
-        return fail("guest_limit_reached", f"Guest accounts are limited to {limit} presentations. Sign in with Google to create unlimited presentations.", 403)
+    err = guest_limit_error(g.user)  # the daily limit already counted this deck
+    if err:
+        return err
     try:
         job = jobs.start_from_outline(current_app._get_current_object(), job, data)
     except ValueError as e:
@@ -589,81 +586,6 @@ def cancel_presentation_job(job_id=None):
     if not job:
         return fail("not_found", "Job not found.", 404)
     return ok(jobs.job_dict(jobs.cancel_job(job)))
-
-
-@bp.get("/presentation/status/stream")
-def presentation_status_stream():
-    """Server-Sent Events (SSE) stream for real-time presentation generation progress.
-    Eliminates repetitive HTTP polling and provides instantaneous stage updates.
-    """
-    import json
-    import time
-    from flask import Response
-    from utils.http import _serializer, TOKEN_MAX_AGE
-
-    auth_header = request.headers.get("Authorization", "")
-    token = (
-        auth_header[7:].strip()
-        if auth_header.startswith("Bearer ")
-        else (request.cookies.get("sm_token") or request.args.get("token", ""))
-    )
-    if not token:
-        return fail("unauthorized", "Missing credentials.", 401)
-    try:
-        payload = _serializer().loads(token, max_age=TOKEN_MAX_AGE)
-        user_id = payload.get("uid")
-    except Exception:
-        return fail("unauthorized", "Invalid or expired session.", 401)
-
-    job_id = request.args.get("job_id", "")
-    if not job_id:
-        return fail("invalid_request", "job_id is required.", 400)
-
-    job = BackgroundJob.query.filter_by(id=job_id, user_id=user_id).first()
-    if not job:
-        return fail("not_found", "Job not found.", 404)
-
-    def event_stream():
-        last_progress = -1
-        last_status = None
-        last_log_len = -1
-        max_loops = 100  # 50 seconds (safely under Cloudflare 100s / Gunicorn 120s timeouts; EventSource auto-reconnects)
-        loops = 0
-        # Flush headers immediately so proxies/browsers receive CORS headers on byte 1
-        yield ": connected\n\n"
-        while loops < max_loops:
-            loops += 1
-            try:
-                db.session.expire_all()
-                current_job = db.session.get(BackgroundJob, job_id)
-                if not current_job:
-                    break
-
-                j_dict = jobs.job_dict(jobs.reap_if_stale(current_job))
-                log_len = len(j_dict.get("log") or [])
-                if j_dict["progress"] != last_progress or j_dict["status"] != last_status or log_len != last_log_len:
-                    last_progress = j_dict["progress"]
-                    last_status = j_dict["status"]
-                    last_log_len = log_len
-                    yield f"data: {json.dumps(j_dict)}\n\n"
-                elif loops % 20 == 0:
-                    # Send SSE heartbeat comment every ~10s to keep proxy connections alive
-                    yield ": keepalive\n\n"
-
-                if j_dict["status"] in ("done", "failed", "cancelled", jobs.REVIEW):
-                    break
-            except Exception as exc:
-                logging.getLogger(__name__).warning("SSE status stream error for job %s: %s", job_id, exc)
-                yield f"data: {json.dumps({'status': 'running', 'error': 'stream_retry'})}\n\n"
-                break
-
-            time.sleep(0.5)
-
-    resp = Response(stream_with_context(event_stream()), mimetype="text/event-stream")
-    resp.headers["Cache-Control"] = "no-cache"
-    resp.headers["X-Accel-Buffering"] = "no"
-    resp.headers["Connection"] = "keep-alive"
-    return resp
 
 
 @bp.post("/presentation/<pid>/publish")

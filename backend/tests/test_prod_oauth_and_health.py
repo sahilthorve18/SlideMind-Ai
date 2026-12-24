@@ -55,16 +55,15 @@ def test_cors_allows_vercel_and_dev_origins_without_wildcard_credentials(app):
         # Vercel production origin
         res = c.get("/api/health", headers={"Origin": "https://slidemind-ai.vercel.app"})
         assert res.headers.get("Access-Control-Allow-Origin") == "https://slidemind-ai.vercel.app"
-        assert res.headers.get("Access-Control-Allow-Credentials") == "true"
+        assert "Access-Control-Allow-Credentials" not in res.headers  # sessions never travel as cookies
 
         # Local development origin
         res_dev = c.get("/api/health", headers={"Origin": "http://localhost:5173"})
         assert res_dev.headers.get("Access-Control-Allow-Origin") == "http://localhost:5173"
-        assert res_dev.headers.get("Access-Control-Allow-Credentials") == "true"
 
-        # Vercel preview branch deployment
-        res_preview = c.get("/api/health", headers={"Origin": "https://slidemind-git-feature.vercel.app"})
-        assert res_preview.headers.get("Access-Control-Allow-Origin") == "https://slidemind-git-feature.vercel.app"
+        # Anyone can register a similar name, so similar is not enough
+        for stranger in ("https://slidemind-git-feature.vercel.app", "https://slide-mind-ai-x.onrender.com"):
+            assert "Access-Control-Allow-Origin" not in c.get("/api/health", headers={"Origin": stranger}).headers
 
 
 def test_redirect_uri_derivation_logic(app):
@@ -86,8 +85,8 @@ def test_redirect_uri_derivation_logic(app):
         app.config["GOOGLE_REDIRECT_URI"] = old
 
 
-def test_google_callback_success_sets_cookie_and_redirects(app, monkeypatch):
-    """Successful callback redirects to Vercel FRONTEND_URL fragment and sets secure sm_token cookie."""
+def test_google_callback_success_redirects_without_cookie(app, monkeypatch):
+    """Successful callback redirects to Vercel FRONTEND_URL fragment. No cookie is left behind."""
     mock_info = {
         "sub": "google-user-123",
         "email": "user@example.com",
@@ -114,9 +113,7 @@ def test_google_callback_success_sets_cookie_and_redirects(app, monkeypatch):
         assert "token" in fragment
         assert fragment["state"] == state
 
-        # Verify cookie is set
-        set_cookie = res.headers.get("Set-Cookie", "")
-        assert "sm_token=" in set_cookie
+        assert "Set-Cookie" not in res.headers
 
 
 def test_google_callback_with_dynamic_return_to(app, monkeypatch):
@@ -160,8 +157,8 @@ def test_google_callback_gracefully_handles_errors(app):
         assert "error=invalid_state" in res_missing_code.headers["Location"]
 
 
-def test_auth_via_cookie_when_bearer_header_absent(app):
-    """require_auth must authenticate users via sm_token cookie when Authorization header is absent."""
+def test_cookie_alone_is_not_a_session(app):
+    """Browsers attach cookies to requests from any site, so a cookie must never count as signed in."""
     with app.app_context():
         user = User(email="cookie_user@example.com", name="Cookie Tester")
         db.session.add(user)
@@ -176,9 +173,8 @@ def test_auth_via_cookie_when_bearer_header_absent(app):
         # With sm_token cookie
         c.set_cookie("sm_token", token)
         res_with_cookie = c.get("/api/auth/me")
-        assert res_with_cookie.status_code == 200
-        data = res_with_cookie.get_json()["data"]
-        assert data["email"] == "cookie_user@example.com"
+        assert res_with_cookie.status_code == 401
+        assert c.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
 
 
 def test_google_callback_merges_existing_user_cleanly(app, monkeypatch):

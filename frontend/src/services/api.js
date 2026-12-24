@@ -53,8 +53,11 @@ function unwrap(promise) {
 }
 
 export const api = {
-  devLogin: (email) => unwrap(client.post('/api/auth/dev-login', { email })),
-  emailLogin: (email) => unwrap(client.post('/api/auth/email-login', { email })),
+  signInOptions: () => unwrap(client.get('/api/auth/options')),
+  sendCode: (email) => unwrap(client.post('/api/auth/email/send-code', { email })),
+  verifyCode: (email, code) => unwrap(client.post('/api/auth/email/verify-code', { email, code })),
+  claimGuest: (guestToken) => unwrap(client.post('/api/auth/claim-guest', { guest_token: guestToken })),
+  logoutEverywhere: () => unwrap(client.post('/api/auth/logout-everywhere')),
   guestLogin: () => unwrap(client.post('/api/auth/guest-login')),
   googleStart: (returnTo) => unwrap(client.post('/api/auth/google', returnTo ? { return_to: returnTo } : {})),
   googleDisconnect: () => unwrap(client.post('/api/auth/google/disconnect')),

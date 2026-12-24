@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, ArrowLeft, Mail } from 'lucide-react'
+import { ArrowRight, ArrowLeft } from 'lucide-react'
 import BrandLogo from '../components/BrandLogo'
 import AmbientParticles from '../components/AmbientParticles'
+import EmailCodeForm from '../components/EmailCodeForm'
 import { useApp } from '../context/AppContext'
 
 export default function Login({ onCancel, onSuccess }) {
   const navigate = useNavigate()
-  const { login, guestLogin, toast, startGoogle } = useApp()
-  const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { guestLogin, toast, startGoogle } = useApp()
   const [guestBusy, setGuestBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
 
@@ -28,21 +27,6 @@ export default function Login({ onCancel, onSuccess }) {
   const handleBack = () => {
     if (onCancel) onCancel()
     else navigate('/')
-  }
-
-  const submit = async (e) => {
-    e.preventDefault()
-    if (!email.trim()) return
-    setBusy(true)
-    try {
-      await login(email.trim())
-      toast('Signed in successfully! Welcome to SlideMind AI.', 'success')
-      handleComplete()
-    } catch (err) {
-      toast(err.message || 'Failed to sign in. Please try again.', 'error')
-    } finally {
-      setBusy(false)
-    }
   }
 
   const handleGuestLogin = async () => {
@@ -65,7 +49,7 @@ export default function Login({ onCancel, onSuccess }) {
       await startGoogle()
     } catch (err) {
       if (err.code === 'google_not_configured' || err.status === 503) {
-        toast('Google sign-in is not configured on this server. Please use 1-Click Guest Pass or email.', 'info')
+        toast('Google sign-in is not configured on this server. Please continue as a guest.', 'info')
       } else {
         toast(err.message || 'Google sign-in failed.', 'error')
       }
@@ -118,7 +102,7 @@ export default function Login({ onCancel, onSuccess }) {
             <button
               type="button"
               onClick={handleGuestLogin}
-              disabled={guestBusy || busy}
+              disabled={guestBusy}
               className="liquid-glass-btn-primary group mb-3 flex w-full cursor-pointer items-center justify-between rounded-xl px-4 py-2.5 disabled:opacity-50"
             >
               <div className="flex items-center gap-2.5">
@@ -166,54 +150,7 @@ export default function Login({ onCancel, onSuccess }) {
               <span>{googleBusy ? 'Opening Google…' : 'Continue with Google'}</span>
             </button>
 
-            <div className="relative my-4">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/[0.08]" />
-              </div>
-              <div className="relative flex justify-center text-[11px]">
-                <span className="bg-[#15171B] px-2.5 text-[#9A9BA1]">or use your email</span>
-              </div>
-            </div>
-
-            {/* Option 3: Passwordless Email Form */}
-            <form onSubmit={submit} className="space-y-3">
-              <div>
-                <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-[#C9C4BB]">
-                  Email
-                </label>
-                <div className="relative">
-                  <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#888A90]" />
-                  <input
-                    id="login-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="h-11 w-full rounded-xl border border-white/[0.12] bg-white/[0.03] pl-9 pr-3.5 text-sm text-[#F4E6D3] placeholder:text-[#9A9BA1] transition-colors focus:border-[#F28C28]/70 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy || guestBusy}
-                className="liquid-glass-btn flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-50"
-              >
-                {busy ? (
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F28C28] border-t-transparent" />
-                    <span>Signing in…</span>
-                  </div>
-                ) : (
-                  <>
-                    <span>Continue with email</span>
-                    <ArrowRight size={13} className="text-[#888A90]" />
-                  </>
-                )}
-              </button>
-            </form>
+            <EmailCodeForm disabled={guestBusy || googleBusy} onDone={handleComplete} />
 
             <p className="mt-5 text-center text-xs leading-relaxed text-[#9A9BA1]">
               By continuing you agree to the{' '}
