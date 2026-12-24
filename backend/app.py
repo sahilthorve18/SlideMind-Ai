@@ -1,6 +1,7 @@
 """SlideMind AI Flask application factory."""
 import logging
 import os
+import uuid
 
 from flask import Flask, current_app, jsonify, request
 from flask_cors import CORS
@@ -113,8 +114,11 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.errorhandler(Exception)
     def unhandled(e):
-        app.logger.exception("Unhandled error")
-        return jsonify({"ok": False, "error": {"code": "internal_error", "message": "Something went wrong."}}), 500
+        # The same short ID goes to the visitor and the server log, so a report can be matched to its cause
+        error_id = uuid.uuid4().hex[:8]
+        app.logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.path)
+        return jsonify({"ok": False, "error": {"code": "internal_error", "details": {"error_id": error_id},
+                                               "message": f"Something went wrong on our side. If you report it, mention error {error_id}."}}), 500
 
     with app.app_context():
         import models  # noqa: F401  (register tables)

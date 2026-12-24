@@ -267,3 +267,13 @@ def test_local_addresses_are_not_trusted_in_production():
     assert seen("http://localhost:3000") is None and seen("https://slidemind-evil.vercel.app") is None
     assert seen("https://site.example") == "https://site.example"
     assert seen("https://slide-mind-ai-delta.vercel.app") == "https://slide-mind-ai-delta.vercel.app"
+
+
+def test_server_errors_carry_an_id_that_is_also_in_the_log(app, c, monkeypatch, caplog):
+    def broken():
+        raise RuntimeError("private detail")
+    monkeypatch.setitem(app.view_functions, "auth.sign_in_options", broken)
+    r = c.get("/api/auth/options")
+    error = r.get_json()["error"]
+    assert r.status_code == 500 and error["details"]["error_id"] in error["message"] and "private" not in str(error)
+    assert error["details"]["error_id"] in caplog.text

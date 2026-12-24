@@ -46,3 +46,7 @@ frontend/.vite/
 # Database backups hold user data
 *.jsonl.gz
 *.jsonl.gz.part
+
+# Browser tests
+frontend/test-results/
+frontend/playwright-report/
