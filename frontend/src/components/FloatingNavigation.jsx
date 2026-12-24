@@ -98,7 +98,7 @@ export default function FloatingNavigation({
                     ? 'text-[#F4E6D3] font-semibold'
                     : isHovered
                     ? 'text-white'
-                    : 'text-[#C5C0B8] hover:text-white'
+                    : 'text-[#EDE4D6] hover:text-white'
                 }`}
               >
                 {/* Active Animated Background Pill */}
@@ -127,7 +127,7 @@ export default function FloatingNavigation({
                 {/* Micro Icon with Dynamic Hover Physics */}
                 <Icon
                   size={13}
-                  className={isActive ? 'text-[#F28C28]' : 'text-[#9A9BA1] transition-colors group-hover:text-[#C9C4BB]'}
+                  className={isActive ? 'text-[#F28C28]' : 'text-[#D2CCC2] transition-colors group-hover:text-white'}
                 />
 
                 <span className="relative tracking-tight font-medium">
@@ -185,7 +185,7 @@ export default function FloatingNavigation({
             <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => onOpenLogin?.()}
-                className="whitespace-nowrap px-2 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#C5C0B8] hover:text-[#F4E6D3] hover:bg-white/[0.08] transition cursor-pointer"
+                className="whitespace-nowrap px-2 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#EDE4D6] hover:text-white hover:bg-white/[0.08] transition cursor-pointer"
               >
                 Sign In
               </button>
