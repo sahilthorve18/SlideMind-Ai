@@ -46,12 +46,7 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
 
   useEffect(() => {
     let alive = true
-    let eventSource = null
     let pollTimer = null
-
-    const token = localStorage.getItem('sm_token') || ''
-    const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
-    const streamUrl = `${apiBase}/api/presentation/status/stream?job_id=${encodeURIComponent(jobId)}&token=${encodeURIComponent(token)}`
 
     const handleUpdate = (j) => {
       if (!alive || !j) return
@@ -59,22 +54,18 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
       setNetError(false)
       if (j.status === 'done' && !doneRef.current) {
         doneRef.current = true
-        if (eventSource) eventSource.close()
         return onDone?.(j.result)
       }
       if (j.status === 'review' && !doneRef.current) {
         doneRef.current = true
-        if (eventSource) eventSource.close()
         return onReview?.(j)
       }
       if (j.status === 'cancelled' && !doneRef.current) {
         doneRef.current = true
-        if (eventSource) eventSource.close()
         return onCancelled?.(j)
       }
       if (j.status === 'failed' && !doneRef.current) {
         doneRef.current = true
-        if (eventSource) eventSource.close()
         onFailed?.(j.error, j)
       }
     }
@@ -104,37 +95,10 @@ export default function JobProgress({ jobId, kind, onDone, onFailed, onCancelled
       poll()
     }
 
-    // Try Server-Sent Events (SSE) for instantaneous progress updates (credentials included for cookie auth)
-    if (typeof EventSource !== 'undefined' && token) {
-      try {
-        eventSource = new EventSource(streamUrl, { withCredentials: true })
-        eventSource.onmessage = (e) => {
-          try {
-            const data = JSON.parse(e.data)
-            handleUpdate(data)
-          } catch (err) {
-            console.error('SSE parse error:', err)
-          }
-        }
-        eventSource.onerror = () => {
-          if (eventSource) {
-            eventSource.close()
-            eventSource = null
-          }
-          if (alive && !doneRef.current) {
-            startPolling()
-          }
-        }
-      } catch {
-        startPolling()
-      }
-    } else {
-      startPolling()
-    }
+    startPolling()
 
     return () => {
       alive = false
-      if (eventSource) eventSource.close()
       if (pollTimer) clearTimeout(pollTimer)
     }
   }, [jobId])

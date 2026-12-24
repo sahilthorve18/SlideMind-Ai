@@ -55,6 +55,8 @@ class User(TimestampMixin, db.Model):
     # Encrypted at rest in Phase 5; never returned to the frontend.
     google_refresh_token_enc = db.Column(db.Text)
     google_scopes = db.Column(db.Text)  # space-separated scopes the user actually granted
+    # Part of every session token; raising it ends all sessions. Empty until Google or an emailed code proves the owner.
+    session_version = db.Column(db.Integer)
 
     @property
     def is_guest(self) -> bool:
@@ -140,6 +142,18 @@ class BrandTemplate(db.Model):
     name = db.Column(db.String(80), nullable=False)
     data = db.Column(db.JSON, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
+
+
+class LoginCode(db.Model):
+    """The current sign-in code for one email (services/login_codes.py). The code itself is never stored."""
+    __tablename__ = "login_codes"
+    email = db.Column(db.String(255), primary_key=True)
+    code_hash = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    tries = db.Column(db.Integer, default=0, nullable=False)
+    sends = db.Column(db.Integer, default=0, nullable=False)
+    sent_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    window_start = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
 
 
 class TopicCache(db.Model):

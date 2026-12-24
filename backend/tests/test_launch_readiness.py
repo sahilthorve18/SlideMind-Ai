@@ -35,7 +35,7 @@ def client(app):
 
 def test_gdpr_export_and_delete(client, app):
     # 1. Sign up a user
-    r = client.post("/api/auth/email-login", json={"email": "gdpr.tester@example.com"})
+    r = client.post("/api/auth/dev-login", json={"email": "gdpr.tester@example.com"})
     assert r.status_code == 200
     token = r.get_json()["data"]["token"]
     headers = {"Authorization": f"Bearer {token}"}

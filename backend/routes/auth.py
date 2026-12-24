@@ -1,11 +1,13 @@
+import re
+
 from flask import Blueprint, current_app, g, redirect, request
 from sqlalchemy.exc import IntegrityError
 
 from database import db
 from models import User
-from services import google_auth
+from services import accounts, google_auth, login_codes, mailer
 from services.google_auth import GoogleAuthError, GoogleNotConfigured
-from utils.http import fail, issue_token, json_body, ok, require_auth
+from utils.http import fail, issue_token, json_body, ok, renewed_token, require_auth, user_from_token
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -30,7 +32,7 @@ def google_start():
 @bp.get("/google/callback")
 def google_callback():
     """Google redirects the browser here. We exchange the code server-side, keep Google's tokens
-    (encrypted), and send the browser back with our session token in the URL fragment and secure cookie."""
+    (encrypted), and send the browser back with our session token in the URL fragment."""
     state, code = request.args.get("state", ""), request.args.get("code", "")
     return_to = google_auth.get_state_return_to(state)
 
@@ -50,10 +52,10 @@ def google_callback():
         return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_not_configured"))
     except GoogleAuthError as e:
         current_app.logger.warning("Google OAuth exchange failed: %s", e)
-        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed", detail=str(e)))
+        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed"))
     except Exception as e:
         current_app.logger.exception("Unexpected error exchanging Google OAuth code: %s", e)
-        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed", detail=str(e)))
+        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed"))
 
     if not info.get("email") or not info.get("email_verified"):
         return redirect(google_auth.frontend_redirect(return_to=return_to, error="email_unverified"))
@@ -81,34 +83,22 @@ def google_callback():
             user.name = str(info["name"])[:255]
         if not user.avatar_url and info.get("picture"):
             user.avatar_url = str(info["picture"])[:512]
+        accounts.owner_proven(user)
         google_auth.store_grant(user, info.get("refresh_token"), info.get("scopes", []))
         db.session.commit()
     except Exception as e:
         db.session.rollback()
         current_app.logger.exception("Database error persisting Google OAuth user: %s", e)
-        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed", detail="Database user persistence error"))
+        return redirect(google_auth.frontend_redirect(return_to=return_to, error="google_failed"))
 
-    token = issue_token(user.id)
-    resp = redirect(google_auth.frontend_redirect(return_to=return_to, token=token, state=state))
-    is_prod = bool(current_app.config.get("IS_PROD", False))
-    resp.set_cookie(
-        "sm_token",
-        token,
-        max_age=60 * 60 * 24 * 7,
-        secure=is_prod,
-        httponly=False,
-        samesite="None" if is_prod else "Lax",
-    )
-    return resp
+    return redirect(google_auth.frontend_redirect(return_to=return_to, token=issue_token(user.id), state=state))
 
 
 @bp.post("/google/disconnect")
 @require_auth
 def google_disconnect():
     google_auth.disconnect(g.user)
-    resp, status = ok(_user_dict(g.user))
-    resp.delete_cookie("sm_token")
-    return resp, status
+    return ok(_user_dict(g.user))
 
 
 @bp.post("/dev-login")
@@ -131,38 +121,92 @@ def dev_login():
     return ok({"token": issue_token(user.id), "user": _user_dict(user)})
 
 
-@bp.post("/email-login")
-def email_login():
-    """Create an account for an email that has never been used.
+@bp.get("/options")
+def sign_in_options():
+    """Which ways of signing in this server can offer."""
+    c = current_app.config
+    return ok({"email": mailer.is_configured(), "google": bool(c.get("GOOGLE_CLIENT_ID") and c.get("GOOGLE_CLIENT_SECRET"))})
 
-    Knowing an email is not enough to enter an existing account. Returning
-    visitors keep the session already stored in their browser, or use Google.
-    """
+
+def _email_from(data) -> str | None:
+    email = data["email"].strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[^@\s<>,;\"]+@[^@\s<>,;\"]+\.[^@\s<>,;\"]+", email):
+        return None
+    return None if User(email=email).is_guest else email
+
+
+@bp.post("/email/send-code")
+def send_email_code():
+    """Email a six-digit code. The answer is the same whether or not the email has an account."""
+    if not mailer.is_configured():
+        return fail("email_not_configured", "Email sign-in is not available. Continue with Google or as a guest.", 503)
     data, err = json_body({"email": str})
     if err:
         return err
-    email = data["email"].strip().lower()[:255]
-    if "@" not in email or email.startswith("@") or email.endswith("@"):
-        return fail("invalid_request", "A valid email address is required.")
-    if User.query.filter_by(email=email).first():
-        return fail(
-            "account_exists",
-            "This email already has an account. Open SlideMind in the browser where you signed in, or continue with Google.",
-            403,
-        )
-    name_part = email.split("@")[0].replace(".", " ").title()
-    user = User(email=email, name=name_part)
+    email = _email_from(data)
+    if not email:
+        return fail("invalid_request", "Enter a valid email address.")
     try:
+        code = login_codes.create(email)
+    except login_codes.TooManyCodes as e:
+        return fail("too_many_codes", str(e), 429)
+    try:
+        mailer.send_login_code(email, code)
+    except mailer.MailError as e:
+        current_app.logger.error("Sign-in code could not be sent: %s", e)
+        return fail("email_failed", "The code could not be sent. Try again in a minute, or continue with Google.", 502)
+    return ok({"sent": True})
+
+
+@bp.post("/email/verify-code")
+def verify_email_code():
+    data, err = json_body({"email": str, "code": str})
+    if err:
+        return err
+    email, code = _email_from(data), "".join(data["code"].split())
+    if not email or not re.fullmatch(r"[0-9]{6}", code) or not login_codes.check(email, code):
+        return fail("wrong_code", "That code is wrong or has expired. Check it, or ask for a new one.", 403)
+    user = User.query.filter_by(email=email).first()
+    if not user:
+        user = User(email=email, name=email.split("@")[0].replace(".", " ").replace("_", " ").title()[:255])
         db.session.add(user)
+    accounts.owner_proven(user)
+    try:
         db.session.commit()
-    except IntegrityError:
+    except IntegrityError:  # the account was created by another request a moment ago
         db.session.rollback()
-        return fail(
-            "account_exists",
-            "This email already has an account. Open SlideMind in the browser where you signed in, or continue with Google.",
-            403,
-        )
+        user = User.query.filter_by(email=email).one()
+        accounts.owner_proven(user)
+        db.session.commit()
     return ok({"token": issue_token(user.id), "user": _user_dict(user)})
+
+
+@bp.post("/claim-guest")
+@require_auth
+def claim_guest():
+    """After signing in from a guest session: bring the guest's work along. Needs the guest's own token."""
+    data, err = json_body({"guest_token": str})
+    if err:
+        return err
+    owner = g.user
+    guest, _ = user_from_token(data["guest_token"])
+    if owner.is_guest or not guest or not guest.is_guest:
+        return fail("invalid_request", "There is no guest work to move.")
+    try:
+        accounts.move_guest_work(guest, owner)
+    except accounts.GuestBusy:
+        return fail("job_in_progress", "Your guest deck is still being made. It moves here when it is ready.", 409)
+    return ok({"moved": True})
+
+
+@bp.post("/logout-everywhere")
+@require_auth
+def logout_everywhere():
+    if g.user.is_guest:
+        return fail("invalid_request", "A guest session exists only in this browser.")
+    accounts.sign_out_everywhere(g.user)
+    db.session.commit()
+    return ok({"signed_out": True})
 
 
 @bp.post("/guest-login")
@@ -181,7 +225,8 @@ def guest_login():
 @bp.get("/me")
 @require_auth
 def me():
-    return ok(_user_dict(g.user))
+    token = renewed_token(g.user, g.token_age)
+    return ok({**_user_dict(g.user), **({"token": token} if token else {})})
 
 
 @bp.get("/export-data")
@@ -240,26 +285,5 @@ def export_user_data():
 @require_auth
 def delete_user_account():
     """GDPR Article 17: Right to erasure. Permanently deletes account and cascades all associated data."""
-    from models import BackgroundJob, BrandTemplate, Conversation, Document, Presentation, VisualAsset
-    uid = g.user.id
-
-    BrandTemplate.query.filter_by(user_id=uid).delete()
-
-    for p in Presentation.query.filter_by(user_id=uid).all():
-        db.session.delete(p)
-
-    for c in Conversation.query.filter_by(user_id=uid).all():
-        db.session.delete(c)
-
-    for d in Document.query.filter_by(user_id=uid).all():
-        db.session.delete(d)
-
-    for j in BackgroundJob.query.filter_by(user_id=uid).all():
-        db.session.delete(j)
-
-    for v in VisualAsset.query.filter_by(user_id=uid).all():
-        db.session.delete(v)
-
-    db.session.delete(g.user)
-    db.session.commit()
+    accounts.delete(g.user)
     return ok({"deleted": True, "message": "Account and all associated data have been permanently deleted."})

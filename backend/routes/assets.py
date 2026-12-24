@@ -11,7 +11,7 @@ from database import db
 from models import VisualAsset
 from services import storage
 from services.prompt_safety import sanitize_filename
-from utils.http import fail, json_body, ok, require_auth
+from utils.http import fail, json_body, ok, require_auth, user_from_token
 
 log = logging.getLogger(__name__)
 
@@ -208,14 +208,8 @@ def view_asset(asset_id: str):
     if not authorized:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
-            try:
-                from utils.http import TOKEN_MAX_AGE, _serializer
-
-                payload = _serializer().loads(auth_header[7:], max_age=TOKEN_MAX_AGE)
-                if payload and payload.get("uid") == asset.user_id:
-                    authorized = True
-            except Exception:
-                pass
+            viewer, _ = user_from_token(auth_header[7:].strip())
+            authorized = viewer is not None and viewer.id == asset.user_id
 
     if not authorized:
         return fail("unauthorized", "Access denied. A valid authorization token or signature is required.", 401)
