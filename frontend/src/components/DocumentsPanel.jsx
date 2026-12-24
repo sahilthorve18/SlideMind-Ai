@@ -105,6 +105,12 @@ export default function DocumentsPanel({ onClose }) {
             </>
           )}
         </button>
+        <p className="-mt-2 mb-4 text-xs leading-relaxed text-[#9A9BA1]">
+          Do not upload confidential documents: their text is sent to a free AI service.{' '}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-[#F4E6D3]">
+            How your files are used
+          </a>
+        </p>
 
         {docs === null && <p className="text-center py-4 text-xs text-[#888A90]">Loading documents…</p>}
         {docs?.length === 0 && (

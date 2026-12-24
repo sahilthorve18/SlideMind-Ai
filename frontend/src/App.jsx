@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState, useLayoutEffect } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useNavigationType } from 'react-router-dom'
+import { Route, Routes, useLocation, useNavigate, useParams, useNavigationType } from 'react-router-dom'
 import FloatingNavigation from './components/FloatingNavigation'
 import DocumentsPanel from './components/DocumentsPanel'
 import SettingsModal from './components/SettingsModal'
@@ -10,8 +10,11 @@ import Toasts from './components/Toasts'
 import CommandPalette from './components/CommandPalette'
 import AmbientParticles from './components/AmbientParticles'
 import Home from './pages/Home'
-import Chat from './pages/Chat'
-import Templates from './pages/Templates'
+import NotFound from './pages/NotFound'
+// These pages draw slides and bring the chart library with them, so they load on demand
+const loadChat = () => import('./pages/Chat')
+const Chat = lazy(loadChat)
+const Templates = lazy(() => import('./pages/Templates'))
 const Presentations = lazy(() => import('./pages/Presentations'))
 const SharedDeck = lazy(() => import('./pages/SharedDeck'))
 import Login from './pages/Login'
@@ -21,6 +24,14 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { useApp } from './context/AppContext'
 import { api } from './services/api'
 import { particleField } from './motion/particleField'
+
+function PageLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center" role="status" aria-label="Loading">
+      <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/15 border-t-[#F28C28]" />
+    </div>
+  )
+}
 
 function viewFromPath(path) {
   if (path.startsWith('/chat')) return 'chat'
@@ -56,6 +67,13 @@ export default function App() {
   useLayoutEffect(() => {
     if (navigationType !== 'POP') window.scrollTo(0, 0)
   }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The chat is where people go next: fetch it once the first page is calm, so the click feels instant
+  useEffect(() => {
+    if (!authReady) return undefined
+    const t = setTimeout(() => loadChat().catch(() => {}), 3000)
+    return () => clearTimeout(t)
+  }, [authReady])
 
   const openDocuments = () => {
     if (!user) openAuthModal({ message: 'Sign in to access reference documents.' })
@@ -110,6 +128,7 @@ export default function App() {
         )}
 
         <div key={view} className="route-enter relative z-10 min-h-screen">
+          <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route
               path="/"
@@ -162,13 +181,6 @@ export default function App() {
               path="/presentations/:presentationId?"
               element={
                 <div className="pt-24 min-h-screen">
-                  <Suspense
-                    fallback={
-                      <div className="flex h-screen items-center justify-center text-sm text-outline font-mono">
-                        Loading…
-                      </div>
-                    }
-                  >
                     <Presentations
                       onEditInChat={(pres) => {
                         setEditing(pres)
@@ -176,12 +188,12 @@ export default function App() {
                         navigate('/chat')
                       }}
                     />
-                  </Suspense>
                 </div>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </div>
       </div>
 

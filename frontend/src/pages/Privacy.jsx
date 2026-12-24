@@ -39,7 +39,7 @@ export default function Privacy() {
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-white">Privacy Policy</h1>
           <p className="text-sm text-[#888A90] font-mono">
-            Last Updated: November 14, 2026 · Effective Date: November 14, 2026
+            Last Updated: December 24, 2026 · Effective Date: December 24, 2026
           </p>
         </div>
 
@@ -62,13 +62,13 @@ export default function Privacy() {
             <h2 className="text-lg font-bold text-white">2. Information We Collect</h2>
             <ul className="list-disc pl-5 space-y-2">
               <li>
-                <strong className="text-[#F4E6D3]">Account Information:</strong> When signing in with email or Google OAuth, we collect your email address, display name, and avatar URL. If using a guest pass, a temporary pseudo-anonymous identifier is generated.
+                <strong className="text-[#F4E6D3]">Account Information:</strong> When signing in with email or Google OAuth, we collect your email address, display name, and avatar URL. If using a guest pass, a temporary pseudo-anonymous identifier is generated. If you sign in with an email code, the code is delivered by the email service Brevo, which receives your email address.
               </li>
               <li>
                 <strong className="text-[#F4E6D3]">User Content & Presentations:</strong> Topic inputs, slide customizations, outlines, generated slides, speaker notes, and custom design settings.
               </li>
               <li>
-                <strong className="text-[#F4E6D3]">Source Documents:</strong> Any files (PDF, DOCX, TXT) uploaded for RAG (Retrieval-Augmented Generation) context. These are stored securely and associated solely with your user account.
+                <strong className="text-[#F4E6D3]">Source Documents:</strong> Any files (PDF, DOCX, PPTX, TXT) uploaded for RAG (Retrieval-Augmented Generation) context. These are stored securely and associated solely with your user account.
               </li>
               <li>
                 <strong className="text-[#F4E6D3]">Google User Data:</strong> If you connect Google Slides, we store an encrypted OAuth refresh token to enable publishing directly to your Google Drive. We do not access or read your existing unrelated Google Drive files.
@@ -83,10 +83,17 @@ export default function Privacy() {
             </p>
             <ul className="list-disc pl-5 space-y-2">
               <li>
-                Your inputs and documents are transmitted via encrypted TLS connections to Google Gemini API, or to Groq as a backup, for inference only.
+                Your inputs and documents are transmitted via encrypted TLS connections to Google Gemini API, or to Groq as a backup, to create your answers and slides.
               </li>
               <li>
-                Under Google's API policies, your data transmitted through paid enterprise API tiers is <strong className="text-[#F4E6D3]">not used to train or improve</strong> foundation models.
+                SlideMind is free and uses the free version of the Gemini API. Under{' '}
+                <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="text-[#F28C28] underline underline-offset-4">
+                  Google's terms for unpaid services
+                </a>
+                , Google <strong className="text-[#F4E6D3]">may use what is sent to improve its products, and human reviewers may read it</strong>.
+              </li>
+              <li>
+                <strong className="text-[#F4E6D3]">Do not upload or type confidential, sensitive or personal information.</strong>
               </li>
               <li>
                 Presentations created by AI should be reviewed by you prior to professional or public distribution.
@@ -150,9 +157,9 @@ export default function Privacy() {
               We implement industry-grade technical and organizational safeguards:
             </p>
             <ul className="list-disc pl-5 space-y-2">
-              <li>All OAuth tokens and credentials are encrypted at rest using AES-256 (Fernet encryption).</li>
-              <li>All data in transit is encrypted using TLS 1.3.</li>
-              <li>Production databases and storage are protected by strict access controls and rate limiters.</li>
+              <li>All OAuth tokens and credentials are encrypted at rest (Fernet: AES-128 with an HMAC-SHA256 integrity check).</li>
+              <li>All data in transit is encrypted using TLS.</li>
+              <li>Requests are limited per visitor, and only you can open your presentations unless you create a share link.</li>
             </ul>
           </section>
 

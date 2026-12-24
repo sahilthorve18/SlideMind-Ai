@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Loader2, Upload, X } from 'lucide-react'
+import Glyph from './Glyph'
 import { duration, ease, spring } from '../motion/tokens'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
@@ -264,14 +265,14 @@ export default function ChatInput({
 
           <div className="mt-2 flex items-end justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-              <Tooltip label="Attach a document or image">
+              <Tooltip label="Attach a document or image. Nothing confidential, please: a free AI service reads it.">
                 <button
                   type="button"
                   aria-label="Attach a document or image"
                   onClick={() => fileRef.current?.click()}
                   className="composer-ctl"
                 >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
+                  <Glyph name="attach" className="text-[18px]" />
                   <span className="hidden sm:inline">Attach</span>
                 </button>
               </Tooltip>
@@ -285,13 +286,13 @@ export default function ChatInput({
                   className="composer-ctl"
                 >
                   <motion.span
-                    className="material-symbols-outlined text-[18px]"
+                    className="inline-flex text-[18px]"
                     aria-hidden="true"
                     initial={false}
                     animate={{ rotate: deepResearch ? 360 : 0 }}
                     transition={spring.smooth}
                   >
-                    travel_explore
+                    <Glyph name="web" />
                   </motion.span>
                   <AnimatePresence initial={false}>
                     {deepResearch && (
@@ -317,7 +318,7 @@ export default function ChatInput({
                   onClick={() => setReviewOutline(!reviewOutline)}
                   className="composer-ctl"
                 >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
+                  <Glyph name="outline" className="text-[18px]" />
                   <span className={reviewOutline ? '' : 'hidden'}>Outline</span>
                 </button>
               </Tooltip>
@@ -339,7 +340,7 @@ export default function ChatInput({
                   style={{ backgroundColor: currentThemeObj.accent }}
                 />
                 <span className="max-w-[110px] truncate sm:max-w-[180px]">{currentThemeObj.name}</span>
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">expand_more</span>
+                <Glyph name="expand" className="text-[16px]" />
               </button>
               <DropdownPopover
                 triggerRef={styleTriggerRef}
@@ -448,7 +449,7 @@ export default function ChatInput({
                 title="How much text goes on each slide"
               >
                 <span className="capitalize">{density}</span>
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">expand_more</span>
+                <Glyph name="expand" className="text-[16px]" />
               </button>
               <DropdownPopover
                 triggerRef={densityTriggerRef}
@@ -526,12 +527,7 @@ export default function ChatInput({
                 {disabled && text.trim() ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#14100A] border-t-transparent" />
                 ) : (
-                  <span
-                    className={`material-symbols-outlined text-[20px] ${text.trim() ? 'text-[#14100A]' : ''}`}
-                    aria-hidden="true"
-                  >
-                    arrow_upward
-                  </span>
+                  <Glyph name="arrow-up" className={`text-[20px] ${text.trim() ? 'text-[#14100A]' : ''}`} />
                 )}
               </motion.button>
             )}
