@@ -73,7 +73,8 @@ def judge_batch(thumbs: list[bytes], message: str, topic: str, subject: str = ""
         "specific unrelated event or person) even if it superficially contains the right objects. "
         "Prefer photographs a designer would be happy to put on a professional slide.\n"
         'Return JSON: {"images": [{"n": int, "score": int, "reason": str}]} with one entry per image.')
-    r = gemini.generate_json(prompt, temperature=0.0, images=thumbs)
+    from services.deck import schemas
+    r = gemini.generate_json(prompt, temperature=0.0, images=thumbs, list_key="images", schema=schemas.IMAGE_SCORES)
     out = [{"score": 0, "reason": "not scored"} for _ in thumbs]
     for row in (r.get("images") or []):
         try:

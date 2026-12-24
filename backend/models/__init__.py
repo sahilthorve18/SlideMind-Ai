@@ -3,8 +3,11 @@ import uuid
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
+from sqlalchemy.orm import validates
+from sqlalchemy.types import Text, TypeDecorator
 
 from database import db
+from services.notes_text import notes_to_text
 
 EMBED_DIM = 768
 
@@ -23,6 +26,18 @@ def _now():
         t = _last_ts + 0.001
     _last_ts = t
     return datetime.fromtimestamp(t, timezone.utc)
+
+
+class NotesText(TypeDecorator):
+    """Text column whose saved lists of sentences read back as plain prose."""
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return notes_to_text(value)
+
+    def process_result_value(self, value, dialect):
+        return notes_to_text(value)
 
 
 class TimestampMixin:
@@ -115,7 +130,11 @@ class Slide(TimestampMixin, db.Model):
     google_object_id = db.Column(db.String(128))
     title = db.Column(db.String(512))
     content = db.Column(db.JSON, default=dict)
-    speaker_notes = db.Column(db.Text)
+    speaker_notes = db.Column(NotesText)
+
+    @validates("speaker_notes")
+    def _plain_notes(self, _key, value):
+        return notes_to_text(value)
 
 
 class PresentationVersion(db.Model):

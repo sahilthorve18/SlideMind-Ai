@@ -120,7 +120,7 @@ def test_edit_existing_slide_replaces_stale_cards_in_scene(app):
 
 
 def test_respec_slide_tool_accepts_user_numbers_and_updates_scene(app, monkeypatch):
-    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None, schema=None):
         return {
             "slides": [{
                 "n": 2,
@@ -621,7 +621,7 @@ def test_pipeline_tolerates_null_fact_ids_and_resolves_display_theme(app, monkey
     assert resolve_theme_id("Linear Precision") == "linear_dark"
     assert resolve_theme_id("neon") is None
 
-    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
+    def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None, schema=None):
         if "Extract the atomic facts" in prompt:
             return {"facts": [{"id": "F1", "claim": "Solar power capacity grew steadily.", "number": None, "source": "general", "kind": "fact"}], "gaps": []}
         if "Return JSON: {\"deck_title\"" in prompt:

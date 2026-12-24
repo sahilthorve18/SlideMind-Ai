@@ -6,17 +6,18 @@ and multimodal inspection for overflow, contrast, whitespace balance, and layout
 
 import io
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
 import fitz  # PyMuPDF
-from PIL import Image, ImageStat
+from PIL import Image, ImageFont, ImageStat
 from database import db
 from services import exporter, gemini
+from services.deck import schemas
+from services.prompt_safety import sanitize_prompt_label
 
 log = logging.getLogger(__name__)
 
 REPAIR_SCORE_THRESHOLD = 75
-CRITIQUE_MAX_WORKERS = 4
+SLIDES_PER_SHEET = 6  # more would make body text too small to judge
 
 
 def render_presentation_slides_to_images(presentation) -> List[Dict[str, Any]]:
@@ -92,71 +93,74 @@ def inspect_slide_image_heuristics(img_bytes: bytes) -> Dict[str, Any]:
         return {"has_adequate_contrast": True, "overflow_risk": "low", "balance_ratio": 0.9}
 
 
-def critique_slide_with_vision(image_bytes: bytes, slide_title: str, topic: str) -> dict:
-    """Uses Gemini Vision to evaluate a rendered slide PNG for layout defects, overflow, and readability."""
-    from flask import current_app
-    if not current_app or not current_app.config.get("GEMINI_API_KEY"):
-        log.debug("Vision critique skipped for '%s': GEMINI_API_KEY not configured.", slide_title)
-        return {"score": None, "passed": None, "status": "skipped", "problems": [], "fix_instruction": ""}
+def build_contact_sheet(items: List[Dict[str, Any]]) -> bytes:
+    """Lays rendered slides out two per row, each under a "SLIDE n" label, and returns one JPEG."""
+    from PIL import ImageDraw
 
+    cell_w, cell_h, label_h, gap = 960, 540, 40, 16
+    rows = (len(items) + 1) // 2
+    sheet = Image.new("RGB", (2 * cell_w + 3 * gap, rows * (cell_h + label_h + gap) + gap), (128, 128, 128))
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(28)
+    for i, item in enumerate(items):
+        x = gap + (i % 2) * (cell_w + gap)
+        y = gap + (i // 2) * (cell_h + label_h + gap)
+        draw.text((x, y), f"SLIDE {item['slide_number']}", fill=(255, 255, 255), font=font)
+        with Image.open(io.BytesIO(item["image_bytes"])) as im:
+            sheet.paste(im.convert("RGB").resize((cell_w, cell_h), Image.LANCZOS), (x, y + label_h))
+    out = io.BytesIO()
+    sheet.save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
+def _critique_error() -> dict:
+    return {"score": None, "passed": None, "status": "error", "problems": [], "fix_instruction": ""}
+
+
+def critique_sheet_with_vision(items: List[Dict[str, Any]], titles: Dict[int, str], topic: str) -> Dict[int, dict]:
+    """Scores several rendered slides in one vision call. Returns {slide_number: critique}; a slide the model
+    did not score is reported as an error, never as a pass."""
+    from flask import current_app
+
+    numbers = [i["slide_number"] for i in items]
+    if not current_app or not current_app.config.get("GEMINI_API_KEY"):
+        log.debug("Vision critique skipped: GEMINI_API_KEY not configured.")
+        return {n: {**_critique_error(), "status": "skipped"} for n in numbers}
+
+    listing = "\n".join(f"  SLIDE {n}: {sanitize_prompt_label(titles.get(n) or 'untitled', 120)}" for n in numbers)
     prompt = (
-        f"You are a master presentation art director evaluating a rendered slide.\n"
-        f"Deck Topic: {topic}\nSlide Title: {slide_title}\n"
-        "Inspect the rendered slide image for:\n"
+        "You are a master presentation art director. The image is a contact sheet of rendered slides from one deck; "
+        "each slide sits under its own label. Judge every slide separately. The grey gaps and labels are not part of the slides.\n"
+        f"Deck topic: {sanitize_prompt_label(topic, 200)}\nSlides on the sheet:\n{listing}\n"
+        "For each slide look for:\n"
         "1. Text overflow or clipping at margins\n"
         "2. Awkward whitespace balance or empty voids\n"
         "3. Low contrast or unreadable text\n"
         "4. Layout elegance and visual hierarchy\n"
-        'Return JSON: {"score": int (0-100), "passed": bool, "problems": [str], "fix_instruction": str}'
+        'Return JSON: {"slides": [{"n": slide number, "score": int 0-100, "problems": [str], "fix_instruction": str}]} '
+        "with one entry per slide."
     )
+    out = {n: _critique_error() for n in numbers}
     try:
-        res = gemini.generate_json(prompt, temperature=0.2, images=[image_bytes])
-        raw_score = res.get("score")
-        if raw_score is None:
-            raise ValueError("Vision critique returned no score")
-        score = max(0, min(100, int(raw_score)))
-        passed = bool(res.get("passed", score >= REPAIR_SCORE_THRESHOLD)) and score >= REPAIR_SCORE_THRESHOLD
-        return {
-            "score": score,
-            "passed": passed,
-            "status": "ok",
-            "problems": [str(p) for p in (res.get("problems") or [])],
-            "fix_instruction": str(res.get("fix_instruction", "")),
-        }
+        res = gemini.generate_json(prompt, temperature=0.2, images=[build_contact_sheet(items)], list_key="slides",
+                                   schema=schemas.SHEET_CRITIQUE)
     except Exception as e:
-        log.warning("Vision critique failed for '%s': %s", slide_title, e)
-        return {"score": None, "passed": None, "status": "error", "problems": [], "fix_instruction": ""}
-
-
-def _select_slides_for_critique(presentation, rendered_images: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Selects slides most likely to exhibit visual defects so we don't waste Vision calls on trivial slides."""
-    slides_by_pos = {s.position: s for s in presentation.slides}
-    total = len(rendered_images)
-    selected = []
-    for item in rendered_images:
-        sn = item["slide_number"]
-        slide_obj = slides_by_pos.get(sn)
-        heuristics = inspect_slide_image_heuristics(item["image_bytes"])
-        heuristic_risk = (
-            not heuristics.get("has_adequate_contrast", True)
-            or heuristics.get("overflow_risk", "low") != "low"
-            or heuristics.get("balance_ratio", 1.0) < 0.6
-        )
-        if total <= 4 or heuristic_risk or not slide_obj:
-            selected.append(item)
+        log.warning("Vision critique failed for slides %s: %s", numbers, e)
+        return out
+    for row in res.get("slides") or []:
+        try:
+            n, score = int(row["n"]), max(0, min(100, int(row["score"])))
+        except (KeyError, TypeError, ValueError):
             continue
-        spec = (slide_obj.content or {}).get("spec") or {}
-        kind = spec.get("kind", "content")
-        blocks = spec.get("blocks") or []
-        block_types = {b.get("type") for b in blocks if isinstance(b, dict)}
-        is_complex = (
-            bool(spec.get("image"))
-            or bool(block_types & {"chart", "diagram", "stat_row", "table", "columns"})
-            or len(blocks) >= 2
-        )
-        if kind == "content" and is_complex:
-            selected.append(item)
-    return selected
+        if n in out:
+            out[n] = {
+                "score": score,
+                "passed": score >= REPAIR_SCORE_THRESHOLD,
+                "status": "ok",
+                "problems": [str(p) for p in (row.get("problems") or [])],
+                "fix_instruction": str(row.get("fix_instruction") or ""),
+            }
+    return out
 
 
 def run_render_and_critique_repair(
@@ -165,11 +169,10 @@ def run_render_and_critique_repair(
     max_repairs: int = 2,
     cancel_check=None,
 ) -> list[str]:
-    """Render-and-critique loop: renders slides to PNGs, critiques likely-problematic slides in parallel,
+    """Render-and-critique loop: renders slides to PNGs, critiques all of them on contact sheets (one call per sheet),
     repairs failing slides (< 75) via respec_slide, and persists real critique scores on the presentation."""
     repairs_done = []
     try:
-        from flask import current_app
         from sqlalchemy.orm.attributes import flag_modified
         from services.deck import pipeline
 
@@ -180,55 +183,27 @@ def run_render_and_critique_repair(
         if not images:
             return repairs_done
 
-        targets = _select_slides_for_critique(presentation, images)
         slides_by_pos = {s.position: s for s in presentation.slides}
-
-        app_obj = None
-        try:
-            app_obj = current_app._get_current_object()
-        except Exception:
-            pass
-
-        def _run_critique(item):
-            sn = item["slide_number"]
-            s_obj = slides_by_pos.get(sn)
-            title = s_obj.title if s_obj else f"Slide {sn}"
-            if app_obj:
-                with app_obj.app_context():
-                    try:
-                        if cancel_check:
-                            cancel_check()
-                        crit = critique_slide_with_vision(item["image_bytes"], title, topic)
-                    finally:
-                        db.session.remove()
-            else:
-                if cancel_check:
-                    cancel_check()
-                crit = critique_slide_with_vision(item["image_bytes"], title, topic)
-            return sn, crit
+        titles = {n: s.title for n, s in slides_by_pos.items()}
 
         critique_results: List[Dict[str, Any]] = []
-        if targets:
-            pool = ThreadPoolExecutor(max_workers=min(len(targets), CRITIQUE_MAX_WORKERS))
-            futures = [pool.submit(_run_critique, item) for item in targets]
-            try:
-                for f in as_completed(futures):
-                    if cancel_check:
-                        cancel_check()
-                    sn, crit = f.result()
-                    critique_results.append({"slide_number": sn, **crit})
-                pool.shutdown(wait=True)
-            except BaseException:
-                for f in futures:
-                    f.cancel()
-                pool.shutdown(wait=False, cancel_futures=True)
-                raise
+        for start in range(0, len(images), SLIDES_PER_SHEET):
+            if cancel_check:
+                cancel_check()
+            sheet = critique_sheet_with_vision(images[start:start + SLIDES_PER_SHEET], titles, topic)
+            critique_results.extend({"slide_number": sn, **crit} for sn, crit in sheet.items())
 
         critique_results.sort(key=lambda c: c["slide_number"])
 
         failing = [
             c for c in critique_results
             if c.get("status") == "ok" and (not c.get("passed") or (c.get("score") is not None and c["score"] < REPAIR_SCORE_THRESHOLD))
+        ]
+        # Only content slides can be redesigned; covers and section slides keep their fixed layouts
+        failing = [
+            c for c in failing
+            if c["slide_number"] in slides_by_pos
+            and ((slides_by_pos[c["slide_number"]].content or {}).get("spec") or {}).get("kind", "content") == "content"
         ]
         # Repair lowest-scoring slides first
         failing.sort(key=lambda c: c.get("score") if c.get("score") is not None else 0)
@@ -239,8 +214,6 @@ def run_render_and_critique_repair(
                 cancel_check()
             sn = item["slide_number"]
             slide_obj = slides_by_pos.get(sn)
-            if not slide_obj:
-                continue
             instruction = item.get("fix_instruction") or "; ".join(item.get("problems") or []) or "Improve visual hierarchy and layout balance."
             ok, errs = pipeline.respec_slide(presentation, slide_obj, instruction)
             if ok:

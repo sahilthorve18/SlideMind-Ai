@@ -26,7 +26,7 @@ FACTS = [
 TOPIC = "CampusCare ticketing for the CS lab equipment with staff, technician and admin roles"
 
 
-def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
+def fake_json(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None, schema=None):
     if "Extract the atomic facts" in prompt:
         return {"facts": FACTS, "gaps": []}
     if "Plan a" in prompt:
@@ -296,7 +296,7 @@ def test_chat_tool_chart_and_diagram_edits_update_composed_spec(app, scripted, m
             assert chart_block["series"][0]["values"] == [12, 8, 3]
 
 
-def test_critique_repair_parallel_scoring_and_validator_guard(app, scripted, monkeypatch):
+def test_critique_repair_sheet_scoring_and_validator_guard(app, scripted, monkeypatch):
     """Render-and-critique repairs scores < 75, ignores errored checks in pass counts, saves scores, and refuses invented numbers."""
     from services import visual_quality_checker, intelligence
 
@@ -322,7 +322,13 @@ def test_critique_repair_parallel_scoring_and_validator_guard(app, scripted, mon
             # Simulate transient error on remaining slides -> must NOT fake score=85/passed
             return {"score": None, "passed": None, "status": "error", "problems": [], "fix_instruction": ""}
 
-        monkeypatch.setattr(visual_quality_checker, "critique_slide_with_vision", mock_critique)
+        sheets = []
+
+        def mock_sheet(items, titles, topic):
+            sheets.append([i["slide_number"] for i in items])
+            return {n: mock_critique(None, titles[n], topic) for n in sheets[-1]}
+
+        monkeypatch.setattr(visual_quality_checker, "critique_sheet_with_vision", mock_sheet)
 
         # Case A: Repair attempt produces invented number -> validator rejects it and keeps slide unchanged
         bad_spec = {
@@ -336,6 +342,7 @@ def test_critique_repair_parallel_scoring_and_validator_guard(app, scripted, mon
         monkeypatch.setattr(gemini, "generate_json", lambda *a, **k: bad_spec)
         repairs = visual_quality_checker.run_render_and_critique_repair(p, TOPIC, max_repairs=2)
         assert repairs == []
+        assert sheets == [[1, 2, 3, 4]]  # one call covers the whole deck
         s3 = next(s for s in p.slides if s.position == 3)
         assert s3.title == original_s3_title  # unchanged!
 
@@ -628,7 +635,7 @@ def test_card_sizing_min_body_16pt_and_generic_filler_gate(app, monkeypatch):
     # Rejected generic spec goes through repair pass and falls back to grounded facts when repair still fails
     calls = []
 
-    def always_generic(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None):
+    def always_generic(prompt, system=None, temperature=0.4, model=None, images=None, list_key=None, schema=None):
         calls.append(prompt)
         return {"slides": [{
             "n": 2,
