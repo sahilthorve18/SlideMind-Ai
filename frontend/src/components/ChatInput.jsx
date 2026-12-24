@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check } from 'lucide-react'
+import { Check, Loader2, Upload, X } from 'lucide-react'
 import { duration, ease, spring } from '../motion/tokens'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
+import { api } from '../services/api'
+import { useApp } from '../context/AppContext'
 import Tooltip from '../motion/Tooltip'
 import { useTypewriterPlaceholder } from '../hooks/useTypewriterPlaceholder'
 
@@ -33,15 +35,75 @@ export default function ChatInput({
     setReviewOutlineState(on)
     localStorage.setItem('sm_review_outline', on ? '1' : '0')
   }
-  const [density, setDensity] = useState('detailed') // 'detailed' | 'balanced' | 'concise'
+  // 'detailed' | 'balanced' | 'concise'. Style and density are remembered: the composer is a new one in every chat
+  const [density, setDensityState] = useState(() => localStorage.getItem('sm_density') || 'detailed')
+  const setDensity = (id) => {
+    setDensityState(id)
+    localStorage.setItem('sm_density', id)
+  }
   const [showStyleMenu, setShowStyleMenu] = useState(false)
   const [showDensityMenu, setShowDensityMenu] = useState(false)
-  const [currentStyle, setCurrentStyle] = useState(selectedTheme || 'linear_dark')
+  const [currentStyle, setCurrentStyleState] = useState(() => selectedTheme || localStorage.getItem('sm_deck_style') || 'linear_dark')
+  const setCurrentStyle = (id) => {
+    setCurrentStyleState(id)
+    localStorage.setItem('sm_deck_style', id)
+  }
 
   useEffect(() => {
-    if (selectedTheme) setCurrentStyle(selectedTheme)
+    if (selectedTheme) setCurrentStyleState(selectedTheme)
   }, [selectedTheme])
   const fileRef = useRef(null)
+  const { user, toast, openAuthModal } = useApp()
+  const templateRef = useRef(null)
+  const [templates, setTemplates] = useState([])
+  const [uploading, setUploading] = useState(false)
+  useEffect(() => {
+    if (!user) {
+      setTemplates([])
+      return
+    }
+    let alive = true
+    api
+      .myTemplates()
+      .then((list) => {
+        if (!alive) return
+        setTemplates(list)
+        // a remembered template that was removed, or belongs to another account
+        setCurrentStyleState((id) => (id.startsWith('brand:') && !list.some((t) => t.id === id) ? 'linear_dark' : id))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [user?.id])
+
+  const addTemplate = async (file) => {
+    if (!file) return
+    setUploading(true)
+    try {
+      const t = await api.uploadTemplate(file)
+      setTemplates((list) => [t, ...list])
+      setCurrentStyle(t.id)
+      const swapped = ['title', 'body'].map((k) => t.fonts?.[k]).find((f) => f && f.wanted !== f.used)
+      toast(
+        `New decks will use "${t.name}"${t.has_logo ? ' with its logo' : ''}.${swapped ? ` ${swapped.wanted} is not available, so ${swapped.used} is used instead.` : ''}`,
+        'success'
+      )
+    } catch (e) {
+      toast(e.message, 'error')
+    } finally {
+      setUploading(false)
+    }
+  }
+  const removeTemplate = async (id) => {
+    try {
+      await api.deleteTemplate(id)
+      setTemplates((list) => list.filter((t) => t.id !== id))
+      if (currentStyle === id) setCurrentStyle('linear_dark')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
   const [dropping, setDropping] = useState(false)
   const dragDepth = useRef(0)
 
@@ -128,8 +190,10 @@ export default function ChatInput({
     }
   }
 
-  const currentThemeObj =
-    DESIGN_SYSTEMS.find((d) => d.id === currentStyle) || DESIGN_SYSTEMS[0]
+  const ownTemplate = templates.find((t) => t.id === currentStyle)
+  const currentThemeObj = ownTemplate
+    ? { name: ownTemplate.name, accent: `#${ownTemplate.tokens.accent}` }
+    : DESIGN_SYSTEMS.find((d) => d.id === currentStyle) || DESIGN_SYSTEMS[0]
 
   const optionRow = (selected) =>
     `flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left transition-colors ${
@@ -146,6 +210,17 @@ export default function ChatInput({
         hidden
         onChange={(e) => {
           onFiles?.([...e.target.files])
+          e.target.value = ''
+        }}
+      />
+
+      <input
+        ref={templateRef}
+        type="file"
+        accept=".pptx,.potx"
+        hidden
+        onChange={(e) => {
+          addTemplate(e.target.files[0])
           e.target.value = ''
         }}
       />
@@ -281,6 +356,51 @@ export default function ChatInput({
                       style={{ maxHeight: Math.max(160, maxHeight - 36) }}
                       className="space-y-0.5 overflow-y-auto pr-1"
                     >
+                      {templates.map((t) => (
+                        <div key={t.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={currentStyle === t.id}
+                            onClick={() => {
+                              setCurrentStyle(t.id)
+                              setShowStyleMenu(false)
+                            }}
+                            className={`${optionRow(currentStyle === t.id)} min-w-0 flex-1`}
+                          >
+                            <span className="flex min-w-0 items-center gap-3">
+                              <span className="h-3 w-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ backgroundColor: `#${t.tokens.accent}` }} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-medium text-[#F4E6D3]">{t.name}</span>
+                                <span className="mt-0.5 block truncate text-xs text-[#9A9BA1]">Your template{t.has_logo ? ', with logo' : ''}</span>
+                              </span>
+                            </span>
+                            {currentStyle === t.id && <Check size={15} className="ml-2 shrink-0 text-[#F28C28]" />}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove template ${t.name}`}
+                            onClick={() => removeTemplate(t.id)}
+                            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#9A9BA1] transition-colors hover:bg-white/[0.07] hover:text-[#F4E6D3]"
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => (user ? templateRef.current?.click() : openAuthModal({ message: 'Sign in to use your own template.' }))}
+                        className={optionRow(false)}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          {uploading ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <Upload size={14} className="shrink-0" />}
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-[#F4E6D3]">Use my PowerPoint template</span>
+                            <span className="mt-0.5 block truncate text-xs text-[#9A9BA1]">Takes its colours, fonts and logo (.pptx)</span>
+                          </span>
+                        </span>
+                      </button>
                       {DESIGN_SYSTEMS.map((ds) => {
                         const isSelected = currentStyle === ds.id
                         return (

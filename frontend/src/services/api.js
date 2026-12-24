@@ -92,6 +92,17 @@ export const api = {
       throw new Error(msg)
     }
   },
+  getShareLink: (id) => unwrap(client.get(`/api/presentation/${id}/share`)),
+  createShareLink: (id) => unwrap(client.post(`/api/presentation/${id}/share`)),
+  removeShareLink: (id) => unwrap(client.delete(`/api/presentation/${id}/share`)),
+  publicDeck: (token) => unwrap(client.get(`/api/public/deck/${encodeURIComponent(token)}`)),
+  myTemplates: () => unwrap(client.get('/api/templates/mine')),
+  uploadTemplate: (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return unwrap(client.post('/api/templates/mine', fd))
+  },
+  deleteTemplate: (id) => unwrap(client.delete(`/api/templates/mine/${encodeURIComponent(id)}`)),
   designSystems: () => unwrap(client.get('/api/design-systems')),
   regenerateSlide: (id, position, payload = '') => {
     const body = typeof payload === 'string' ? { instructions: payload } : (payload || {})

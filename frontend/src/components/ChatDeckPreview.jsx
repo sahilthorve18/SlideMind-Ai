@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import SlideView from './SlideView'
 import ExportModal from './ExportModal'
+import ShareButton from './ShareButton'
 import { api } from '../services/api'
 import { getDesignSystemById } from '../services/designSystems'
 import { useApp } from '../context/AppContext'
@@ -184,7 +185,7 @@ export default function ChatDeckPreview({
             <div className="tabular flex items-center gap-2 text-xs text-[#9A9BA1]">
               <span>{slides.length} slides</span>
               <span>•</span>
-              <span>{design?.name || themeId}</span>
+              <span>{themeId.startsWith('brand:') ? data.settings?.brand?.name || 'My template' : design?.name || themeId}</span>
               {isUpdating && (
                 <>
                   <span>•</span>
@@ -227,6 +228,13 @@ export default function ChatDeckPreview({
               <Download size={13} />
               <span>Export</span>
             </button>
+          )}
+
+          {!viewingOld && (
+            <ShareButton
+              presentationId={presentationId}
+              className="flex items-center gap-1.5 rounded-full liquid-glass-btn px-3 py-1.5 text-xs font-medium text-[#F4E6D3] hover:text-[#F28C28] cursor-pointer transition-colors"
+            />
           )}
 
           {!versionId && (

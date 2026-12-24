@@ -892,8 +892,8 @@ def _frame(c, title, tagline, kicker, side_bleed=None, rail_img=False):
         if bflip:
             tx = biw + 0.5
 
-    if t.comp.ornament in ("dots", "corner") and not side_bleed and place != "center":
-        tw -= 1.5  # the ornament sits in the top right corner
+    if (t.logo or t.comp.ornament in ("dots", "corner")) and not side_bleed and place != "center":
+        tw -= 1.9 if t.logo else 1.5  # the logo or ornament sits in the top right corner
     al = "c" if place == "center" and not side_bleed else "l"
     _ornament(c, t.comp.ornament if t.comp.ornament != "rule" else "none", tx, 0.55)
     ky = 0.48
@@ -1320,6 +1320,20 @@ def _photo_statement(c, spec, img, block):
     text(c, W - 1.75, H - 0.5, 1.0, 0.3, f"{c.idx + 1} / {c.total}", 12, "D8D8DE", align="r")
 
 
+def _logo(c, kind, img):
+    """The template's logo: bottom left on the cover, top right on content slides. Not on a photo, and not on section
+    slides, whose brand-coloured background would swallow it."""
+    if kind == "section" or kind != "title" and any(p["k"] == "image" and p["y"] < 0.95 and p["x"] + p["w"] > W - 2.4 for p in c.items):
+        return
+    max_w, max_h = (2.4, 0.6) if kind == "title" else (1.6, 0.48)
+    aspect = float(c.t.logo.get("aspect") or 1)
+    w = min(max_w, max_h * aspect)
+    h = w / aspect
+    x, y = (0.9, 6.55) if kind == "title" else (W - 0.75 - w, 0.42)
+    c.gid = 0
+    c.add({"k": "image", "x": x, "y": y, "w": w, "h": h, "src": {"url": c.t.logo["url"]}, "alt": "Logo", "r": 0, "line": None, "fy": 0.5, "fit": "contain"})
+
+
 def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
     """spec: {title, tagline?, kicker?, kind: title|section|content, blocks[], image?}"""
     t = resolve_theme(theme_name)
@@ -1384,6 +1398,8 @@ def build_scene(spec: dict, theme_name, idx=0, total=1, deck_title="") -> dict:
         for i, (b, rr) in enumerate(_place(blocks, (x, y, w, h), gap, flip, t.font_title)):
             c.gid = i + 1
             RENDER[b["type"]](c, b, rr)
+    if t.logo:
+        _logo(c, kind, img)
     return {"w": W, "h": H, "bg": t.bg, "items": c.items, "transition": t.comp.transition, "entrance": t.comp.entrance,
             "warnings": c.warnings, "theme": t.id, "title": spec.get("title", ""),
             "tokens": {"bg": t.bg, "card": t.card, "title": t.title, "body": t.body, "muted": t.muted, "accent": t.accent, "accent2": t.accent2,

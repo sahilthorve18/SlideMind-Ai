@@ -253,6 +253,7 @@ def chat():
         docs = Document.query.filter(Document.user_id == g.user.id, Document.status == "indexed", Document.id.in_(doc_ids)).all() if doc_ids else []
         doc_names = [d.filename for d in docs]
 
+        from services.deck.brand import settings_for
         from services.design_systems import resolve_theme_id
         resolved_theme = resolve_theme_id(style) or "modern_light"
         params = {
@@ -266,6 +267,7 @@ def chat():
             "language": language.detect(text),
             "density": density if density in ("detailed", "balanced", "concise") else "detailed",
             "review_outline": data.get("review_outline") is True,
+            **(settings_for(g.user.id, style) or {}),
             "use_web_research": deep_research,
             "publish": False,
             "document_ids": [d.id for d in docs]
@@ -293,7 +295,7 @@ def chat():
                 conversation_id=c.id,
                 presentation_id=c.active_presentation_id,
                 message=text,
-                style=style,
+                style=None if str(style or "").startswith("brand:") else style,
                 deep_research=deep_research,
                 density=density,
                 run_agent_fn=run_agent,
