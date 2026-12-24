@@ -12,6 +12,7 @@ import Home from './pages/Home'
 import Chat from './pages/Chat'
 import Templates from './pages/Templates'
 const Presentations = lazy(() => import('./pages/Presentations'))
+const SharedDeck = lazy(() => import('./pages/SharedDeck'))
 import Login from './pages/Login'
 import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
@@ -61,6 +62,15 @@ export default function App() {
       navigate(id ? `/chat/${id}` : '/chat')
     } else if (targetView === 'templates') navigate('/templates')
     else if (targetView === 'presentations') navigate('/presentations')
+  }
+
+  // A shared deck is for people without an account: no sign-in check, no app around it
+  if (location.pathname.startsWith('/share/')) {
+    return (
+      <Suspense fallback={null}>
+        <SharedDeck token={location.pathname.slice('/share/'.length).split('/')[0]} />
+      </Suspense>
+    )
   }
 
   if (!authReady) {

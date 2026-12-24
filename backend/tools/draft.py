@@ -834,7 +834,7 @@ def auto_populate_visuals(ctx, a):
 
     user_query = str(a.get("query") or "").strip()
     replace_existing = bool(a.get("replace_existing", False))
-    theme = (p.settings or {}).get("theme", "swiss_minimal")
+    theme = adapter.deck_theme(p)
 
     def _has_image(sl) -> bool:
         c = sl.content or {}

@@ -189,7 +189,7 @@ def me():
 def export_user_data():
     """GDPR Article 20: Right to data portability. Exports all user data as JSON."""
     from datetime import datetime, timezone
-    from models import Conversation, Document, Presentation
+    from models import BrandTemplate, Conversation, Document, Presentation
 
     presentations = [
         {
@@ -232,6 +232,7 @@ def export_user_data():
         "presentations": presentations,
         "conversations": conversations,
         "documents": docs,
+        "templates": [{"id": t.id, "name": t.name, **t.data} for t in BrandTemplate.query.filter_by(user_id=g.user.id).all()],
     })
 
 
@@ -239,8 +240,10 @@ def export_user_data():
 @require_auth
 def delete_user_account():
     """GDPR Article 17: Right to erasure. Permanently deletes account and cascades all associated data."""
-    from models import BackgroundJob, Conversation, Document, Presentation, VisualAsset
+    from models import BackgroundJob, BrandTemplate, Conversation, Document, Presentation, VisualAsset
     uid = g.user.id
+
+    BrandTemplate.query.filter_by(user_id=uid).delete()
 
     for p in Presentation.query.filter_by(user_id=uid).all():
         db.session.delete(p)
