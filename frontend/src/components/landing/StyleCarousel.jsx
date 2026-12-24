@@ -5,15 +5,18 @@ import ModernTemplateCard from '../ModernTemplateCard'
 import Magnetic from '../../motion/Magnetic'
 
 const TURN = Math.PI * 2
-const CRUISE = TURN / 75 // one revolution every 75 seconds
+const CRUISE = TURN / 75 // the whole collection passes in 75 seconds
 const HOVER = 0.12 // share of that speed while the cursor rests on the ring
 const MAX_FLING = 2.6 // radians per second
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+const TILT = (42 * Math.PI) / 180 // how far a neighbour turns away
+// 0 at the centre, 1 from the first neighbour on, with the corner between the two rounded off
+const turned = (t) => (t < 0.75 ? t : t > 1.25 ? 1 : t - (t - 0.75) ** 2)
 const wrap = (a) => a - TURN * Math.round(a / TURN) // into -180..180 degrees
 
 /**
- * A ring of deck styles that orbits a shared vertical axis. It turns on its own, can be dragged and flung,
+ * An endless 3D strip of deck styles. It drifts on its own and never reaches an end, can be dragged and flung,
  * and a click brings a card to the front.
  *
  * One time-based loop owns the angle and writes transform and opacity straight to the elements. React only
@@ -55,56 +58,64 @@ export default function StyleCarousel({ items, onUse, onInspect }) {
       live: null,
     }))
 
-    let angle = 0
+    let angle = Math.min(2, count - 1) * gap
     let speed = 0
     let goal = null // angle to glide to, or null while turning freely
-    let radius = 1200
+    let step = 330 // distance between the centre card and its neighbour
+    let part = 0
+    let radius = 1000
     let nearest = -1
     let raf = 0
     let last = 0
     let onScreen = false
     let holdUntil = 0
-    let horizon = 0.4 // cosine of the angle where a card disappears round the side
-    let horizonTo = horizon
+    let reach = 3.2 // how many cards from the centre one has faded out completely
+    let reachTo = reach
     let frames = 0
     let slow = 0
     const is = { paused: false, hover: false, focus: false, press: false, drag: false, chosen: false }
 
     const measure = () => {
-      // neighbours tuck slightly behind the front card, and the whole ring fits a laptop screen
-      radius = (els[0].li.offsetWidth * (window.innerWidth < 640 ? 0.36 : 0.42)) / Math.sin(Math.PI / count)
+      const width = els[0].li.offsetWidth
+      step = clamp(stage.clientWidth * 0.3, 210, 330)
+      radius = step / gap // so that dragging by one step turns the loop by one card
+      // two cards trading places would overlap and swap with a flicker: part them just enough to pass cleanly
+      part = Math.max(0, (width / 2) * Math.cos(TILT / 2) - step / 2 + 4)
     }
 
     const paint = () => {
-      // the ring opens and rises as it scrolls in, and closes again on the way back
+      // the strip rises as it scrolls in, and sinks again on the way back
       const box = stage.parentElement.getBoundingClientRect()
       const seen = reduced ? 1 : clamp((window.innerHeight - box.top) / (window.innerHeight * 0.8))
       const open = 1 - (1 - seen) ** 3
       stage.style.transform = `translate3d(0, ${((1 - open) * 70).toFixed(2)}px, 0) scale(${(0.94 + open * 0.06).toFixed(4)})`
       stage.style.opacity = clamp(open * 1.25).toFixed(3)
-      const r = radius * (0.74 + open * 0.26)
 
       let best = 0
-      let bestCos = -2
+      let bestOff = Infinity
       for (let i = 0; i < count; i++) {
         const el = els[i]
-        const a = wrap(i * gap - angle)
-        const cos = Math.cos(a)
-        if (cos > bestCos) {
-          bestCos = cos
+        const off = wrap(i * gap - angle) / gap // in cards: 0 is the centre, 1 its right-hand neighbour
+        const t = Math.abs(off)
+        if (t < bestOff) {
+          bestOff = t
           best = i
         }
-        // Cards past the side of the ring sit behind the front ones, so they fade out and are not drawn until they
-        // come round again. Drawing all of them took built-in laptop graphics from 60 down to 25 frames per second
-        const shown = cos > horizon
+        // only the cards near the centre are drawn; the rest wait their turn out of sight
+        const shown = t < reach
         if (shown !== el.shown) el.li.style.visibility = (el.shown = shown) ? 'visible' : 'hidden'
         if (!shown) continue
-        el.li.style.transform = `translate3d(${(Math.sin(a) * r).toFixed(2)}px, 0, ${((cos - 1) * r).toFixed(2)}px) rotateY(${a.toFixed(4)}rad)`
-        el.li.style.opacity = clamp((cos - horizon) / 0.22).toFixed(3)
-        const dim = clamp((1 - cos) * 1.25 - 0.015, 0, 0.74)
+        const side = Math.sign(off)
+        const turn = turned(t)
+        const depth = t < 1 ? t * t * (2 - t) : t // eases through the centre instead of bouncing off it
+        // neighbours turn away and recede; past the first one they pack closer together
+        const x = side * (turn * step + (t - turn) * step * 0.62 + (t < 1 ? part * Math.sin(Math.PI * t) ** 2 : 0))
+        el.li.style.transform = `translate3d(${x.toFixed(2)}px, 0, ${(-170 * depth).toFixed(2)}px) rotateY(${(-side * turn * TILT).toFixed(4)}rad)`
+        el.li.style.opacity = clamp(reach - t).toFixed(3)
+        const dim = clamp(depth * 0.34, 0, 0.72)
         el.shade.style.opacity = dim.toFixed(3)
-        el.shade.style.visibility = dim ? 'inherit' : 'hidden'
-        const z = Math.round(cos * 100) + 100
+        el.shade.style.visibility = dim > 0.004 ? 'inherit' : 'hidden'
+        const z = 50 - Math.round(t * 10)
         if (z !== el.z) el.li.style.zIndex = el.z = z
       }
       if (best !== nearest) {
@@ -127,14 +138,14 @@ export default function StyleCarousel({ items, onUse, onInspect }) {
       const raw = (now - last) / 1000
       const dt = Math.min(raw, 0.05)
       last = now
-      // a device that cannot keep up gets a narrower ring: fewer cards, same motion
+      // a device that cannot keep up gets a shorter strip: fewer cards, same motion
       frames++
       if (raw > 0.024 && raw < 0.5) slow++
       if (frames >= 90) {
-        if (slow > 4) horizonTo = Math.min(0.66, horizonTo + 0.13)
+        if (slow > 4) reachTo = Math.max(2.2, reachTo - 0.5)
         frames = slow = 0
       }
-      horizon += (horizonTo - horizon) * (1 - Math.exp(-dt * 2))
+      reach += (reachTo - reach) * (1 - Math.exp(-dt * 2))
       if (goal !== null) {
         // a critically damped spring: quick to leave, no overshoot
         speed += (-(angle - goal) * 42 - 13 * speed) * dt
@@ -341,7 +352,7 @@ export default function StyleCarousel({ items, onUse, onInspect }) {
         <ul
           ref={stageRef}
           tabIndex={0}
-          aria-label="Deck styles. Use the left and right arrow keys to turn the ring, and space to pause it."
+          aria-label="Deck styles. Use the left and right arrow keys to move through them, and space to pause it."
           className="flow-ring absolute inset-0 select-none"
         >
           {cards}
@@ -366,7 +377,7 @@ export default function StyleCarousel({ items, onUse, onInspect }) {
           <button
             type="button"
             onClick={togglePause}
-            aria-label={paused ? 'Resume the rotation' : 'Pause the rotation'}
+            aria-label={paused ? 'Resume the motion' : 'Pause the motion'}
             className="grid h-11 w-11 cursor-pointer place-items-center rounded-full text-[#9A9BA1] transition-colors hover:bg-white/[0.06] hover:text-[#F4E6D3]"
           >
             {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
