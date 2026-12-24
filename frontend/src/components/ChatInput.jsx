@@ -20,10 +20,14 @@ export default function ChatInput({
   onSelectTheme,
   inConversation = false,
   draft = null,
+  research,
+  onResearchChange,
 }) {
   const [text, setText] = useState('')
   const [isFocused, setIsFocused] = useState(false)
-  const [deepResearch, setDeepResearch] = useState(true)
+  const [localResearch, setLocalResearch] = useState(true)
+  const deepResearch = research ?? localResearch
+  const setDeepResearch = onResearchChange ?? setLocalResearch
   const [density, setDensity] = useState('detailed') // 'detailed' | 'balanced' | 'concise'
   const [showStyleMenu, setShowStyleMenu] = useState(false)
   const [showDensityMenu, setShowDensityMenu] = useState(false)
