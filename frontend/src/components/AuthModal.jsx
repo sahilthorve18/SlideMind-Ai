@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { X, Zap, Mail, ArrowRight, ShieldCheck } from 'lucide-react'
+import { X, Zap, ArrowRight, ShieldCheck } from 'lucide-react'
 import BrandLogo from './BrandLogo'
+import EmailCodeForm from './EmailCodeForm'
 import { useApp } from '../context/AppContext'
 
 import { Backdrop, Panel } from '../motion/Overlay'
 export default function AuthModal({ onClose }) {
   const {
-    login,
     guestLogin,
     startGoogle,
     toast,
@@ -14,8 +14,6 @@ export default function AuthModal({ onClose }) {
     closeAuthModal,
   } = useApp()
 
-  const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
   const [guestBusy, setGuestBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
 
@@ -25,7 +23,7 @@ export default function AuthModal({ onClose }) {
   }
 
   const handleGuest = async () => {
-    if (guestBusy || busy || googleBusy) return
+    if (guestBusy || googleBusy) return
     setGuestBusy(true)
     try {
       const u = await guestLogin()
@@ -42,7 +40,7 @@ export default function AuthModal({ onClose }) {
   }
 
   const handleGoogle = async () => {
-    if (googleBusy || guestBusy || busy) return
+    if (googleBusy || guestBusy) return
     setGoogleBusy(true)
     try {
       if (authModalConfig?.pendingMessage) {
@@ -52,29 +50,11 @@ export default function AuthModal({ onClose }) {
       await startGoogle(window.location.origin)
     } catch (err) {
       if (err.code === 'google_not_configured' || err.status === 503) {
-        toast('Google sign-in is not configured on this server. Please use Guest Pass or email.', 'info')
+        toast('Google sign-in is not configured on this server. Please continue as a guest.', 'info')
       } else {
         toast(err.message || 'Google sign-in failed.', 'error')
       }
       setGoogleBusy(false)
-    }
-  }
-
-  const handleEmailSubmit = async (e) => {
-    e.preventDefault()
-    if (!email.trim() || busy || guestBusy || googleBusy) return
-    setBusy(true)
-    try {
-      const u = await login(email.trim())
-      toast('Signed in successfully!', 'success')
-      if (authModalConfig?.onSuccess) {
-        authModalConfig.onSuccess(u)
-      }
-      handleClose()
-    } catch (err) {
-      toast(err.message || 'Failed to sign in. Please try again.', 'error')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -127,7 +107,7 @@ export default function AuthModal({ onClose }) {
         <button
           type="button"
           onClick={handleGoogle}
-          disabled={googleBusy || guestBusy || busy}
+          disabled={googleBusy || guestBusy}
           className="liquid-glass-btn w-full flex items-center justify-center gap-3 rounded-2xl px-4 py-2.5 text-xs font-medium text-[#F4E6D3] transition active:scale-98 cursor-pointer disabled:opacity-50 mb-3"
         >
           {googleBusy ? (
@@ -159,7 +139,7 @@ export default function AuthModal({ onClose }) {
         <button
           type="button"
           onClick={handleGuest}
-          disabled={guestBusy || busy || googleBusy}
+          disabled={guestBusy || googleBusy}
           className="liquid-glass-btn-primary w-full flex items-center justify-between rounded-2xl px-4 py-2.5 text-xs font-semibold active:scale-98 transition disabled:opacity-50 cursor-pointer mb-3 group text-[#101114]"
         >
           <div className="flex items-center gap-2.5">
@@ -178,48 +158,13 @@ export default function AuthModal({ onClose }) {
           )}
         </button>
 
-        {/* Divider */}
-        <div className="relative my-3.5">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-white/[0.08]" />
-          </div>
-          <div className="relative flex justify-center text-xs">
-            <span className="bg-[#17191E] px-2.5 text-[#888A90]">or with email</span>
-          </div>
-        </div>
-
-        {/* Action 3: Email Sign In / Create Account */}
-        <form onSubmit={handleEmailSubmit} className="space-y-2.5">
-          <div className="relative">
-            <Mail size={13} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#888A90]" />
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              className="w-full rounded-xl bg-[#1E2026] border border-white/[0.12] pl-9 pr-3.5 py-2 text-xs text-[#F4E6D3] placeholder:text-[#888A90] focus:outline-none focus:border-[#F28C28] transition-colors"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy || guestBusy || googleBusy}
-            className="liquid-glass-btn w-full text-[#F4E6D3] px-4 py-2 text-xs font-semibold active:scale-98 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-          >
-            {busy ? (
-              <div className="flex items-center justify-center gap-2">
-                <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F28C28] border-t-transparent" />
-                <span>Signing in…</span>
-              </div>
-            ) : (
-              <>
-                <span>Sign In / Create Account</span>
-                <ArrowRight size={13} className="text-[#888A90]" />
-              </>
-            )}
-          </button>
-        </form>
+        <EmailCodeForm
+          disabled={guestBusy || googleBusy}
+          onDone={(u) => {
+            authModalConfig?.onSuccess?.(u)
+            handleClose()
+          }}
+        />
 
         {/* Action 4: Cancel / Close */}
         <div className="mt-4 pt-3 border-t border-white/[0.06] text-center">
