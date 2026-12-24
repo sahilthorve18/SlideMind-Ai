@@ -232,6 +232,12 @@ def add_web_passages(ctx, passages: list[dict], pages: list[dict]) -> None:
 
 
 def research_wikipedia(params, wanted: list[str] | None = None) -> list[dict]:
+    from services import topic_cache
+    return topic_cache.remember("wikipedia", (params["topic"], params.get("language") or "", *(wanted or ())),
+                                lambda: _research_wikipedia(params, wanted))
+
+
+def _research_wikipedia(params, wanted: list[str] | None = None) -> list[dict]:
     """Search phrases come from the model (a request is rarely a good search phrase); the request itself is the fallback."""
     from services import wiki_research as wiki
 

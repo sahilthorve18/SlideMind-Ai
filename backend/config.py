@@ -44,6 +44,7 @@ class Config:
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     PLANNER_MODEL = os.getenv("PLANNER_MODEL", "gemini-3.8-flash")  # stronger model for storyline + slide specs
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")  # optional free backup for text steps when Gemini is out of quota
     EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
     CHAT_HISTORY_LIMIT = int(os.getenv("CHAT_HISTORY_LIMIT", "20"))
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")

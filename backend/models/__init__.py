@@ -142,6 +142,14 @@ class BrandTemplate(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
 
 
+class TopicCache(db.Model):
+    """Public research and picture search results, kept for a week (services/topic_cache.py)."""
+    __tablename__ = "topic_cache"
+    key = db.Column(db.String(64), primary_key=True)
+    value = db.Column(db.JSON, nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
+
+
 class Slide(TimestampMixin, db.Model):
     __tablename__ = "slides"
     id = db.Column(db.String(36), primary_key=True, default=_uuid)

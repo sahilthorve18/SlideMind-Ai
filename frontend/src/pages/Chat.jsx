@@ -612,7 +612,7 @@ export default function Chat({
           onSuccess: () => setPendingConfirmation(cleanText),
         })
       } else if (e.code === 'rate_limit_exceeded') {
-        errorMessage = 'The AI is currently rate-limited. Please wait a moment and try again.'
+        errorMessage = e.message // says when the free limit resets
       } else if (e.code === 'ai_unavailable') {
         errorMessage = `AI service error: ${e.message}`
       } else if (e.code === 'ai_not_configured') {
