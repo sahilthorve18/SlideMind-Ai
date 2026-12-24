@@ -42,3 +42,7 @@ removed/
 output/
 exporter_old_backup.py.txt
 frontend/.vite/
+
+# Database backups hold user data
+*.jsonl.gz
+*.jsonl.gz.part
