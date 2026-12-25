@@ -6,6 +6,7 @@ from rag import store
 from rag.embed import EmbeddingError
 from rag.extract import ExtractionError
 from services.gemini import GeminiNotConfigured
+from services import limits
 from utils.http import fail, json_body, ok, require_auth
 
 bp = Blueprint("documents", __name__, url_prefix="/api")
@@ -25,10 +26,14 @@ def _doc_dict(d: Document):
 
 @bp.post("/upload")
 @require_auth
+@limits.uses_ai  # indexing a document asks the AI service for embeddings
 def upload():
     f = request.files.get("file")
     if not f or not f.filename:
         return fail("invalid_request", "Attach a file in the 'file' field.")
+    err = limits.storage_full_error()
+    if err:
+        return err
     data = f.read()
     try:
         doc, duplicate = store.index_document(g.user.id, f.filename, data)

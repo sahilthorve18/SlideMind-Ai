@@ -7,7 +7,7 @@ from database import db
 from models import BackgroundJob, Document, Presentation, PresentationVersion, Slide
 from services import design_auditor, design_systems, exporter, gemini, google_auth, intelligence, jobs, slides
 from services.google_auth import GoogleAuthExpired
-from services.limits import deck_limit_error, guest_limit_error
+from services.limits import deck_limit_error, guest_limit_error, uses_ai
 from tools.draft import AUDIENCES, MAX_SLIDES, THEMES
 from utils.http import fail, json_body, ok, require_auth
 
@@ -153,6 +153,7 @@ SLIDE_ACTIONS = {
 
 @bp.post("/presentation/<pid>/slide/<int:pos>/regenerate")
 @require_auth
+@uses_ai
 def regenerate_slide(pid, pos):
     """Regenerates a single slide's layout, design elements, and content without touching other slides."""
     p = _own(pid)
@@ -255,6 +256,7 @@ def regenerate_slide(pid, pos):
 
 @bp.get("/presentation/<pid>/slide/<int:pos>/visual/candidates")
 @require_auth
+@uses_ai
 def get_visual_candidates(pid, pos):
     """Find a Better Visual: generates visual brief and returns ranked image candidates."""
     from services.deck import image_search
@@ -375,6 +377,7 @@ def remove_slide_visual(pid, pos):
 
 @bp.post("/presentation/<pid>/slide/<int:pos>/visual/switch-diagram")
 @require_auth
+@uses_ai
 def switch_slide_to_diagram(pid, pos):
     """Switch to Diagram: transforms slide into an architecture or process diagram."""
     p = _own(pid)
@@ -639,6 +642,7 @@ def get_intelligence(pid):
 
 @bp.post("/presentation/<pid>/intelligence/fix")
 @require_auth
+@uses_ai
 def fix_intelligence(pid):
     p = _own(pid)
     if not p:
