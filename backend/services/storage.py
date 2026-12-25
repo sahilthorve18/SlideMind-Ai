@@ -228,7 +228,8 @@ def get_storage_provider() -> str:
         return "gcs"
     elif provider in ("database", "db"):
         return "database"
-    return "local"
+    # Render wipes its disk on every restart, so "local" would lose people's files there
+    return "database" if os.getenv("RENDER") else "local"
 
 
 def _s3():
