@@ -1,9 +1,11 @@
 import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Scale, AlertTriangle, CheckCircle, FileText, Globe } from 'lucide-react'
-import BrandLogo from '../components/BrandLogo'
+import Wordmark from '../components/Wordmark'
+import { useLogoSlide } from '../motion/useLogoSlide'
 
 export default function Terms() {
+  const logo = useLogoSlide()
   const navigate = useNavigate()
 
   return (
@@ -23,11 +25,8 @@ export default function Terms() {
             <span>Back</span>
           </button>
 
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] border border-white/[0.08] text-[#F28C28]">
-              <BrandLogo size={18} />
-            </div>
-            <span className="text-sm font-bold tracking-tight text-[#F4E6D3]">SlideMind AI</span>
+          <Link to="/" {...logo.handlers} className="group flex items-center rounded py-1.5">
+            <Wordmark slide={logo.slide} />
           </Link>
         </div>
 
