@@ -69,7 +69,7 @@ export default function FloatingNavigation({
         <button
           onClick={() => handleNav('home')}
           {...logo.handlers}
-          className="group flex cursor-pointer items-center rounded py-1.5"
+          className="flex cursor-pointer items-center rounded py-1.5"
         >
           <Wordmark slide={logo.slide} className="text-[17px] sm:text-[19px]" />
         </button>

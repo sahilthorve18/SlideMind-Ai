@@ -25,7 +25,7 @@ export default function Privacy() {
             <span>Back</span>
           </button>
 
-          <Link to="/" {...logo.handlers} className="group flex items-center rounded py-1.5">
+          <Link to="/" {...logo.handlers} className="flex items-center rounded py-1.5">
             <Wordmark slide={logo.slide} />
           </Link>
         </div>
