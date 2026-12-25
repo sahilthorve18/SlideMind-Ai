@@ -58,17 +58,14 @@ server (`e2e/server.py`), so no real data, AI or email is used. Set `PYTHON` if 
 - **Backups**: in `backend/`, run `python scripts/backup.py save` and paste the database's external address (it stays hidden). It only reads,
   checks the row counts, and saves one file in `SlideMind backups` in your home folder. `python scripts/backup.py restore <file>` puts it into an
   empty database. The file holds user data: keep it private and out of the repository.
-- **Database**: Render's free PostgreSQL expires 30 days after it is created. To move to a free database that does not, such as Neon:
-  1. Create an empty PostgreSQL database there and copy its connection string.
-  2. Suspend the web service in Render so nothing is written during the copy.
-  3. In `backend/`: `SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`
-  4. When it prints `All tables match.`, change `DATABASE_URL` in `render.yaml` from `fromDatabase` to `sync: false`, set the new value in
-     Render and resume the service. Without the `render.yaml` change, the next Blueprint sync would switch back to the old database.
-  5. Keep the old database until you have checked the site. The backup holds user data: keep it private.
+- **Database**: the live site uses Neon's free PostgreSQL. Render's own free database is deleted after 30 days, so do not use it. `DATABASE_URL`
+  is set by hand in Render. To move to another database, suspend the web service, then in `backend/` run
+  `SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`. When it prints
+  `All tables match.`, set the new `DATABASE_URL` in Render and resume the service.
 
 ## Phase 10 notes: Hardening, Production Deployment & Packaging
 - **Deployment Manifests**:
-  - `render.yaml`: Production blueprint with Gunicorn web server + Postgres with pgvector.
+  - `render.yaml`: Production blueprint with Gunicorn web server. The database is set with `DATABASE_URL`.
   - `Dockerfile` & `docker-compose.yml`: Containerized local and production runtimes.
   - `frontend/vercel.json`: Single Page Application (SPA) rewrite rules for Vite.
 - **Production Health & End-to-End Suite**:
