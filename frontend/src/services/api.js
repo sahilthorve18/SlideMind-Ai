@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { humanToken } from './humanCheck'
 
 const client = axios.create({ baseURL: import.meta.env.VITE_API_URL || '' })
 
@@ -52,13 +53,24 @@ function unwrap(promise) {
     })
 }
 
+// When the server asks for the "are you human" check, get a fresh one-time token for this request
+let signInOptions
+async function humanField() {
+  signInOptions ||= unwrap(client.get('/api/auth/options')).catch(() => {
+    signInOptions = null
+    return {}
+  })
+  const { human_check: siteKey } = await signInOptions
+  return siteKey ? { human_token: await humanToken(siteKey) } : {}
+}
+
 export const api = {
   signInOptions: () => unwrap(client.get('/api/auth/options')),
-  sendCode: (email) => unwrap(client.post('/api/auth/email/send-code', { email })),
+  sendCode: async (email) => unwrap(client.post('/api/auth/email/send-code', { email, ...(await humanField()) })),
   verifyCode: (email, code) => unwrap(client.post('/api/auth/email/verify-code', { email, code })),
   claimGuest: (guestToken) => unwrap(client.post('/api/auth/claim-guest', { guest_token: guestToken })),
   logoutEverywhere: () => unwrap(client.post('/api/auth/logout-everywhere')),
-  guestLogin: () => unwrap(client.post('/api/auth/guest-login')),
+  guestLogin: async () => unwrap(client.post('/api/auth/guest-login', await humanField())),
   googleStart: (returnTo) => unwrap(client.post('/api/auth/google', returnTo ? { return_to: returnTo } : {})),
   googleDisconnect: () => unwrap(client.post('/api/auth/google/disconnect')),
   me: () => unwrap(client.get('/api/auth/me')),

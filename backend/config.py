@@ -65,6 +65,9 @@ class Config:
     GUEST_DAILY_CAP = int(os.getenv("GUEST_DAILY_CAP", "300"))            # new guest sessions a day, whole site
     GUEST_IDLE_DAYS = int(os.getenv("GUEST_IDLE_DAYS", "30"))             # an unused guest session is deleted after this
     EMAIL_DAILY_CAP = int(os.getenv("EMAIL_DAILY_CAP", "250"))            # sign-in emails a day; Brevo's free plan sends 300
+    # "Are you human" check (Cloudflare Turnstile) for guest sessions and sign-in emails. Off until both are set.
+    TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+    TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
     DAILY_DECK_LIMIT = int(os.getenv("DAILY_DECK_LIMIT", "10"))  # per account, protects the shared free AI quota
     # Sign-in codes by email (Brevo). Without both, email sign-in is hidden.
     BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
