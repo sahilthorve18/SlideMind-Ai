@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test as base } from '@playwright/test'
 
 /* Every test also fails when the page throws an error, breaks the content security policy or becomes wider than the screen. */
@@ -44,6 +45,39 @@ test('a guest opens a deck', async ({ page }) => {
   await expect(page.getByText('Why bees matter')).toBeVisible()
   await page.goto(`/presentations/${deck.id}`)
   await expect(page.getByText('Food depends on bees').first()).toBeVisible()
+})
+
+test('the export choices reach the downloaded file', async ({ page }) => {
+  const deck = await guestWithDeck(page)
+  await page.goto(`/chat/${deck.chat}`)
+  const download = async (button) => {
+    const [request, file] = await Promise.all([
+      page.waitForRequest((r) => r.url().includes('/download')),
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: button }).click(),
+    ])
+    return [new URL(request.url()).searchParams, await readFile(await file.path(), 'latin1')]
+  }
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  // nothing, such as the chat box, may lie over the window
+  const covered = await page.getByRole('button', { name: 'Download PPTX' }).evaluate((b) => {
+    const r = b.getBoundingClientRect()
+    return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+  expect(covered).toBe(false)
+  await page.getByRole('button', { name: /4:3 Standard/ }).click()
+  await page.getByLabel('Include speaker notes').uncheck()
+  await page.getByLabel(/Full-size pictures/).uncheck()
+  const [sent, pptx] = await download('Download PPTX')
+  expect(Object.fromEntries(sent)).toEqual({ format: 'pptx', aspect_ratio: '4:3', notes: '0', compact: '1' })
+  expect(pptx.slice(0, 2)).toBe('PK')
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('button', { name: /PDF Document/ }).click()
+  await expect(page.getByLabel('Include speaker notes')).toHaveCount(0)
+  const [, pdf] = await download('Download PDF')
+  expect(pdf).toMatch(/MediaBox \[ 0 0 959\.\d+ 720 \]/) // still 4:3: 13.33 x 10 inches
 })
 
 test('a guest signs in with an email code and keeps the deck', async ({ page }, info) => {

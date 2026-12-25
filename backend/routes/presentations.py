@@ -117,8 +117,16 @@ def download_presentation(pid):
     if fmt not in ("pptx", "pdf"):
         return fail("invalid_request", "format must be pptx or pdf.")
 
-    # If published and google connected, try Google export first unless native=1 is requested
-    use_native = request.args.get("native") == "1" or not p.google_presentation_id
+    aspect = request.args.get("aspect_ratio", "16:9")
+    if aspect not in ("16:9", "4:3"):
+        return fail("invalid_request", "aspect_ratio must be 16:9 or 4:3.")
+    notes = request.args.get("notes") != "0"
+    compact = request.args.get("compact") == "1"
+
+    # If published and google connected, try Google export first unless native=1 is requested.
+    # Google's copy is always 16:9 with notes and full-size pictures, so any other choice is drawn here.
+    use_native = (request.args.get("native") == "1" or not p.google_presentation_id
+                  or aspect != "16:9" or compact or (fmt == "pptx" and not notes))
     if not use_native and p.google_presentation_id and google_auth.is_connected(g.user):
         try:
             creds = google_auth.credentials_for(g.user)
@@ -132,9 +140,9 @@ def download_presentation(pid):
 
     # High-end native export
     if fmt == "pptx":
-        data = exporter.export_pptx(p)
+        data = exporter.export_pptx(p, aspect, notes, compact)
     else:
-        data = exporter.export_pdf(p)
+        data = exporter.export_pdf(p, aspect, compact)
 
     name = "".join(ch for ch in p.title if ch.isalnum() or ch in " -_")[:60].strip() or "presentation"
     return Response(data, mimetype=slides.EXPORT_MIMES[fmt],

@@ -66,6 +66,24 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Start the server and database with Docker
+        run: docker compose up --build --wait --wait-timeout 180
+
+      - name: The server answers and can write to the database
+        run: |
+          curl -fsS http://127.0.0.1:5000/api/health
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' -o /dev/null http://127.0.0.1:5000/api/auth/guest-login
+
+      - name: Show the logs of a failed start
+        if: failure()
+        run: docker compose logs
+
   browser-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 12

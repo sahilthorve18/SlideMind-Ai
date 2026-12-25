@@ -36,9 +36,9 @@ def _col(h):
 
 def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = None) -> bytes:
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(13.333 * PT, 7.5 * PT))
+    H = (scenes[0].get("h", 7.5) if scenes else 7.5) * PT
+    c = canvas.Canvas(buf, pagesize=(13.333 * PT, H))
     c.setTitle(title[:200])
-    H = 7.5 * PT
     for sc in scenes:
         c.setFillColor(_col(sc["bg"]))
         c.rect(0, 0, 13.333 * PT, H, stroke=0, fill=1)
@@ -118,7 +118,7 @@ def scenes_to_pdf(scenes: list[dict], title: str, owner_user_id: str | None = No
                 c.restoreState()
             elif k == "image":
                 raw = images.image_bytes(p.get("src"), owner_user_id=owner_user_id)
-                conv = images.to_png_or_jpeg(raw) if raw else None
+                conv = images.to_png_or_jpeg(raw, p.get("max_px")) if raw else None
                 if not conv:
                     continue
                 from reportlab.lib.utils import ImageReader
