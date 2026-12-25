@@ -60,6 +60,12 @@ test('the export choices reach the downloaded file', async ({ page }) => {
   }
 
   await page.getByRole('button', { name: 'Export', exact: true }).click()
+  // nothing, such as the chat box, may lie over the window
+  const covered = await page.getByRole('button', { name: 'Download PPTX' }).evaluate((b) => {
+    const r = b.getBoundingClientRect()
+    return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+  expect(covered).toBe(false)
   await page.getByRole('button', { name: /4:3 Standard/ }).click()
   await page.getByLabel('Include speaker notes').uncheck()
   await page.getByLabel(/Full-size pictures/).uncheck()

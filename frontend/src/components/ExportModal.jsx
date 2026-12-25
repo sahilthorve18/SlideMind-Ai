@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   X,
   Download,
@@ -48,13 +49,14 @@ export default function ExportModal({
     }
   }
 
-  return (
+  // Drawn on the page itself: inside the deck card, the chat box would cover it
+  return createPortal(
     <Backdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
       onClick={onClose}
     >
       <Panel
-        className="w-full max-w-lg overflow-hidden rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+        className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl liquid-glass-modal border border-white/[0.14] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -221,6 +223,7 @@ export default function ExportModal({
           </button>
         </div>
       </Panel>
-    </Backdrop>
+    </Backdrop>,
+    document.body
   )
 }
