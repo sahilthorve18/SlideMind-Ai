@@ -137,7 +137,6 @@ export default function App() {
                   onNavigate={handleNavigate}
                   onStartWithPrompt={() => navigate('/chat')}
                   onOpenDocuments={openDocuments}
-                  onRequireLogin={() => openAuthModal()}
                 />
               }
             />

@@ -32,6 +32,7 @@ class ToolContext:
     on_call: Callable | None = None                # progress hook: on_call(tool_name, status)
     # The user's explicit choices (e.g. from the Create form). Tools enforce these no matter what the model passes.
     overrides: dict = field(default_factory=dict)
+    attached_document_ids: list = field(default_factory=list)  # searched first; the model may still name other documents
 
     def add_citation(self, **info) -> int:
         n = len(self.citations) + 1

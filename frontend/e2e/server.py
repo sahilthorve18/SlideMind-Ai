@@ -11,6 +11,8 @@ from app import create_app  # noqa: E402
 from database import db  # noqa: E402
 from flask import g, jsonify  # noqa: E402
 from models import Presentation, ShareLink, Slide  # noqa: E402
+from rag import embed  # noqa: E402
+from routes import conversations  # noqa: E402
 from services import mailer  # noqa: E402
 from utils.http import require_auth  # noqa: E402
 
@@ -19,6 +21,8 @@ app = create_app({"TESTING": True, "SECRET_KEY": "e2e", "SQLALCHEMY_DATABASE_URI
                   "RATELIMIT_ENABLED": False, "MAIL_FROM": "e2e@example.com", "GEMINI_API_KEY": "", "IS_PROD": False})
 codes = {}
 mailer.send_login_code = codes.__setitem__
+embed.embed_texts = lambda texts, *_: [[1.0] + [0.0] * (embed.EMBED_DIM - 1) for _ in texts]
+conversations.run_agent = lambda *_a, **_k: "I read your files."
 
 
 @app.get("/api/e2e/code/<email>")

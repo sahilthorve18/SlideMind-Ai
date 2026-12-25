@@ -2,21 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Loader2, Upload, X } from 'lucide-react'
 import Glyph from './Glyph'
+import AttachmentList from './AttachmentList'
 import { duration, ease, spring } from '../motion/tokens'
 import { DESIGN_SYSTEMS } from '../services/designSystems'
 import DropdownPopover from './DropdownPopover'
 import { api } from '../services/api'
 import { useApp } from '../context/AppContext'
 import Tooltip from '../motion/Tooltip'
+import { ACCEPT, isAccepted } from '../hooks/useAttachments'
 import { useTypewriterPlaceholder } from '../hooks/useTypewriterPlaceholder'
-
-const ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif'
 
 export default function ChatInput({
   onSend,
   onStop,
   busy = false,
   onFiles,
+  attachments = [],
+  onRemoveAttachment,
   disabled,
   onOpenTemplates,
   selectedTheme,
@@ -130,11 +132,7 @@ export default function ChatInput({
       e.preventDefault()
       dragDepth.current = 0
       setDropping(false)
-      const allowed = ACCEPT.split(',')
-      const files = [...e.dataTransfer.files].filter((f) =>
-        allowed.some((ext) => f.name.toLowerCase().endsWith(ext))
-      )
-      if (files.length) onFiles(files)
+      onFiles([...e.dataTransfer.files])
     },
   }
   const areaRef = useRef(null)
@@ -166,14 +164,26 @@ export default function ChatInput({
     })
   }, [draft?.nonce])
 
+  const filesPending = attachments.some((a) => a.status === 'uploading')
+  const canSend = Boolean(text.trim()) && !filesPending
+
+  // A copied screenshot or file is attached; copied text is pasted as usual
+  const handlePaste = (e) => {
+    const files = [...(e.clipboardData?.files || [])].filter(isAccepted)
+    if (!onFiles || !files.length || e.clipboardData.getData('text/plain')) return
+    e.preventDefault()
+    onFiles(files)
+  }
+
   const submit = () => {
-    if (!text.trim() || disabled) return
+    if (!canSend || disabled) return
     handleInteraction()
     const options = {
       style: currentStyle,
       deepResearch,
       density,
       reviewOutline,
+      attachments: attachments.filter((a) => a.status === 'ready').map(({ id, kind, name, size, url }) => ({ id, kind, name, size, url })),
     }
     onSend(text.trim(), options)
     setText('')
@@ -241,6 +251,7 @@ export default function ChatInput({
           )}
         </AnimatePresence>
         <div className={inConversation ? 'px-3 pt-3 pb-2' : 'px-4 pt-4 pb-2.5'}>
+          <AttachmentList items={attachments} onRemove={onRemoveAttachment} className="mb-2.5" />
           <textarea
             ref={areaRef}
             rows={inConversation ? 1 : 2}
@@ -257,6 +268,7 @@ export default function ChatInput({
               setText(e.target.value)
             }}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             placeholder={
               inConversation ? 'Ask for changes or new slides' : text ? '' : typewriterPlaceholder
             }
@@ -512,22 +524,23 @@ export default function ChatInput({
               <motion.button
                 type="button"
                 onClick={submit}
-                disabled={disabled || !text.trim()}
+                disabled={disabled || !canSend}
                 aria-label="Send"
+                title={filesPending ? 'Waiting for your files to finish uploading' : undefined}
                 initial={false}
-                animate={{ scale: text.trim() ? 1 : 0.92 }}
-                whileTap={text.trim() ? { scale: 0.9 } : undefined}
+                animate={{ scale: canSend ? 1 : 0.92 }}
+                whileTap={canSend ? { scale: 0.9 } : undefined}
                 transition={spring.snappy}
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
-                  text.trim()
+                  canSend
                     ? 'liquid-glass-btn-primary cursor-pointer'
                     : 'cursor-default border border-white/[0.1] bg-white/[0.05] text-[#9A9BA1]'
                 }`}
               >
-                {disabled && text.trim() ? (
+                {disabled && canSend ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#14100A] border-t-transparent" />
                 ) : (
-                  <Glyph name="arrow-up" className={`text-[20px] ${text.trim() ? 'text-[#14100A]' : ''}`} />
+                  <Glyph name="arrow-up" className={`text-[20px] ${canSend ? 'text-[#14100A]' : ''}`} />
                 )}
               </motion.button>
             )}
