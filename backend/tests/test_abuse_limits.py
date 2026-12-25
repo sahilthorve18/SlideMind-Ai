@@ -19,7 +19,7 @@ from utils.http import issue_token
 @pytest.fixture
 def app(tmp_path):
     app = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:", "GEMINI_API_KEY": "test", "RATELIMIT_ENABLED": False,
-                      "STORAGE_PROVIDER": "local", "LOCAL_STORAGE_DIR": str(tmp_path), "BREVO_API_KEY": "k", "MAIL_FROM": "a@example.com"})
+                      "STORAGE_PROVIDER": "local", "STORAGE_LOCAL_DIR": str(tmp_path), "BREVO_API_KEY": "k", "MAIL_FROM": "a@example.com"})
     with app.app_context():
         db.create_all()
         yield app
