@@ -37,6 +37,13 @@ def test_database_storage_round_trip():
             storage.read_asset_file(key, provider)
 
 
+def test_files_never_go_to_renders_temporary_disk(monkeypatch):
+    with _app(STORAGE_PROVIDER="local").app_context():
+        assert storage.get_storage_provider() == "local"
+        monkeypatch.setenv("RENDER", "true")
+        assert storage.get_storage_provider() == "database"
+
+
 def test_s3_uses_the_custom_endpoint_and_failure_keeps_the_file(monkeypatch):
     seen = {}
 
