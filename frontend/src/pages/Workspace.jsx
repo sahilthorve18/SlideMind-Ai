@@ -1,3 +1,4 @@
+import { safeUrl } from '../utils/safeUrl'
 import { useEffect, useState, useCallback } from 'react'
 import {
   Activity,
@@ -676,7 +677,7 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
               </button>
               <a
                 className={btn}
-                href={p.google_url}
+                href={safeUrl(p.google_url)}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -1097,9 +1098,9 @@ export default function Workspace({ presentationId, onBack, onEditInChat }) {
             <p className="whitespace-pre-wrap rounded-xl bg-[#1E2026] border border-white/[0.08] p-3 text-[#C5C0B8]">
               {source.text}
             </p>
-            {source.url && (
+            {safeUrl(source.url) && (
               <a
-                href={source.url}
+                href={safeUrl(source.url)}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-3 inline-block text-[#F28C28] hover:text-[#DFA36D] underline"

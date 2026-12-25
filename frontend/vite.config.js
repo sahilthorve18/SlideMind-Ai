@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import vercel from './vercel.json'
+
+// The preview server sends the same security headers as the live site, so the browser tests run under them
+const siteHeaders = Object.fromEntries(vercel.headers[0].headers.map((h) => [h.key, h.value]))
 
 export default defineConfig({
   plugins: [react()],
@@ -16,6 +20,7 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 600,
   },
+  preview: { headers: siteHeaders },
   server: {
     host: '0.0.0.0',
     port: 5173,

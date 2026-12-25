@@ -156,3 +156,25 @@ def test_the_health_check_cleans_up_once_a_day(app, monkeypatch):
     assert [client.get("/api/health").status_code for _ in range(3)] == [200, 200, 200] and len(runs) == 1
     monkeypatch.setattr(accounts, "daily_cleanup", lambda: 1 / 0)
     assert client.get("/api/health").status_code == 200
+
+
+def test_the_live_server_trusts_no_local_address(tmp_path):
+    from services import google_auth
+    live = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:", "IS_PROD": True, "SECRET_KEY": "s" * 40,
+                       "FRONTEND_URL": "http://localhost:5173", "FRONTEND_ORIGINS": ["http://localhost:5173", "https://slide-mind-ai-delta.vercel.app"]})
+    client = live.test_client()
+    assert "Access-Control-Allow-Origin" not in client.get("/api/health", headers={"Origin": "http://localhost:5173"}).headers
+    ok = client.get("/api/health", headers={"Origin": "https://slide-mind-ai-delta.vercel.app"})
+    assert ok.headers["Access-Control-Allow-Origin"] == "https://slide-mind-ai-delta.vercel.app"
+    with live.app_context():
+        assert not google_auth.is_safe_return_url("http://localhost:5173")
+        assert google_auth.is_safe_return_url("https://slide-mind-ai-delta.vercel.app")
+    # a forwarded host name is not believed
+    assert client.get("/api/health", headers={"X-Forwarded-Host": "evil.example"}).request.host == "localhost"
+
+
+def test_research_errors_do_not_show_internals(app, monkeypatch):
+    from services import gemini
+    monkeypatch.setattr(gemini, "_client", lambda: (_ for _ in ()).throw(RuntimeError("secret detail at /srv/app.py")))
+    r = app.test_client().post("/api/research", headers=_auth(_user()), json={"query": "bees"})
+    assert r.status_code == 500 and "secret detail" not in r.get_data(as_text=True)

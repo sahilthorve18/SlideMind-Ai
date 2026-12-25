@@ -1,10 +1,11 @@
 import { expect, test as base } from '@playwright/test'
 
-/* Every test also fails when the page throws an error or becomes wider than the screen. */
+/* Every test also fails when the page throws an error, breaks the content security policy or becomes wider than the screen. */
 const test = base.extend({
   page: async ({ page }, use) => {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/i.test(m.text()) && errors.push(m.text()))
     await use(page)
     expect(errors).toEqual([])
     const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
@@ -108,4 +109,14 @@ test('attached files show in the composer and stay on the sent message', async (
   await expect(page.getByText('Not uploaded')).toBeVisible()
   await page.getByRole('button', { name: 'Remove empty.txt' }).click()
   await expect(files).toHaveCount(1)
+})
+
+test('the site sends its security headers', async ({ page }) => {
+  const response = await page.goto('/templates') // this page loads the preview fonts and every style
+  const policy = response.headers()['content-security-policy']
+  expect(policy).toContain("script-src 'self';")
+  expect(policy).toContain("frame-ancestors 'self'")
+  await expect(page.getByRole('heading', { name: 'Deck styles' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fonts.check('16px Geist'))).toBe(true)
+  expect((await page.request.get('/.well-known/security.txt')).ok()).toBe(true)
 })

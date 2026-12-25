@@ -9,6 +9,13 @@ import './styles/index.css'
 
 initPointerGlow()
 
+// Only the style previews use these fonts, so they are added after the page has started (and without a script inside the HTML)
+const previewFonts = document.createElement('link')
+previewFonts.rel = 'stylesheet'
+previewFonts.href =
+  'https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Manrope:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Syne:wght@700;800&display=swap'
+document.head.appendChild(previewFonts)
+
 // After an update, a tab opened earlier asks for page files that no longer exist: load the new version, once
 window.addEventListener('vite:preloadError', (e) => {
   const last = Number(sessionStorage.getItem('sm_reloaded_at') || 0)

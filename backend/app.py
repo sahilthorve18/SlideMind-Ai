@@ -45,12 +45,14 @@ def create_app(overrides: dict | None = None) -> Flask:
             logging.warning("RATELIMIT_STORAGE_URI using in-memory store. For multi-worker clusters, configure Redis.")
 
     from werkzeug.middleware.proxy_fix import ProxyFix
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)  # the host name is never taken from a request header
 
     # Exact addresses only: a name pattern would also trust sites that strangers register
     configured = [app.config.get("FRONTEND_URL") or "", *app.config.get("FRONTEND_ORIGINS", []), PRODUCTION_SITE]
     if not app.config.get("IS_PROD"):
         configured += [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 5000, 5173)]
+    if app.config.get("IS_PROD"):  # the live server never trusts a page served from someone's own computer
+        configured = [o for o in configured if o.startswith("https://")]
     cors_origins = sorted({o.rstrip("/") for o in configured if o})
 
     CORS(

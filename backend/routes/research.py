@@ -51,5 +51,6 @@ def do_research():
         return fail("rate_limit_exceeded", str(e), 429, {"retry_after": 60})
     except gemini.GeminiError as e:
         return fail("ai_unavailable", str(e), 502)
-    except Exception as e:
-        return fail("research_failed", str(e), 500)
+    except Exception:
+        current_app.logger.exception("Research request failed")
+        return fail("research_failed", "The research could not be done. Please try again.", 500)
