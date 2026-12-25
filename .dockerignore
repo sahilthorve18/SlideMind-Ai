@@ -1,0 +1,15 @@
+# Keeps secrets, local data and unneeded files out of the image
+.git
+frontend
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/.venv
+**/venv
+**/__pycache__
+**/.pytest_cache
+**/*.sqlite3*
+**/instance
+**/persistent_storage
+backend/tests

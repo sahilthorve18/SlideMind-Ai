@@ -132,6 +132,9 @@ npm run dev
 
 Open http://localhost:5173.
 
+**With Docker**: instead of step 1, create `backend/.env` as above and run `docker compose up --build` in the main folder (Docker Compose 2.24
+or newer). It starts the server with a PostgreSQL database. Then do step 2.
+
 ### Optional settings
 
 Add these to `backend/.env`. Everything else has a default in [`backend/config.py`](backend/config.py).

@@ -124,9 +124,12 @@ export const api = {
       throw new Error(msg)
     }
   },
-  downloadPresentation: async (id, format) => {
+  downloadPresentation: async (id, format, { aspectRatio, notes = true, compact = false } = {}) => {
     try {
-      const r = await client.get(`/api/presentation/${id}/download`, { params: { format }, responseType: 'blob' })
+      const r = await client.get(`/api/presentation/${id}/download`, {
+        params: { format, aspect_ratio: aspectRatio, notes: notes ? undefined : 0, compact: compact ? 1 : undefined },
+        responseType: 'blob',
+      })
       return r.data
     } catch (e) {
       let msg = 'Download failed.'

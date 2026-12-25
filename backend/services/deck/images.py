@@ -49,7 +49,8 @@ def image_bytes(src, owner_user_id: str | None = None) -> bytes | None:
     return None
 
 
-def to_png_or_jpeg(data: bytes) -> tuple[bytes, int, int] | None:
+def to_png_or_jpeg(data: bytes, max_px: int | None = None) -> tuple[bytes, int, int] | None:
+    """max_px: shrink the picture so its longest side is at most this, for a smaller file."""
     try:
         from PIL import Image
 
@@ -63,6 +64,11 @@ def to_png_or_jpeg(data: bytes) -> tuple[bytes, int, int] | None:
             w, h = im.size
             if w <= 0 or h <= 0 or (w * h) > MAX_IMAGE_PIXELS:
                 return None
+            if max_px and max(w, h) > max_px:
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                im.thumbnail((max_px, max_px))
+                w, h = im.size
             has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
             if has_alpha:
                 if im.mode != "RGBA":
@@ -73,7 +79,7 @@ def to_png_or_jpeg(data: bytes) -> tuple[bytes, int, int] | None:
             if im.mode not in ("RGB", "L"):
                 im = im.convert("RGB")
             out = io.BytesIO()
-            im.save(out, "JPEG", quality=88)
+            im.save(out, "JPEG", quality=72 if max_px else 88)
             return out.getvalue(), w, h
         finally:
             Image.MAX_IMAGE_PIXELS = prev_max

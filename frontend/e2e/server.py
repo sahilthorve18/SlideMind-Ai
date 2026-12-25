@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app import create_app  # noqa: E402
 from database import db  # noqa: E402
 from flask import g, jsonify  # noqa: E402
-from models import Presentation, ShareLink, Slide  # noqa: E402
+from models import Conversation, Message, Presentation, ShareLink, Slide  # noqa: E402
 from rag import embed  # noqa: E402
 from routes import conversations  # noqa: E402
 from services import mailer  # noqa: E402
@@ -33,7 +33,7 @@ def code(email):
 @app.post("/api/e2e/deck")
 @require_auth
 def deck():
-    """Gives the signed-in visitor a finished two-slide deck with a share link."""
+    """Gives the signed-in visitor a finished two-slide deck with a share link, and a chat that shows it."""
     p = Presentation(user_id=g.user.id, title="Why bees matter", settings={"theme": "swiss_minimal"}, status="draft")
     db.session.add(p)
     db.session.flush()
@@ -42,8 +42,11 @@ def deck():
     for i, (title, spec) in enumerate(zip(("Why bees matter", "Food depends on bees"), specs), 1):
         db.session.add(Slide(presentation_id=p.id, position=i, title=title, content={"layout": "composed", "spec": spec}))
     db.session.add(ShareLink(presentation_id=p.id, token=f"share-{p.id}"))
+    chat = Conversation(user_id=g.user.id, title="Bees", active_presentation_id=p.id)
+    chat.messages.append(Message(role="assistant", content="Your deck is ready.", meta={"presentation_id": p.id}))
+    db.session.add(chat)
     db.session.commit()
-    return jsonify({"id": p.id, "share": f"share-{p.id}"})
+    return jsonify({"id": p.id, "share": f"share-{p.id}", "chat": chat.id})
 
 
 if __name__ == "__main__":
