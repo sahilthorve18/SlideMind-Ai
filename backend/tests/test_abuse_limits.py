@@ -178,3 +178,46 @@ def test_research_errors_do_not_show_internals(app, monkeypatch):
     monkeypatch.setattr(gemini, "_client", lambda: (_ for _ in ()).throw(RuntimeError("secret detail at /srv/app.py")))
     r = app.test_client().post("/api/research", headers=_auth(_user()), json={"query": "bees"})
     assert r.status_code == 500 and "secret detail" not in r.get_data(as_text=True)
+
+
+def test_the_human_check_guards_guests_and_emails(app, monkeypatch):
+    import requests
+    from services import human_check
+    client = app.test_client()
+    assert client.get("/api/auth/options").json["data"]["human_check"] is None  # off without keys: the earlier tests ran that way
+    app.config.update(TURNSTILE_SITE_KEY="site", TURNSTILE_SECRET_KEY="secret")
+    assert client.get("/api/auth/options").json["data"]["human_check"] == "site"
+    asked = []
+
+    class Answer:
+        status_code = 200
+
+        def __init__(self, good):
+            self.good = good
+
+        def json(self):
+            return {"success": self.good}
+
+    def cloudflare(url, data, timeout):
+        asked.append(data)
+        return Answer(data["response"] == "real")
+
+    monkeypatch.setattr(requests, "post", cloudflare)
+    monkeypatch.setattr(mailer, "send_login_code", lambda email, code: None)
+
+    for body in (None, {}, {"human_token": ""}, {"human_token": 5}, {"human_token": "fake"}):
+        r = client.post("/api/auth/guest-login", json=body)
+        assert r.status_code == 403 and r.json["error"]["code"] == "human_check_failed"
+    assert User.query.count() == 0 and len(asked) == 1  # only a token is worth asking Cloudflare about
+    assert client.post("/api/auth/email/send-code", json={"email": "a@example.com", "human_token": "fake"}).status_code == 403
+    assert client.post("/api/auth/guest-login", json={"human_token": "real"}).status_code == 200
+    assert client.post("/api/auth/email/send-code", json={"email": "a@example.com", "human_token": "real"}).status_code == 200
+    assert asked[-1]["secret"] == "secret" and "secret" not in client.get("/api/auth/options").get_data(as_text=True)
+
+    def down(*a, **k):
+        raise requests.ConnectionError()
+
+    monkeypatch.setattr(requests, "post", down)  # Cloudflare unreachable: visitors are not locked out
+    assert client.post("/api/auth/guest-login", json={"human_token": "x"}).status_code == 200
+    with app.test_request_context(json={}):
+        assert human_check.passed() is False

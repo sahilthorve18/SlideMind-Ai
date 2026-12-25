@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from database import db
 from models import User
-from services import accounts, counters, google_auth, login_codes, mailer
+from services import accounts, counters, google_auth, human_check, login_codes, mailer
 from services.google_auth import GoogleAuthError, GoogleNotConfigured
 from utils.http import fail, issue_token, json_body, ok, renewed_token, require_auth, user_from_token
 
@@ -125,7 +125,15 @@ def dev_login():
 def sign_in_options():
     """Which ways of signing in this server can offer."""
     c = current_app.config
-    return ok({"email": mailer.is_configured(), "google": bool(c.get("GOOGLE_CLIENT_ID") and c.get("GOOGLE_CLIENT_SECRET"))})
+    return ok({"email": mailer.is_configured(), "google": bool(c.get("GOOGLE_CLIENT_ID") and c.get("GOOGLE_CLIENT_SECRET")),
+               "human_check": human_check.site_key()})
+
+
+def _not_human():
+    from app import visitor_address
+    if human_check.passed(visitor_address()):
+        return None
+    return fail("human_check_failed", "We could not confirm you are a person. Reload the page and try again.", 403)
 
 
 def _email_from(data) -> str | None:
@@ -146,6 +154,9 @@ def send_email_code():
     email = _email_from(data)
     if not email:
         return fail("invalid_request", "Enter a valid email address.")
+    err = _not_human()
+    if err:
+        return err
     try:
         code = login_codes.create(email)
     except login_codes.TooManyCodes as e:
@@ -217,6 +228,9 @@ def guest_login():
     """1-Click instant guest pass so anyone can try SlideMind AI immediately."""
     import uuid
 
+    err = _not_human()
+    if err:
+        return err
     if not counters.take("guests", current_app.config.get("GUEST_DAILY_CAP", 300)):
         return fail("guests_full", "Too many guest sessions were started today. Sign in with Google or email instead, or come back tomorrow.", 429)
     guest_id = uuid.uuid4().hex[:12]
