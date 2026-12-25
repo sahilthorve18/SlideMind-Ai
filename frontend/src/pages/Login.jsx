@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, ArrowLeft } from 'lucide-react'
 import BrandLogo from '../components/BrandLogo'
+import Wordmark from '../components/Wordmark'
 import AmbientParticles from '../components/AmbientParticles'
 import EmailCodeForm from '../components/EmailCodeForm'
 import { useApp } from '../context/AppContext'
@@ -71,10 +72,7 @@ export default function Login({ onCancel, onSuccess }) {
 
       <div className="relative z-10 grid w-full max-w-5xl items-center gap-12 lg:grid-cols-12">
         <div className="hidden pr-6 lg:col-span-7 lg:block">
-          <div className="flex items-center gap-2.5 text-[#F4E6D3]">
-            <BrandLogo size={22} />
-            <span className="text-base font-semibold tracking-tight">SlideMind AI</span>
-          </div>
+          <Wordmark size={25} className="text-[22px]" />
 
           <h1 className="display-title mt-10 !text-[clamp(2.25rem,4vw,3.5rem)]">
             A finished deck from one <em>prompt</em>.

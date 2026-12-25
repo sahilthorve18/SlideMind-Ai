@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import BrandLogo from './BrandLogo'
+import Wordmark from './Wordmark'
 import Glyph from './Glyph'
 import Magnetic from '../motion/Magnetic'
 import { pop, spring } from '../motion/tokens'
+import { useLogoSlide } from '../motion/useLogoSlide'
 import { Menu, X, Sparkles, Layers, FileText, Settings, FolderOpen } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
@@ -14,6 +15,7 @@ export default function FloatingNavigation({
   onOpenSettings,
   onOpenLogin,
 }) {
+  const logo = useLogoSlide()
   const { user, isPresenting } = useApp()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [hoveredTab, setHoveredTab] = useState(null)
@@ -66,14 +68,10 @@ export default function FloatingNavigation({
         {/* Brand Logotype */}
         <button
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2.5 group text-left cursor-pointer"
+          {...logo.handlers}
+          className="flex cursor-pointer items-center rounded py-1.5"
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.05] sm:h-8 sm:w-8">
-            <BrandLogo size={16} />
-          </div>
-          <span className="text-sm sm:text-base text-[#F4E6D3] tracking-tight font-semibold">
-            SlideMind<span className="text-[#F28C28] font-normal">.ai</span>
-          </span>
+          <Wordmark slide={logo.slide} className="text-[17px] sm:text-[19px]" />
         </button>
 
         {/* Desktop Middle Navigation Cluster with Luxury Spring Sliding Capsule */}
