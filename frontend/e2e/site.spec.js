@@ -114,7 +114,7 @@ test('attached files show in the composer and stay on the sent message', async (
 test('the site sends its security headers', async ({ page }) => {
   const response = await page.goto('/templates') // this page loads the preview fonts and every style
   const policy = response.headers()['content-security-policy']
-  expect(policy).toContain("script-src 'self';")
+  expect(policy).toContain("script-src 'self' https://challenges.cloudflare.com;")
   expect(policy).toContain("frame-ancestors 'self'")
   await expect(page.getByRole('heading', { name: 'Deck styles' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.fonts.check('16px Geist'))).toBe(true)

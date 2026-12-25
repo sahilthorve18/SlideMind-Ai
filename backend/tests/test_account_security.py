@@ -111,7 +111,7 @@ def test_bad_addresses_are_refused(c, inbox, email):
 
 def test_email_sign_in_is_off_without_a_key(app, c):
     app.config.update(BREVO_API_KEY="", IS_PROD=True)
-    assert c.get("/api/auth/options").get_json()["data"] == {"email": False, "google": True}
+    assert c.get("/api/auth/options").get_json()["data"] == {"email": False, "google": True, "human_check": None}
     assert c.post("/api/auth/email/send-code", json={"email": "a@example.com"}).status_code == 503
 
 

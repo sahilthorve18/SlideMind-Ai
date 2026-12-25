@@ -41,6 +41,10 @@ services:
         sync: false
       - key: MAIL_FROM  # a sender verified in Brevo
         sync: false
+      - key: TURNSTILE_SITE_KEY  # Cloudflare "are you human" check; off until both keys are set
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: UNSPLASH_ACCESS_KEY
         sync: false
       - key: PEXELS_API_KEY
