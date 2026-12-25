@@ -87,7 +87,7 @@ def test_no_text_pattern_is_slow_on_hostile_text(app):
     n = conversations.MAX_MESSAGE_CHARS
     hostile = ["[Style:" * (n // 7), "[Style:" + " " * n, "explain" + " " * n + "x", "turn this into " + "a " * (n // 2), "into" + " " * n,
                "1," * (n // 2) + "a", "1" + " " * n + "x", "<" + " " * n, "<system " * (n // 8), "< / documents" + "a" * n, "the " * (n // 4),
-               "make a presentation about " + "x " * (n // 2), "change " * (n // 7), "create slides on 12 " * (n // 20), "बनाओ " * (n // 5)]
+               "make a presentation about " + "x " * (n // 2), "change " * (n // 7), "create slides on 12 " * (n // 20), "बनाओ " * (n // 5), "make " * (n // 5), "make a a a a a a " * (n // 16) + "deck", "from the the the " * (n // 17)]
     start = time.perf_counter()
     for text in hostile:
         conversations._STYLE_TAG.search(text)

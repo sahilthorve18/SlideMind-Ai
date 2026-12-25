@@ -235,7 +235,9 @@ def chat():
         has_active_presentation=has_active_pres,
         active_title=active_title,
     )
-    if attached and intent_res.intent != INTENT_CREATE_PRESENTATION and attachments.wants_deck(text):
+    # "make a 5 slide presentation from this": with a file in the chat, "this" is the file and not an open deck
+    if (intent_res.intent != INTENT_CREATE_PRESENTATION and attachments.wants_deck(text)
+            and (attached or (not has_active_pres and _last_attached(c.id)))):
         intent_res = IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=text, slide_count=extract_creation_details(text)[1])
 
     # If the previous assistant message asked whether to update the deck (or suggested changes) and user confirms, route directly to edit
