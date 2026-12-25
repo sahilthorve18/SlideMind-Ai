@@ -9,6 +9,15 @@ on:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -31,6 +40,7 @@ jobs:
           TESTING: 'True'
           DEV_LOGIN_ENABLED: 'True'
           GEMINI_API_KEY: 'test-key'
+          TEST_POSTGRES_URL: 'postgresql://postgres:ci@localhost:5432/postgres'
           SECRET_KEY: 'ci-secret-key-for-testing-only'
 
   frontend-build:
@@ -52,3 +62,41 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend and frontend
+        run: |
+          pip install -r backend/requirements.txt
+          npm ci --prefix frontend
+
+      - name: Build the site and open it in Chrome
+        working-directory: frontend
+        run: |
+          npm run build
+          npm run test:e2e
+
+      - name: Keep the recording of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: frontend/test-results
+          retention-days: 7
