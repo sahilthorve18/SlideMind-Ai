@@ -1,8 +1,13 @@
 """Account rules shared by every way of signing in."""
+import logging
+from datetime import datetime, timedelta, timezone
+
+from flask import current_app
+
 from database import db
 from models import (BackgroundJob, BrandTemplate, Conversation, Document, DocumentChunk, LoginCode, Presentation, StoredFile,
                     ToolExecutionLog, User, VisualAsset)
-from services import google_auth, jobs, storage
+from services import counters, google_auth, jobs, storage
 
 
 class GuestBusy(Exception):
@@ -58,3 +63,40 @@ def delete(user: User) -> None:
             db.session.delete(row)
     db.session.delete(user)
     db.session.commit()
+
+
+def seen(user: User) -> None:
+    """Notes, at most once a day, that a guest is still using their session; unused guest sessions are deleted."""
+    now = datetime.now(timezone.utc)
+    last = user.updated_at if user.updated_at.tzinfo else user.updated_at.replace(tzinfo=timezone.utc)
+    if user.is_guest and now - last > timedelta(days=1):
+        user.updated_at = now
+        db.session.commit()
+
+
+def remove_idle_guests(batch: int = 25) -> int:
+    """Deletes guest sessions nobody used for GUEST_IDLE_DAYS, with their decks and files. Their sign-in has expired by
+    then (a session lasts 30 days), so nobody can reach that work any more."""
+    days = current_app.config.get("GUEST_IDLE_DAYS", 30)
+    now = datetime.now(timezone.utc)
+    # visits are only noted since this clean-up exists: wait one full period, so nobody active before it is taken for idle
+    started = datetime.strptime(counters.first_day("guest-cleanup"), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    if days < 30 or now - started < timedelta(days=days):
+        return 0
+    idle = (User.query.filter(User.email.like("guest\\_%@slidemind.ai", escape="\\"), User.updated_at < now - timedelta(days=days))
+            .order_by(User.updated_at).limit(batch).all())
+    removed = 0
+    for guest in idle:
+        if guest.is_guest and not jobs.active_job_for(guest.id):
+            delete(guest)
+            removed += 1
+    return removed
+
+
+def daily_cleanup() -> None:
+    if not counters.take("cleanup", 1):
+        return
+    counters.clear_old()
+    removed = remove_idle_guests()
+    if removed:
+        logging.getLogger(__name__).info("Removed %d guest sessions that were not used any more", removed)

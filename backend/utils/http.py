@@ -75,6 +75,9 @@ def require_auth(fn):
         if not user:
             return fail("unauthorized", "Invalid or expired session.", 401)
         g.user, g.token_age = user, age
+        if user.is_guest:
+            from services import accounts
+            accounts.seen(user)
         return fn(*args, **kwargs)
 
     return wrapper

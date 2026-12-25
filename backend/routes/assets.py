@@ -114,6 +114,11 @@ def upload_asset():
     if len(data) > max_mb * 1024 * 1024:
         return fail("file_too_large", f"Image exceeds maximum size of {max_mb}MB.", 413)
 
+    from services import limits
+    err = limits.storage_full_error()
+    if err:
+        return err
+
     # Verify actual image bytes with Pillow before persisting to storage
     try:
         img_info = storage.validate_raster_image_bytes(data)
@@ -127,6 +132,10 @@ def upload_asset():
     existing = VisualAsset.query.filter_by(user_id=g.user.id, content_hash=content_hash).first()
     if existing:
         return ok({**_asset_dict(existing), "duplicate": True}, 200)
+
+    err = limits.asset_quota_error(g.user, len(data))
+    if err:
+        return err
 
     # Save to persistent storage backend
     try:

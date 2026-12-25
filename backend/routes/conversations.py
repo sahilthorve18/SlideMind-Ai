@@ -6,7 +6,7 @@ from agents.agent import run_agent, used_citations
 from agents.registry import ToolContext
 from models import Conversation, Message, Presentation, Document
 from services import attachments, gemini, google_auth
-from services.limits import deck_limit_error
+from services.limits import deck_limit_error, uses_ai
 from utils.http import clean_text, fail, ok, require_auth
 
 bp = Blueprint("conversations", __name__, url_prefix="/api")
@@ -154,6 +154,7 @@ def delete_conversation(conv_id):
 
 @bp.post("/chat")
 @require_auth
+@uses_ai
 def chat():
     """Persists the user's message and runs the Gemini tool-calling agent on the recent history.
     Errors are reported honestly; no reply is ever fabricated."""
