@@ -18,7 +18,7 @@ import requests
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "SlideMind-AI-PresentationEngine/2.0 (https://slidemind.ai; contact@slidemind.ai)"
+USER_AGENT = "SlideMind-AI-PresentationEngine/2.0 (+https://slide-mind-ai-delta.vercel.app)"
 REQUEST_TIMEOUT = 12
 
 
@@ -415,7 +415,7 @@ def generate_ai_visual(
             image_url=url,
             thumb_url=url,
             source="AI Visual Studio (Flux)",
-            source_page="https://slidemind.ai",
+            source_page="https://slide-mind-ai-delta.vercel.app",
             artist="SlideMind AI Studio / Flux.1",
             artist_url=None,
             license="Creative Commons Zero / Open Public Commercial Use",
