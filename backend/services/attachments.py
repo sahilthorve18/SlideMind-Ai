@@ -148,6 +148,10 @@ _FILE = rf"(?:(?:(?:the|my|this|these|that|those|attached|uploaded)\s+){{1,3}}{_
 # "turn this into a presentation", "convert it to slides"; not "add this to the presentation"
 _INTO_DECK = re.compile(rf"\b(?:into|to|as)\s+(?:(?!(?:the|this|my|our|current|existing|of|in|on|for)\b)[\w-]+\s+){{0,4}}?{_DECK}\b", re.IGNORECASE)
 _MENTIONS_FILE = re.compile(_FILE, re.IGNORECASE)
+# "make a 5 slide presentation from this", "create a deck using the attached pdf"; not "make the presentation shorter"
+_MAKES_DECK = re.compile(rf"\b(?:make|create|generate|build|prepare|design|draft|give|want|need)\s+(?:(?!(?:the|this|my|our|current|existing)\b)[\w-]+\s+){{0,5}}?{_DECK}\b",
+                         re.IGNORECASE)
+_FROM_FILE = re.compile(rf"\b(?:from|using|with|out\s+of|based\s+on|of)\s+{_FILE}", re.IGNORECASE)
 _FILE_PHRASE = re.compile(rf"\b(?:(?:using|based\s+on|on|about|out\s+of|from|with|of|for)\s+)?{_FILE}", re.IGNORECASE)
 _FILLER = set("a an the and please can could you i we me us want need to from of on in with using use create make generate build design prepare "
               "draft give turn convert transform change summarize summarise summary put into as new short simple nice good slide slides deck decks "
@@ -161,7 +165,7 @@ def _flat(text: str) -> str:
 
 def wants_deck(text: str) -> bool:
     text = _flat(text)
-    return bool(_INTO_DECK.search(text)) and not re.match(r"\s*(?:how|why|what|when|which|who)\b", text, re.IGNORECASE)
+    return bool(_INTO_DECK.search(text) or (_MAKES_DECK.search(text) and _FROM_FILE.search(text))) and not re.match(r"\s*(?:how|why|what|when|which|who)\b", text, re.IGNORECASE)
 
 
 def mentions_file(text: str) -> bool:

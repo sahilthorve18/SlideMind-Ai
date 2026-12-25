@@ -150,6 +150,11 @@ def test_a_deck_is_made_from_the_attached_files(app, user, started, agent):
     assert started[-1]["topic"] == "honey prices"
     _chat(app, user, "make a ppt from this", [_ref(pic, "image")])
     assert started[-1]["topic_from_images"] is True
+    # the sentence the live site answered with "no active presentation to edit"
+    assert _chat(app, user, "make a 5 slide presentation from this", [_ref(d.id)]).status_code == 202
+    assert (started[-1]["topic"], started[-1]["slide_count"], started[-1]["document_ids"]) == ("Bee population 2026", 5, [d.id])
+    assert _chat(app, user, "make a 5 slide presentation from this pdf and photo", both).status_code == 202
+    assert (started[-1]["slide_count"], started[-1]["image_ids"]) == (5, [pic])
 
 
 def test_a_later_message_can_mean_the_earlier_file(app, user, started, agent):
@@ -157,6 +162,8 @@ def test_a_later_message_can_mean_the_earlier_file(app, user, started, agent):
     chat_id = _chat(app, user, "Summarise this", [_ref(d.id)]).json["data"]["conversation_id"]
     _chat(app, user, "Now make a presentation from it", conversation_id=chat_id)
     assert started[-1]["document_ids"] == [d.id] and started[-1]["topic"] == "report"
+    _chat(app, user, "create a 4 slide deck using the attached file", conversation_id=chat_id)
+    assert started[-1]["document_ids"] == [d.id] and started[-1]["slide_count"] == 4
     _chat(app, user, "Make a presentation about volcanoes", conversation_id=chat_id)
     assert started[-1]["document_ids"] == [] and started[-1]["topic"] == "volcanoes"
 
@@ -165,6 +172,8 @@ def test_a_later_message_can_mean_the_earlier_file(app, user, started, agent):
     ("turn this into a presentation", True), ("Convert it to 10 slides please", True), ("make this pdf into a short pitch deck", True),
     ("add this to the presentation", False), ("use it as background of my presentation", False), ("put this photo on slide 3", False),
     ("How do I turn this into a presentation?", False), ("summarise this", False),
+    ("make a 5 slide presentation from this", True), ("Create a deck using the attached pdf", True), ("I need slides based on these notes", True),
+    ("make the presentation shorter using this", False), ("make this deck look like the attached photo", False), ("make a summary of this", False),
 ])
 def test_wants_deck(text, wants):
     assert attachments.wants_deck(text) is wants
