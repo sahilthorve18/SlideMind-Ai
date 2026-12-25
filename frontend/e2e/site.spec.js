@@ -75,3 +75,37 @@ test('an unknown address says so', async ({ page }) => {
   await page.goto('/no-such-page')
   await expect(page.getByRole('heading', { name: 'This page does not exist.' })).toBeVisible()
 })
+
+test('attached files show in the composer and stay on the sent message', async ({ page }) => {
+  await guestWithDeck(page)
+  await page.goto('/')
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const picker = page.locator('input[type=file][multiple]')
+  const files = page.getByRole('list', { name: 'Attached files' })
+  await picker.setInputFiles([
+    { name: 'bee-report.txt', mimeType: 'text/plain', buffer: Buffer.from('Bees pollinate one third of the crops people eat.') },
+    { name: 'a very long name for a photo of one single bee on a flower.png', mimeType: 'image/png', buffer: pixel },
+    { name: 'old-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('These notes were attached by mistake.') },
+  ])
+  await expect(files.getByRole('listitem')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Remove old-notes.txt' }).click()
+  await expect(files.getByRole('listitem')).toHaveCount(2)
+
+  await page.getByLabel('Describe your presentation').fill('What do these say?')
+  await page.getByRole('button', { name: 'Send', exact: true }).click() // waits until the uploads are done
+  await expect(page.getByText('I read your files.')).toBeVisible()
+  const onMessage = async () => {
+    await expect(files).toHaveCount(1) // on the message, no longer in the composer
+    await expect(files.getByText('bee-report.txt')).toBeVisible()
+    await expect.poll(() => files.locator('img').evaluate((i) => i.naturalWidth)).toBe(1)
+  }
+  await onMessage()
+  await page.reload()
+  await onMessage()
+
+  // a follow-up inside the chat, with a file that cannot be used
+  await picker.setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.from(' ') })
+  await expect(page.getByText('Not uploaded')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove empty.txt' }).click()
+  await expect(files).toHaveCount(1)
+})

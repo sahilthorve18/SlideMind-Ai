@@ -78,6 +78,7 @@ export const api = {
           ...(extra?.deepResearch !== undefined ? { deep_research: extra.deepResearch } : {}),
           ...(extra?.density ? { density: extra.density } : {}),
           ...(extra?.reviewOutline ? { review_outline: true } : {}),
+          ...(extra?.attachments?.length ? { attachments: extra.attachments.map(({ id, kind }) => ({ id, kind })) } : {}),
         },
         extra?.signal ? { signal: extra.signal } : {}
       )

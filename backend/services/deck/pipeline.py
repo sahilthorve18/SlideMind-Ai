@@ -2,6 +2,7 @@
 
 Nothing is filled in from templates. If the facts cannot support a block, the slide uses a simpler block built
 from real facts (or says less), and the deck result lists what is missing."""
+import copy
 import json
 import logging
 import re
@@ -12,7 +13,7 @@ from agents import registry
 from agents.registry import ToolError
 from database import db
 from models import Presentation, Slide
-from services import gemini
+from services import attachments, gemini
 from services.notes_text import notes_to_text
 from services.prompt_safety import sanitize_prompt_label, sanitize_untrusted_text, wrap_untrusted
 
@@ -216,6 +217,17 @@ def gather_material(ctx, params, progress) -> tuple[list[dict], str]:
     passages = passages[:24]
     add_web_passages(ctx, passages, wiki)
     return passages, web
+
+
+def add_picture_passages(ctx, passages: list[dict], pictures: list[dict]) -> None:
+    """What attached pictures say and show is material like a document's text."""
+    found = []
+    for x in pictures:
+        text = "\n".join(t for t in (x["description"], x["text"]) if t)
+        if text:
+            ref = ctx.add_citation(source_type="document", filename=x["name"], page_number=None, section_heading=None, passage=text[:500])
+            found.append({"id": f"P{len(passages) + len(found) + 1}", "text": text, "ref": ref, "source": x["name"]})
+    passages[:0] = found
 
 
 def add_web_passages(ctx, passages: list[dict], pages: list[dict]) -> None:
@@ -599,6 +611,49 @@ def _check_cancel(ctx) -> None:
         fn()
 
 
+def _photo_room(slide) -> bool:
+    """Slides that already carry a chart, diagram, table, timeline or steps are left alone: a photo would squeeze the main visual."""
+    from .blocks import WIDE, kind_of
+    kinds = [kind_of(b) for b in (((slide.content or {}).get("spec") or {}).get("blocks") or []) if isinstance(b, dict)]
+    return "sources" not in kinds and len(kinds) <= 2 and not any(k in WIDE for k in kinds)
+
+
+def place_pictures(ctx, p: Presentation, image_ids: list | None, pictures: list[dict] | None) -> list[str]:
+    """Puts the pictures the user attached on the slides they fit best, before any photo is searched for."""
+    from . import adapter, solver, visuals
+
+    own = attachments.owned_images(ctx.user_id, image_ids)
+    if not own:
+        return []
+    about = {x["id"]: f"{x['subject']} {x['description']}" for x in pictures or []}
+    slides = sorted(p.slides, key=lambda s: s.position)
+    theme = adapter.deck_theme(p)
+    free = [s for s in slides if s.position == 1 or _photo_room(s)]
+    notes = []
+
+    def words(text):
+        return {w for w in re.findall(r"\w{4,}", str(text or "").lower())}
+
+    for asset in own:
+        want = words(f"{asset.title} {about.get(asset.id, '')}")
+        # best match first; without any match the content slides in order, and the cover last
+        ranked = sorted(free, key=lambda s: (-len(want & words(f"{s.title} {((s.content or {}).get('spec') or {}).get('image_query', '')}")),
+                                             s.position == 1, s.position))
+        for s in ranked:
+            before = copy.deepcopy(s.content)
+            visuals.attach_image(s, attachments.slide_image(asset), flag=True)
+            i = slides.index(s)
+            scene = solver.build_scene(adapter.slide_spec(s, i, len(slides), owner_user_id=p.user_id), theme, i, len(slides), p.title or "")
+            if any(it.get("k") == "image" for it in scene.get("items") or []):
+                free.remove(s)
+                break
+            s.content = before
+        else:
+            notes.append(f"There was no free slide for your picture {asset.original_filename}. Ask me to put it on a slide.")
+    db.session.commit()
+    return notes
+
+
 def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
     import concurrent.futures
     import threading
@@ -623,6 +678,8 @@ def attach_images(ctx, p: Presentation, topic: str, progress) -> list[str]:
     for s in slides:
         c = dict(s.content or {})
         spec = dict(c.get("spec") or {})
+        if (c.get("image") or {}).get("source") == "User Uploads":  # a picture the user attached
+            continue
 
         # Which slides get a photo:
         # 1. Slide 1 (title slide) always gets a cover image
@@ -706,8 +763,17 @@ def plan_deck(ctx, params, progress) -> dict:
     """Research, facts and storyline. The result is plain JSON, so a job can store it and wait for the user."""
     checkpoint = getattr(ctx, "checkpoint", lambda k, v: None)
     _check_cancel(ctx)
+    pictures = []
+    if params.get("image_ids"):
+        progress("read_images", "running")
+        pictures = attachments.read_pictures(ctx.user_id, params["image_ids"])
+        progress("read_images", "success")
+        if params.get("topic_from_images"):
+            params = {**params, "topic": next((x["subject"] for x in pictures if x["subject"]), params["topic"])}
+    _check_cancel(ctx)
     progress("search_knowledge_base", "running")
     passages, web = gather_material(ctx, params, progress)
+    add_picture_passages(ctx, passages, pictures)
     progress("search_knowledge_base", "success")
 
     _check_cancel(ctx)
@@ -726,11 +792,13 @@ def plan_deck(ctx, params, progress) -> dict:
     story = build_storyline(params, facts)
     checkpoint("storyline", story)
     progress("storyline", "success")
-    return {"passages": passages, "web": web, "facts": facts, "story": story, "citations": list(getattr(ctx, "citations", None) or [])}
+    return {"passages": passages, "web": web, "facts": facts, "story": story, "citations": list(getattr(ctx, "citations", None) or []),
+            "topic": params["topic"], "pictures": pictures}
 
 
 def build_deck(ctx, params, plan, progress) -> tuple[Presentation, list[str]]:
     checkpoint = getattr(ctx, "checkpoint", lambda k, v: None)
+    params = {**params, "topic": plan.get("topic") or params["topic"]}
     passages, web, facts, story = plan["passages"], plan["web"], plan["facts"], plan["story"]
     _check_cancel(ctx)
     specs, warnings = build_specs(params, facts, story, progress, check_cancel=lambda: _check_cancel(ctx))
@@ -743,6 +811,7 @@ def build_deck(ctx, params, plan, progress) -> tuple[Presentation, list[str]]:
     p = persist(ctx, params, facts, story, specs, passages, warnings)
     _check_cancel(ctx)
     try:
+        warnings += place_pictures(ctx, p, params.get("image_ids"), plan.get("pictures"))
         warnings += attach_images(ctx, p, params["topic"], progress)
     except Exception as e:  # noqa: BLE001
         log.warning("image step failed: %s", e)

@@ -11,6 +11,8 @@ import { motion } from 'framer-motion'
 import { duration, ease, spring } from '../motion/tokens'
 import ReactMarkdown from 'react-markdown'
 import ChatInput from '../components/ChatInput'
+import AttachmentList from '../components/AttachmentList'
+import { useAttachments } from '../hooks/useAttachments'
 import ChatDeckPreview from '../components/ChatDeckPreview'
 import JobProgress from '../components/JobProgress'
 import OutlineReview from '../components/OutlineReview'
@@ -70,6 +72,15 @@ const AssistantLabel = () => (
   </div>
 )
 
+// Files attached on the start page, handed over with the first prompt
+const readInitialAttachments = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem('initialAttachments')) || []
+  } catch {
+    return []
+  }
+}
+
 export default function Chat({
   conversationId,
   onConversationChange,
@@ -93,6 +104,7 @@ export default function Chat({
     openAuthModal,
   } = useApp()
   const navigate = useNavigate()
+  const files = useAttachments()
   const [draft, setDraft] = useState(null) // { text, nonce }: a message handed back to the composer for editing
   const [openVersions, setOpenVersions] = useState({}) // message id -> its older deck version is expanded
   const [pendingConfirmation, setPendingConfirmation] = useState(() => {
@@ -119,7 +131,7 @@ export default function Chat({
       if (initPrompt) {
         const cleanText = initPrompt.replace(/\[Style:[^\]]+\]/gi, '').replace(/\[Deep Research\]/gi, '').trim() || initPrompt
         if (cleanText) {
-          return [{ id: 'optimistic-initial-prompt', role: 'user', content: cleanText }]
+          return [{ id: 'optimistic-initial-prompt', role: 'user', content: cleanText, attachments: readInitialAttachments() }]
         }
       }
     } catch {}
@@ -249,6 +261,7 @@ export default function Chat({
     setActivePresentationId?.(null)
     onConversationChange(null)
     setMessages([])
+    files.clear()
     setLoadingConversation(false)
     setConversationError(null)
     prevMsgCountRef.current = 0
@@ -368,7 +381,9 @@ export default function Chat({
       sessionStorage.removeItem('initialDensity')
       const initOutline = sessionStorage.getItem('initialOutline') === '1'
       sessionStorage.removeItem('initialOutline')
-      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity, reviewOutline: initOutline }, true)
+      const initAttachments = readInitialAttachments()
+      sessionStorage.removeItem('initialAttachments')
+      send(initPrompt, { style: initStyle, deepResearch: initDeepResearch, density: initDensity, reviewOutline: initOutline, attachments: initAttachments }, true)
     }
   }, [])
 
@@ -526,7 +541,7 @@ export default function Chat({
           msg.id === 'optimistic-initial-prompt' ? { ...msg, id: crypto.randomUUID() } : msg
         )
       }
-      return [...m, { id: crypto.randomUUID(), role: 'user', content: cleanText }]
+      return [...m, { id: crypto.randomUUID(), role: 'user', content: cleanText, attachments: options.attachments || [] }]
     })
     setBusy(true)
     setTimeout(() => scrollToBottom(true), 50)
@@ -635,30 +650,13 @@ export default function Chat({
   const retryMessage = (m, idx) => {
     if (m.request) return send(m.request.text, m.request.options)
     const asked = messages.slice(0, idx).reverse().find((x) => x.role === 'user')
-    if (asked) send(asked.content)
+    if (asked) send(asked.content, { attachments: asked.attachments })
   }
 
-  const uploadFiles = async (files) => {
-    if (!user) {
-      openAuthModal?.({ message: 'Sign in to upload reference documents or images.' })
-      return
-    }
-    for (const f of files) {
-      try {
-        const isImage =
-          (f.type && f.type.startsWith('image/')) ||
-          /\.(png|jpe?g|webp|gif)$/i.test(f.name || '')
-        if (isImage) {
-          await api.uploadVisualAsset(f)
-          toast(`${f.name} uploaded to your image library.`, 'success')
-        } else {
-          await api.upload(f)
-          toast(`${f.name} uploaded successfully.`, 'success')
-        }
-      } catch (e) {
-        toast(`${f.name}: ${e.message}`, 'error')
-      }
-    }
+  // The composer hands its files over with the message, then starts empty
+  const sendFromComposer = (text, options) => {
+    files.clear()
+    send(text, options)
   }
 
   const handleUseTemplateCard = (tmpl) => {
@@ -674,9 +672,10 @@ export default function Chat({
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
+        const taken = e.defaultPrevented // dropped on the composer, which already has them
         e.preventDefault()
         setDragging(false)
-        uploadFiles([...e.dataTransfer.files])
+        if (!taken) files.add([...e.dataTransfer.files])
       }}
     >
       {/* Full strength on the empty screen, a faint backdrop once there is something to read */}
@@ -858,10 +857,12 @@ export default function Chat({
                 </div>
               )}
               <ChatInput
-                onSend={send}
+                onSend={sendFromComposer}
                 onStop={handleStopGeneration}
                 busy={busy || Boolean(activeJobId)}
-                onFiles={uploadFiles}
+                onFiles={files.add}
+                attachments={files.items}
+                onRemoveAttachment={files.remove}
                 disabled={busy || Boolean(activeJobId)}
                 onOpenTemplates={onOpenTemplates}
                 inConversation={false}
@@ -893,13 +894,17 @@ export default function Chat({
                   </div>
                 ) : m.role === 'user' ? (
                   <div className="group/msg flex flex-col items-end max-w-[85%]">
+                    <AttachmentList items={m.attachments} className="mb-1.5 justify-end" />
                     <div className="rounded-2xl rounded-br-md border border-white/[0.08] bg-white/[0.07] px-4 py-2.5">
                       <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#F4E6D3]">{m.content}</p>
                     </div>
                     <MessageActions
                       text={m.content}
                       align="end"
-                      onEdit={() => setDraft({ text: m.content || '', nonce: Date.now() })}
+                      onEdit={() => {
+                        files.replace(m.attachments || [])
+                        setDraft({ text: m.content || '', nonce: Date.now() })
+                      }}
                     />
                   </div>
                 ) : (
@@ -1171,10 +1176,12 @@ export default function Chat({
               </div>
             )}
             <ChatInput
-              onSend={send}
+              onSend={sendFromComposer}
               onStop={handleStopGeneration}
               busy={busy || Boolean(activeJobId)}
-              onFiles={uploadFiles}
+              onFiles={files.add}
+              attachments={files.items}
+              onRemoveAttachment={files.remove}
               disabled={busy || Boolean(activeJobId) || loadingConversation}
               onOpenTemplates={onOpenTemplates}
               inConversation={true}
