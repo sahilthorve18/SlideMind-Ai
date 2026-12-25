@@ -5,7 +5,7 @@ from database import db
 from agents.agent import run_agent, used_citations
 from agents.registry import ToolContext
 from models import Conversation, Message, Presentation, Document
-from services import gemini, google_auth
+from services import attachments, gemini, google_auth
 from services.limits import deck_limit_error
 from utils.http import clean_text, fail, ok, require_auth
 
@@ -19,6 +19,12 @@ def _conv_dict(c: Conversation):
         "active_presentation_id": c.active_presentation_id,
         "updated_at": c.updated_at.isoformat(),
     }
+
+
+def _last_attached(conversation_id: str) -> list[dict]:
+    """The files of the newest message in this chat that has any."""
+    rows = Message.query.filter_by(conversation_id=conversation_id, role="user").order_by(Message.created_at.desc()).limit(20)
+    return next((attachments.of(m) for m in rows if attachments.of(m)), [])
 
 
 def _is_creation_request(text: str, has_active_presentation: bool = False) -> tuple[bool, str, int]:
@@ -110,8 +116,10 @@ def get_conversation(conv_id):
     if not c:
         return fail("not_found", "Conversation not found.", 404)
     data = _conv_dict(c)
+    files = attachments.for_display(c.messages, g.user.id)
     data["messages"] = [
         {"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at.isoformat(),
+         "attachments": files.get(m.id, []),
          "citations": (m.meta or {}).get("citations", []),
          "tool_calls": (m.meta or {}).get("tool_calls", []),
          "presentation_id": (m.meta or {}).get("presentation_id"),
@@ -173,6 +181,11 @@ def chat():
 
     text = clean_msg if clean_msg else clean_text(raw_text)
 
+    try:
+        attached = attachments.resolve(g.user.id, data.get("attachments"))
+    except attachments.AttachmentError as e:
+        return fail("invalid_attachment", str(e))
+
     c = Conversation.query.filter_by(id=conv_id, user_id=g.user.id).first() if conv_id else None
     if conv_id and not c:
         return fail("not_found", "Conversation not found.", 404)
@@ -185,13 +198,15 @@ def chat():
     if pres_id is not None:
         if isinstance(pres_id, str) and Presentation.query.filter_by(id=pres_id, user_id=g.user.id).first():
             c.active_presentation_id = pres_id
-    db.session.add(Message(conversation_id=c.id, role="user", content=text))
+    db.session.add(Message(conversation_id=c.id, role="user", content=text, meta={"attachments": attached} if attached else {}))
     if c.title == "New chat":
         c.title = text[:60]
     db.session.commit()
 
     from services import jobs
     from services.intent_classifier import (
+        IntentResult,
+        extract_creation_details,
         INTENT_NORMAL_CHAT,
         INTENT_CREATE_PRESENTATION,
         INTENT_EDIT_PRESENTATION,
@@ -213,6 +228,8 @@ def chat():
         has_active_presentation=has_active_pres,
         active_title=active_title,
     )
+    if attached and intent_res.intent != INTENT_CREATE_PRESENTATION and attachments.wants_deck(text):
+        intent_res = IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=text, slide_count=extract_creation_details(text)[1])
 
     # If the previous assistant message asked whether to update the deck (or suggested changes) and user confirms, route directly to edit
     if has_active_pres and intent_res.intent in (INTENT_NORMAL_CHAT, INTENT_AMBIGUOUS):
@@ -244,9 +261,16 @@ def chat():
         if err:
             return err
 
+        # "Now make a deck from it": the files of an earlier message
+        files = attached or (_last_attached(c.id) if attachments.mentions_file(text) else [])
+        vague = False
+        if files:
+            topic, vague = attachments.topic_for(topic, files)
         doc_ids = data.get("document_ids", [])
         if not isinstance(doc_ids, list):
             doc_ids = []
+        doc_ids = doc_ids + [a["id"] for a in files if a["kind"] == "document"]
+        image_ids = [a["id"] for a in files if a["kind"] == "image"]
         docs = Document.query.filter(Document.user_id == g.user.id, Document.status == "indexed", Document.id.in_(doc_ids)).all() if doc_ids else []
         doc_names = [d.filename for d in docs]
 
@@ -267,7 +291,9 @@ def chat():
             **(settings_for(g.user.id, style) or {}),
             "use_web_research": deep_research,
             "publish": False,
-            "document_ids": [d.id for d in docs]
+            "document_ids": [d.id for d in docs],
+            "image_ids": image_ids,
+            "topic_from_images": vague and bool(image_ids) and not docs,
         }
         try:
             job = jobs.start_generation(current_app._get_current_object(), g.user.id, params, doc_names, conversation_id=c.id)
@@ -338,12 +364,13 @@ def chat():
         .limit(limit)
         .all()
     )
-    history = [{"role": m.role, "content": m.content} for m in reversed(recent)]
+    history = attachments.history_for_ai(recent[::-1], g.user.id)
     ctx = ToolContext(
         user_id=g.user.id,
         conversation_id=c.id,
         google_connected=google_auth.is_connected(g.user),
         presentation_id=c.active_presentation_id,
+        attached_document_ids=[a["id"] for a in attached if a["kind"] == "document"],
     )
     from services import versions
     turn_pid = c.active_presentation_id

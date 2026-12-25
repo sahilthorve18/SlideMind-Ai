@@ -24,6 +24,7 @@ def search_knowledge_base(ctx, a):
     ids, allowed = a.get("document_ids"), ctx.overrides.get("document_ids")
     if allowed:  # the user picked specific documents: never search outside them
         ids = [i for i in (ids or allowed) if i in allowed] or list(allowed)
+    ids = ids or ctx.attached_document_ids
     results = store.search(ctx.user_id, a["query"][:1000], k, ids)
     if not results:
         return {"results": [], "note": "No relevant passages found in the user's documents."}

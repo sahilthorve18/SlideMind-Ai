@@ -9,8 +9,7 @@ import ScrollFilm from '../components/landing/ScrollFilm'
 import ParticleScene, { canPlayScene } from '../components/landing/scene/ParticleScene'
 import { particleField } from '../motion/particleField'
 import SiteFooter from '../components/landing/SiteFooter'
-import { api } from '../services/api'
-import { useApp } from '../context/AppContext'
+import { useAttachments } from '../hooks/useAttachments'
 
 const SUGGESTIONS = [
   'Investor pitch for a seed-stage fintech',
@@ -19,8 +18,8 @@ const SUGGESTIONS = [
   'Turn my research paper into a ten-slide talk',
 ]
 
-export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) {
-  const { toast, user } = useApp()
+export default function Home({ onNavigate, onStartWithPrompt }) {
+  const files = useAttachments()
   const [draft, setDraft] = useState(null)
   const filmRef = useRef(null)
   // without WebGL, or with reduced motion, the page shows the simpler step-by-step section instead
@@ -37,25 +36,10 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
     if (options.style) sessionStorage.setItem('initialStyle', options.style)
     sessionStorage.setItem('initialDeepResearch', options.deepResearch === false ? '0' : '1')
     if (options.density) sessionStorage.setItem('initialDensity', options.density)
+    if (options.attachments?.length) sessionStorage.setItem('initialAttachments', JSON.stringify(options.attachments))
     sessionStorage.setItem('initialOutline', options.reviewOutline ? '1' : '0')
     if (onStartWithPrompt) onStartWithPrompt(text)
     else onNavigate?.('chat')
-  }
-
-  const handleFileUpload = async (files) => {
-    if (!user) {
-      onRequireLogin?.()
-      toast('Sign in before uploading a document.', 'info')
-      return
-    }
-    for (const f of files) {
-      try {
-        await api.upload(f)
-        toast(`${f.name} uploaded successfully.`, 'success')
-      } catch (e) {
-        toast(`${f.name}: ${e.message}`, 'error')
-      }
-    }
   }
 
   return (
@@ -70,7 +54,14 @@ export default function Home({ onNavigate, onStartWithPrompt, onRequireLogin }) 
           transition={{ duration: duration.slow, ease, delay: 0.18 }}
           className="mx-auto max-w-3xl"
         >
-          <ChatInput onSend={startChat} onFiles={handleFileUpload} draft={draft} inConversation={false} />
+          <ChatInput
+            onSend={startChat}
+            onFiles={files.add}
+            attachments={files.items}
+            onRemoveAttachment={files.remove}
+            draft={draft}
+            inConversation={false}
+          />
           <ul className="no-scrollbar -mx-4 mt-4 flex items-center gap-x-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-y-1 sm:overflow-visible sm:px-0">
             {SUGGESTIONS.map((s) => (
               <li key={s}>

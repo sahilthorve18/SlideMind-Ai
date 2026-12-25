@@ -811,6 +811,12 @@ def add_speaker_notes(ctx, a):
                            "image, or names a subject for a specific slide that already has one. For a general 'add images' request "
                            "leave it false so existing pictures are kept. Defaults to false.",
         },
+        "image_ids": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Ids of pictures the user attached, to use exactly these: the first goes on the first slide in slide_numbers, and so "
+                           "on. Without slide_numbers they fill the slides that have no picture yet.",
+        },
     },
     ["presentation_id"],
 )
@@ -834,6 +840,15 @@ def auto_populate_visuals(ctx, a):
 
     user_query = str(a.get("query") or "").strip()
     replace_existing = bool(a.get("replace_existing", False))
+    own_images = []
+    if a.get("image_ids"):
+        from services import attachments
+        own_images = attachments.owned_images(ctx.user_id, a["image_ids"] if isinstance(a["image_ids"], list) else [])
+        if not own_images:
+            raise ToolError("None of those image ids is a picture of this user.")
+        if explicit:  # the picture and the slide are both named: swap what is there, in the order the slides were given
+            replace_existing = True
+            targets.sort(key=lambda s: raw_nums.index(s.position))
     theme = adapter.deck_theme(p)
 
     def _has_image(sl) -> bool:
@@ -869,6 +884,9 @@ def auto_populate_visuals(ctx, a):
         search_query = user_query or sp.get("image_query") or s.title or p.title
         todo.append((s, s.title or p.title, search_query))
 
+    if own_images:
+        todo = todo[:len(own_images)]
+
     # Search and judge in parallel (network + one vision call per slide); attach on this thread afterwards.
     app = None
     try:
@@ -893,7 +911,10 @@ def auto_populate_visuals(ctx, a):
         return img, diag
 
     picks: dict[int, tuple] = {}
-    if len(todo) > 1 and app is not None and not app.config.get("TESTING"):
+    if own_images:
+        picks = {item[0].position: (attachments.slide_image(asset), {}) for item, asset in zip(todo, own_images)}
+        used_urls = set()  # the user chose these, so one that is already in the deck may be used again
+    elif len(todo) > 1 and app is not None and not app.config.get("TESTING"):
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(todo))) as ex:
             futs = {ex.submit(_pick, item, set(used_urls)): item for item in todo}
             for f in concurrent.futures.as_completed(futs):
