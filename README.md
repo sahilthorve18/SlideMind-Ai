@@ -1,193 +1,203 @@
-# SlideMind AI — Think it. Research it. Present it.
+<p align="center">
+  <img src="frontend/public/favicon.svg" width="88" alt="SlideMind logo">
+</p>
 
-AI presentation assistant: chat, upload documents, get editable Google Slides.
+<h1 align="center">SlideMind AI</h1>
 
-## Status
+<p align="center">Describe the deck you need. SlideMind researches the topic, writes the slides and designs them.</p>
 
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Frontend UI + Flask backend foundation | **Done** |
-| 2 | Gemini chatbot | **Done** (needs `GEMINI_API_KEY`) |
-| 3 | Upload + RAG (pgvector) | **Done** |
-| 4 | Gemini function calling / agent | **Done** |
-| 5 | Google OAuth + Slides API | **Done** (needs Google Cloud setup, see below) |
-| 6 | Automated generation + workspace UI | **Done** |
-| 7 | Presentation Intelligence Engine | **Done** |
-| 8 | Presentation Editing & Google Slides Sync | **Done** |
-| 9 | Rehearsal Mode & Speech Coaching | **Done** |
-| 10 | Hardening, Deployment & Complete E2E | **Done** |
+<p align="center">
+  <a href="https://slide-mind-ai-delta.vercel.app"><b>Open the app</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#run-it-on-your-computer">Run it yourself</a>
+</p>
 
-All 10 project phases are complete. The test suite has 202 comprehensive automated tests (including visual intelligence, composition engine, auth protection, and intent classification) passing cleanly.
+![The SlideMind start page](frontend/public/og.jpg)
 
-## Images
+## What it is
 
-Photos are searched in this order: **Pexels** and **Unsplash** (stock photography; set `PEXELS_API_KEY` and
-`UNSPLASH_ACCESS_KEY`, both free), then Wikipedia article images and Wikimedia Commons (no key). All candidates for a
-slide are scored together by one Gemini vision call and the best one above `IMAGE_MIN_RELEVANCE` (default 65) is used;
-a slide with no good match stays without a photo and the reason is reported. Without the two stock keys only
-encyclopedic images are available, which suit named people, places and things far better than abstract ideas.
+SlideMind is an open-source web app that turns a sentence, or your own documents, into a finished presentation. You can edit
+the result by chatting, rehearse it, and take it away as PowerPoint, PDF or Google Slides.
 
-## Run locally
+It is built around one idea: **a slide should not say something nobody can back up.** SlideMind collects facts from your files
+and from research first, then writes from those facts. Figures are checked against them, and when the material is thin, the slide
+says less instead of making something up. It is still AI, so read your deck before you present it.
 
-Backend (Python 3.11+):
+You can try it as a guest, without an account. The live site runs on free hosting, so the first visit can take about a minute
+while the server wakes up.
+
+## Features
+
+### Make a deck
+- **Start from a sentence** in chat, or fill in a form: audience, number of slides, length of the talk, depth, citation style and visual style.
+- **Start from your files.** Attach PDF, Word, PowerPoint or text files, and pictures. Slides cite the passage they came from.
+- **Web research** when you want it, with the sources listed.
+- **Review the outline first.** Change the storyline before any slide is written.
+- **Many languages**, including English, Hindi, Marathi, Bengali, Punjabi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Spanish, French,
+  German, Portuguese and Italian. The fonts for the Indian scripts are included.
+
+### Design
+- **19 visual styles** to choose from, each with its own type, colours and layout rules.
+- **Your own brand.** Upload a `.pptx` template and new decks use its colours, fonts and logo.
+- **Layouts that follow the content**: charts, diagrams, timelines, steps, comparison tables, 2×2 matrices, key figures, cards and quotes.
+- **Pictures that fit.** Photos come from Pexels, Unsplash, Wikipedia and Wikimedia Commons, and are scored for relevance. If none is
+  found, an AI-generated picture may be used. You can swap or remove any picture, or upload your own.
+
+### Edit
+- **Edit by chatting**: "make slide 3 shorter", "add a slide about pricing".
+- **One-click changes** to a slide: shorter, simpler, more visual, or more data.
+- **Edit directly**: titles, text, speaker notes, layouts and slide order.
+- **Version history.** Every change made in chat is saved, and you can go back to an earlier version.
+
+### Check and rehearse
+- **Deck review.** A score with specific advice on clarity, story, timing, sources, audience fit and visual variety, and automatic fixes for common problems.
+- **Rehearsal.** Practise out loud, or type what you would say, and get feedback on pace, filler words and the points you missed. Live
+  dictation needs a browser with speech recognition, such as Chrome.
+- **Presenter view** with speaker notes, the next slide and a timer.
+
+### Share and export
+- **PowerPoint**, with editable text, shapes and charts, plus animations.
+- **PDF.**
+- **Google Slides**, created in your own Google Drive.
+- **A view-only link** that anyone can open without an account. It leaves out your speaker notes, and you can turn it off at any time.
+
+### Accounts and privacy
+- Sign in with **Google** or a **code sent by email**, or continue as a guest and keep your work when you sign in later.
+- SlideMind can only reach the Google Drive files it created itself, and Google access tokens are stored encrypted.
+- Download all your data, sign out everywhere, or delete your account from the settings.
+
+## How a deck is made
+
+1. **Material**: your documents, and web research if you asked for it.
+2. **Fact sheet**: single facts, each linked to its source.
+3. **Storyline**: one message per slide, which you can edit.
+4. **Slides**: each message becomes the kind of slide that suits it.
+5. **Checks**: figures are compared with the fact sheet, and filler or half-finished blocks are removed.
+6. **Layout**: text is measured and fitted to the slide, with minimum sizes so it stays readable.
+7. **Output**: the same layout draws the preview, the PowerPoint file, the PDF and the Google Slides version.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Website | React, Vite, Tailwind CSS, Framer Motion |
+| Server | Python, Flask, SQLAlchemy |
+| AI | Google Gemini, with Groq as an optional backup for text |
+| Database | PostgreSQL with pgvector (SQLite on your own computer) |
+| Files | python-pptx, ReportLab, PyMuPDF, Google Slides API |
+| Hosting | Vercel (website), Render (server), Neon (database) |
+
+```
+backend/
+  agents/     the chat assistant that picks tools
+  tools/      what it can do: research, write, edit, check, publish
+  rag/        reading and searching uploaded documents
+  services/   deck engine (services/deck), exports, sign-in, storage
+  routes/     the API
+  tests/
+frontend/
+  src/        pages, components and motion
+  e2e/        browser tests
+```
+
+## Run it on your computer
+
+You need Python 3.11+, Node.js 20+ and a free [Gemini API key](https://aistudio.google.com/apikey).
+
+**1. Server**
+
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env        # set FLASK_ENV=development for dev login
-python app.py               # http://localhost:5000
-pytest tests                # run tests
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
 ```
-Without `DATABASE_URL` it uses a local SQLite file; production uses PostgreSQL.
 
-Frontend (Node 18+):
+Create a file called `backend/.env`:
+
+```
+FLASK_ENV=development
+GEMINI_API_KEY=your-key
+```
+
+Then start it with `python app.py`. It runs on http://localhost:5000 and keeps its data in a local SQLite file.
+
+**2. Website**, in a second terminal
+
 ```bash
 cd frontend
 npm install
-cp .env.example .env        # VITE_API_URL=http://localhost:5000
-npm run dev                 # http://localhost:5173
+npm run dev
 ```
 
-## Browser tests
-In `frontend/`: `npm run build`, then `npm run test:e2e`. They open the built site in Chrome at desktop and phone size against a throwaway
-server (`e2e/server.py`), so no real data, AI or email is used. Set `PYTHON` if `python` is not the one with the backend packages.
+Open http://localhost:5173.
 
-## Keeping data on free hosting
-- **Files**: Render's free disk is wiped on every restart. `STORAGE_PROVIDER=database` (set in `render.yaml`) keeps uploads in the
+### Optional settings
+
+Add these to `backend/.env`. Everything else has a default in [`backend/config.py`](backend/config.py).
+
+| Setting | What it turns on |
+|---|---|
+| `PEXELS_API_KEY`, `UNSPLASH_ACCESS_KEY` | Stock photos. Both are free, and without them pictures come mostly from Wikipedia and Wikimedia |
+| `GROQ_API_KEY` | A free backup for text when the Gemini quota runs out |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY` | Google sign-in and Google Slides (see below) |
+| `BREVO_API_KEY`, `MAIL_FROM` | Sign-in codes by email |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | A check that visitors are human |
+| `DATABASE_URL` | PostgreSQL instead of SQLite |
+| `GEMINI_MODEL`, `PLANNER_MODEL` | Which Gemini models are used |
+
+Never commit your `.env` file.
+
+<details>
+<summary><b>Set up Google sign-in and Google Slides</b></summary>
+
+1. In the Google Cloud Console, create a project and enable the **Google Slides API** and the **Google Drive API**.
+2. Set up the OAuth consent screen. While it is in testing mode, add yourself as a test user.
+3. Create an OAuth client of type **Web application** with the redirect address `http://localhost:5000/api/auth/google/callback`.
+   For a live site, also add your server's address followed by `/api/auth/google/callback`.
+4. Put the client ID, client secret and redirect address in `backend/.env`.
+5. Create the encryption key and save it as `TOKEN_ENCRYPTION_KEY`:
+   `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+
+SlideMind asks for two permissions: `presentations`, and `drive.file`, which covers only the files it creates.
+
+</details>
+
+## Tests
+
+```bash
+cd backend && python -m pytest tests                        # server
+cd frontend && npm run build && npm run test:e2e            # website, in Chrome at desktop and phone size
+```
+
+The browser tests use a throwaway server (`frontend/e2e/server.py`), so they touch no real data, AI or email. Set `PYTHON` if `python`
+is not the one with the server's packages. GitHub runs both sets on every pull request.
+
+## Put it online
+
+`render.yaml` sets up the server on Render, and `frontend/vercel.json` the website on Vercel. On free hosting, keep these in mind:
+
+- **Files**: Render's free disk is wiped on every restart. `STORAGE_PROVIDER=database`, already set in `render.yaml`, keeps uploads in the
   database. For more room, use `s3` with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` of any S3-compatible service.
-- **Backups**: in `backend/`, run `python scripts/backup.py save` and paste the database's external address (it stays hidden). It only reads,
-  checks the row counts, and saves one file in `SlideMind backups` in your home folder. `python scripts/backup.py restore <file>` puts it into an
-  empty database. The file holds user data: keep it private and out of the repository.
-- **Database**: the live site uses Neon's free PostgreSQL. Render's own free database is deleted after 30 days, so do not use it. `DATABASE_URL`
-  is set by hand in Render. To move to another database, suspend the web service, then in `backend/` run
-  `SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`. When it prints
-  `All tables match.`, set the new `DATABASE_URL` in Render and resume the service.
-- **Staying awake**: Render's free server sleeps after 15 minutes without visitors. A free job on cron-job.org opens `/api/health` every 10 minutes.
-  A scheduled GitHub job is not reliable for this: it ran only every few hours.
+- **Database**: use Neon's free PostgreSQL. Render's own free database is deleted after 30 days.
+- **Staying awake**: Render's free server sleeps after 15 minutes without visitors. A free job on cron-job.org that opens `/api/health` every
+  10 minutes prevents that.
 
-## Phase 10 notes: Hardening, Production Deployment & Packaging
-- **Deployment Manifests**:
-  - `render.yaml`: Production blueprint with Gunicorn web server. The database is set with `DATABASE_URL`.
-  - `Dockerfile` & `docker-compose.yml`: Containerized local and production runtimes.
-  - `frontend/vercel.json`: Single Page Application (SPA) rewrite rules for Vite.
-- **Production Health & End-to-End Suite**:
-  - `GET /api/health`: Health monitoring endpoint returning 200 `status: healthy`.
-  - Comprehensive end-to-end test suite (`test_phase10.py`) validating user authentication, draft creation, intelligence auditing, editing sync, and rehearsal tracking.
+<details>
+<summary><b>Backups and moving the database</b></summary>
 
-## Phase 9 notes: Rehearsal Mode & Speech Coaching
-- **Verbal Delivery Analytics**:
-  - **Speaking Pace (WPM)**: Accurate pace calculation based on transcript words and elapsed seconds with classification (`too_slow`, `steady`, `conversational`, `energetic`, `too_fast`).
-  - **Filler Word Detection**: Analyzes verbal pauses and filler words (`um`, `uh`, `like`, `you know`, `basically`, `actually`, `literally`, `sort of`, `kind of`) with frequency breakdowns and rate per 100 words.
-  - **Topic & Concept Coverage**: Matches spoken transcript concepts against slide bullets and speaker notes, scoring content coverage percentage.
-  - **Actionable Coaching Guidance**: Instant personalized advice per slide and for the whole deck.
-- **Endpoints**:
-  - `POST /api/rehearsal`: Analyzes practice delivery for a single slide.
-  - `POST /api/rehearsal/deck`: Aggregates rehearsal runs across all slides into a comprehensive Deck Rehearsal Scorecard (overall score, grade, pacing summary, and weakest slides).
-- **Workspace UI**: Added a dedicated **Rehearsal** tab with:
-  - Presenter teleprompter and large speaker notes display.
-  - Stopwatch timer with live elapsed seconds and pacing reminders.
-  - Live voice dictation via Web Speech API (with text practice input fallback).
-  - Real-time scorecards, filler breakdown meters, and coach guidance.
+**Back up**: in `backend/`, run `python scripts/backup.py save` and paste the database's external address (it stays hidden). It only reads,
+checks the row counts, and saves one file in `SlideMind backups` in your home folder. The file holds user data, so keep it private and out of
+the repository.
 
-## Phase 8 notes: Presentation Editing & Google Slides Sync
-- **Presentation Editing API (`POST /api/presentation/edit`)**:
-  - Edit slide titles, bullet points, layouts, and speaker notes.
-  - Add slides at any position and delete slides with safe boundaries.
-  - Version history snapshots recorded in `presentation_versions` for every edit.
-- **Live Google Slides Synchronization**:
-  - Whenever an edited presentation was already published (`p.google_presentation_id`), `sync_presentation` updates the live Google Slides file via `batchUpdate` so the Google Drive file immediately mirrors the updated draft.
-  - `POST /api/presentation/<id>/sync`: Manual trigger to re-sync any published presentation on demand.
-- **Frontend Integration**: Seamless editing in chat or directly in workspace, with instant synchronization.
+**Restore**: `python scripts/backup.py restore <file>` puts a backup into an empty database.
 
-## Phase 7 notes: Presentation Intelligence Engine
-- **Multi-Pillar Quality Audit**: Evaluates presentations across 6 essential dimensions:
-  1. **Clarity & Readability**: Bullet count adherence (3–5 rule), word economy (6–16 words per bullet, flags essay-length bullets >25 words), Flesch reading ease formula, and title length checks.
-  2. **Narrative Structure & Flow**: Opening/hook validation, conclusion/summary/takeaway detection, duplicate title detection, and deck length adequacy.
-  3. **Pacing & Delivery Timing**: Computes speaking rates at 130 words per minute using speaker notes (or estimated visual/bullet dwell time when notes are absent). Flags rushed slides (<25s) and drag slides (>150s), evaluates variance against the user's target duration, and renders a slide-by-slide pacing timeline.
-  4. **Evidence & Sourcing Integrity**: Calculates citation coverage percentage across bullets, verifies charts have verified data sources (`source_ref`), and identifies unsourced claims.
-  5. **Audience & Tone Alignment**: Analyzes vocabulary, phrasing density, and conceptual fit against audience profiles (`executives`, `investors`, `technical_team`, `college_students`, `general_public`).
-  6. **Visual & Layout Variety**: Assesses layout distribution (`title_bullets`, `two_column`, `chart`, `diagram`), penalizes visual monotony (3+ consecutive identical layouts), and rewards visual balance.
-- **Overall Health Score & Letter Grade**: Weighted 0–100 score and letter grade (A+ through F) paired with an executive summary highlighting presentation strengths and areas for focus.
-- **Endpoints**:
-  - `GET /api/presentation/<id>/intelligence`: Returns the complete intelligence audit report (scores, category breakdowns, diagnostics, pacing timeline, and prioritized recommendations). Supports `?target_duration=` and `?audience=` query overrides.
-  - `POST /api/presentation/<id>/intelligence/fix`: Applies targeted automated fixes (`generate_missing_notes`, `trim_overflow`, `auto_balance`) and returns the updated presentation along with the refreshed audit.
-- **Agent Integration**: `verify_presentation` returns the intelligence report alongside blocking issues; background jobs automatically persist the overall score and grade with generation results.
-- **Workspace UI**: Added a dedicated **Intelligence** tab alongside the Slides view:
-  - Top Health Score badge & Grade indicator with color-coded severity.
-  - Category breakdown progress bars with contextual metrics.
-  - Interactive **Pacing Timeline** with color-coded bars (balanced, detailed, rushed, drag) to visually evaluate delivery flow.
-  - Categorized diagnostics with **Jump to Slide** quick navigation.
-  - One-click AI Auto-Fix toolbar (`Generate Missing Notes`, `Trim Text Overflow`, `Auto-Balance Deck`).
-- **Tests**: `backend/tests/test_phase7.py` adds 10 comprehensive tests covering empty decks, scoring algorithms, pacing calculations, sourcing metrics, auto-fixes, and API routes.
+**Move**: suspend the web service, then in `backend/` run
+`SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`. When it prints
+`All tables match.`, set the new `DATABASE_URL` in Render and resume the service.
 
-## Phase 6 notes
-- **My Presentations -> New presentation**: a form (topic, audience, slide count, language, duration, complexity, citation style, theme, which documents, web research, publish) starts `POST /api/presentation/create`, which returns a job id immediately (202). The UI polls `GET /api/presentation/status?job_id=`.
-- Jobs are rows in `background_jobs` (status, progress, step log, result/error) and run in a background thread. Free hosts can restart mid-job, so a job with no heartbeat for 10 minutes is reported as failed on the next read instead of staying "running". One active job per user.
-- The job runs the same tool-calling agent as chat (up to 25 steps). **The form choices are enforced by the tools** (slide count, audience, language, theme, selected documents only, web research on/off, publish only if asked), so the model cannot silently ignore them.
-- After the agent finishes, an independent `verify_presentation` check is stored with the result; remaining issues are shown, not hidden.
-- **Workspace**: slide thumbnails, live preview (bullets, charts, diagrams), speaker notes, theme switcher, settings, per-slide sources (click for the passage), Publish / Open in Google Slides, PPTX and PDF export, and **Edit in chat** (continues editing that exact draft).
-- Previews are rendered by the app from the saved draft, so they can differ from the Google Slides file, which does not yet render charts or diagrams (Phase 5 note). Exports need the published file.
-- Extra endpoints: `GET /api/presentations`, `POST /api/presentation/<id>/publish`, `POST /api/presentation/<id>/theme`.
+</details>
 
-## Phase 5 notes: Google setup
-1. In Google Cloud Console create a project, enable the **Google Slides API** and **Google Drive API**.
-2. Configure the OAuth consent screen (add yourself as a test user while in testing mode).
-3. Create an OAuth client of type **Web application**. Authorised redirect URI: `http://localhost:5000/api/auth/google/callback` (and your Render URL + `/api/auth/google/callback` in production).
-4. Put the client id/secret and redirect URI in `backend/.env`, set `FRONTEND_URL`, and generate `TOKEN_ENCRYPTION_KEY` (command in `.env.example`).
-5. Click **Continue with Google** in the app.
+## License
 
-How it works:
-- Server-side authorization-code flow with offline access. The backend exchanges the code, verifies the ID token, and stores the **refresh token encrypted (Fernet)**. Google tokens never reach the browser; the browser only gets SlideMind's own session token, in the URL *fragment*, and only accepts it if the signed `state` matches the one it saved.
-- Scopes: `presentations` and `drive.file` (only files this app creates). If a user unticks one, they are treated as not connected.
-- `create_google_slides` builds the file with `batchUpdate` in the user's own Drive: title and body placeholders, theme background/colours/fonts, speaker notes (with a Sources list), then returns the real link. `GET /api/presentation/<id>/export?format=pptx|pdf` exports through Drive.
-- **Not rendered yet** (reported in the tool result, not hidden): charts, diagrams, and two-column/comparison layouts (published as a bullet list). Table and delete-slide API helpers exist and are tested but are not wired to the agent until Phases 6/8.
-- After publishing, edits to the draft are **not synced** to Google yet (Phase 8); tools say so.
-
-## Phase 4 notes
-- `/api/chat` runs a real Gemini function-calling loop (`backend/agents/agent.py`, max 10 steps). The model picks tools; nothing is hardcoded.
-- All 16 tools are registered (`backend/tools`). Every call is argument-validated, permission-checked, user-scoped and logged to `tool_execution_logs`. Failures go back to the model as structured errors.
-- Presentations are saved as **drafts** in our database (outline, content with per-bullet source ids, theme, notes, diagram/chart specs, version snapshots). Edits touch only the slide named.
-- `create_google_slides` is blocked until a Google account is connected and, even then, refuses to fake success; real publishing is Phase 5/6.
-- Charts require a source for their data; slide bullets without support are flagged, not invented. `web_research` uses Gemini's Google Search grounding.
-- Chat is rate-limited to 15/min per IP (`CHAT_RATE_LIMIT`). Tool status chips show under each reply (shown after the reply completes, not live).
-
-## Phase 3 notes
-- Pipeline: validate (extension + file signature) → extract (PDF/DOCX/PPTX/TXT, page + heading tracked) → chunk (~1000 chars, overlap) → Gemini embeddings (768-d) → store in `document_chunks.embedding`.
-- Vectors use **pgvector** on PostgreSQL (the app runs `CREATE EXTENSION vector` on startup; Neon and Supabase free tiers support it) and fall back to JSON on SQLite for local dev.
-- Original files are not stored (Render disk is ephemeral): only extracted text, metadata and vectors are kept. Duplicates are detected by content hash per user.
-- Indexing is synchronous with a 400-chunk cap to stay within free-tier limits; background jobs arrive with generation in Phase 6.
-- Chat retrieves the top 5 chunks, marks them as untrusted data in the prompt (prompt-injection defence), and returns citations. If retrieval fails, the model is told so.
-- Reranking is not implemented (listed as optional in the spec).
-
-## Phase 2 notes
-- Set `GEMINI_API_KEY` in `backend/.env` (get one at https://aistudio.google.com/apikey). Model is configurable via `GEMINI_MODEL`.
-- Without a key, chat returns a clear `ai_not_configured` error; upstream failures return `ai_unavailable`. No reply is ever fabricated.
-
-## Phase 1 notes
-- Auth: development-only email login (`FLASK_ENV=development`), replaced by Google OAuth in Phase 5.
-- DB: all 11 required tables are modelled in `backend/models`, created on startup.
-- Free-tier design: no documents, vectors or sessions are stored on local disk (vectors/files go to external storage in Phase 3).
-- Deployment instructions (Render + Vercel) are completed in Phase 10.
-
-
-## Deck generation (rebuilt)
-
-There are no fixed slide templates any more. A deck is generated in this order:
-
-1. **Material**: your documents (RAG) and optional web research.
-2. **Fact sheet**: atomic facts with source ids. Anything not in the sources is not a fact.
-3. **Storyline**: one takeaway sentence per slide, chosen slide "shape" (states, steps, timeline, metrics, comparison...).
-4. **Slide specs**: typed blocks (`stat_row`, `steps`, `diagram`, `timeline`, `comparison_table`, `matrix_2x2`, `chart`, `cards`, `callout`, `quote`, `headline`, `bullets`).
-5. **Validators**: every number must trace to the fact sheet, no filler or planning text, no auto labels like "Phase 1", incomplete blocks are dropped. One repair pass, then a simpler layout built only from real facts.
-6. **Layout solver** (`backend/services/deck/solver.py`) places blocks on the slide using the design system's *composition rules* (title position, card shape, ornament, image treatment, transition) and fits text by measurement. Minimum sizes: titles 32pt (28pt in the narrow left-rail themes), body copy 18pt, secondary detail 14pt, captions 12pt; it truncates at a word boundary instead of shrinking further.
-7. The same solved **scene** is drawn by `render_pptx.py` (native shapes, native charts, grouped blocks, entrance animations, slide transitions), `render_pdf.py`, and `frontend/src/components/SceneView.jsx` (preview).
-8. **Photos** only when the slide needs one, and only if Gemini vision rates the candidate relevant (default 70/100). Otherwise the slide has no photo. User uploads win over stock.
-
-Env vars: `PLANNER_MODEL`, `UNSPLASH_ACCESS_KEY`, `PEXELS_API_KEY`, `IMAGE_MIN_RELEVANCE`, `PPTX_ANIMATIONS` (see `.env.example`).
-
-Old saved decks still open: their bullets/cards/KPIs are converted to blocks at render time.
-
-### Not done yet
-- Render-to-PNG + Gemini vision critique loop (LibreOffice) is not built.
-- PowerPoint animations/transitions were validated by python-pptx and LibreOffice only, not in desktop PowerPoint.
-- Photo relevance gate and the full Gemini pipeline were tested with scripted model responses, not live calls.
+[MIT](LICENSE) © 2026 Sahil Hemant Thorve. The included fonts and icons keep their own licences, stored next to them in `backend/assets`.
