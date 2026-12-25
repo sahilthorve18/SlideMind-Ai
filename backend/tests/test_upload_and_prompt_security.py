@@ -280,14 +280,15 @@ def test_ssrf_redirect_and_metadata_url_blocked(client, app, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr(storage, "is_safe_remote_url", lambda u: "169.254.169.254" not in u and "public-cdn.example" in u)
+    # the name is public; the request goes to the address that was checked, with the name in the Host header
+    monkeypatch.setattr(storage, "public_address", lambda u: "93.184.216.34" if "169.254.169.254" not in u and "public-cdn.example" in u else None)
 
-    def fake_get(url, **kwargs):
-        fetched_urls.append((url, kwargs.get("allow_redirects")))
+    def fake_get(self, url, **kwargs):
+        fetched_urls.append((url.replace("93.184.216.34", kwargs["headers"]["Host"]), kwargs.get("allow_redirects")))
         assert kwargs.get("allow_redirects") is False
         return FakeResp(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
 
-    monkeypatch.setattr(req_lib, "get", fake_get)
+    monkeypatch.setattr(req_lib.Session, "get", fake_get)
     storage._IMAGE_MEMORY_CACHE.clear()
     with app.app_context():
         res = storage.get_or_cache_remote_image("https://public-cdn.example/photo.jpg")
@@ -297,16 +298,16 @@ def test_ssrf_redirect_and_metadata_url_blocked(client, app, monkeypatch):
     # 3. Redirect chain > 3 hops must abort safely
     hop_count = 0
 
-    def fake_loop_get(url, **kwargs):
+    def fake_loop_get(self, url, **kwargs):
         nonlocal hop_count
         hop_count += 1
         return FakeResp(302, headers={"Location": f"https://public-cdn.example/hop{hop_count}.jpg"})
 
-    monkeypatch.setattr(req_lib, "get", fake_loop_get)
+    monkeypatch.setattr(req_lib.Session, "get", fake_loop_get)
     with app.app_context():
         res_loop = storage.get_or_cache_remote_image("https://public-cdn.example/start.jpg")
     assert res_loop is None
-    assert hop_count <= 4
+    assert 1 <= hop_count <= 4
 
 
 def test_document_total_bytes_storage_quota_enforced(client, monkeypatch):
