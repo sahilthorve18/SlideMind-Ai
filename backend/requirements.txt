@@ -20,4 +20,4 @@ reportlab==4.4.3
 uharfbuzz>=0.50,<1
 Pillow==13.0.0
 requests>=2.33,<3
-boto3>=1.36,<2
+boto3>=1.45.6,<2
