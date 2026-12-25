@@ -72,6 +72,8 @@ def storyline(shapes: list[str], archetypes: list[str]) -> dict:
 
 IMAGE_SCORES = _obj({"images": _list(_obj({"n": INT, "score": INT, "reason": STR}))})
 
+PICTURES = _obj({"images": _list(_obj({"n": INT, "subject": STR, "description": STR, "text": STR}))})
+
 SHEET_CRITIQUE = _obj({
     "slides": _list(_obj({"n": INT, "score": INT, "problems": _list(STR), "fix_instruction": STR})),
 })

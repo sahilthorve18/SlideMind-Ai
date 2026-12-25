@@ -1,5 +1,5 @@
 import {
-  AlertCircle, ArrowDown, ArrowUp, Box, Check, ChevronDown, ChevronUp, Copy, FileUp, Globe, History, ListChecks, Lock,
+  AlertCircle, ArrowDown, ArrowUp, Box, Check, ChevronDown, ChevronUp, Copy, FileText, FileUp, Globe, History, ListChecks, Lock,
   MessageSquare, PanelLeft, PanelLeftClose, Paperclip, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react'
 
@@ -18,6 +18,7 @@ const GLYPHS = {
   delete: Trash2,
   edit: Pencil,
   expand: ChevronDown,
+  file: FileText,
   history: History,
   lock: Lock,
   outline: ListChecks,

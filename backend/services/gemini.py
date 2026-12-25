@@ -291,13 +291,14 @@ def _call_with_retry(func, max_retries=2, base_delay=2.0):
 
 
 def build_contents(history: list[dict]):
-    """history: [{'role': 'user'|'assistant', 'content': str}, ...] oldest first."""
+    """history: [{'role': 'user'|'assistant', 'content': str, 'images': [bytes] (optional)}, ...] oldest first."""
     from google.genai import types
 
     contents = []
     for m in history:
         role = "user" if m["role"] == "user" else "model"
-        contents.append(types.Content(role=role, parts=[types.Part.from_text(text=m["content"])]))
+        pictures = [types.Part.from_bytes(data=b, mime_type=_guess_image_mime(b)) for b in m.get("images") or []]
+        contents.append(types.Content(role=role, parts=[*pictures, types.Part.from_text(text=m["content"])]))
     return contents
 
 

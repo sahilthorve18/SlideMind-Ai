@@ -15,7 +15,7 @@ from agents.agent import run_agent
 from agents.registry import ToolContext
 from database import db
 from models import BackgroundJob, Conversation, Message, Presentation, User
-from services import design_auditor, gemini, google_auth
+from services import attachments, design_auditor, gemini, google_auth
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class JobCapacityExceeded(Exception):
 # Rough progress by the stage a tool belongs to; progress never goes backwards.
 STAGES = {
     "search_knowledge_base": (15, "Searching your documents"), "extract_document": (15, "Reading your document"),
+    "read_images": (10, "Looking at your pictures"),
     "web_research": (22, "Researching the web"), "fact_sheet": (35, "Building the fact sheet"),
     "storyline": (45, "Planning the storyline"), "slide_specs": (65, "Designing each slide"), "visuals": (80, "Choosing relevant visuals"), "generate_slide_outline": (35, "Writing the outline"),
     "generate_slide_content": (60, "Writing slide content"), "add_speaker_notes": (70, "Adding speaker notes"),
@@ -511,20 +512,22 @@ def _run_edit(app, job_id: str, run_agent_fn=None):
                     .limit(limit)
                     .all()
                 )
-                history = [{"role": m.role, "content": m.content} for m in reversed(recent)]
+                history = attachments.history_for_ai(recent[::-1], job.user_id)
+                asked = next((m for m in recent if m.role == "user"), None)
 
                 ctx = ToolContext(
                     user_id=job.user_id,
                     conversation_id=conv_id,
                     google_connected=google_auth.is_connected(user),
                     presentation_id=pres_id,
+                    attached_document_ids=[a["id"] for a in (attachments.of(asked) if asked else []) if a["kind"] == "document"],
                 )
                 ctx.on_call = lambda name, status: _record(job_id, name, status)
                 ctx.check_cancel = lambda: raise_if_cancelled(job_id)
 
                 from services import versions
                 turn_since = versions.begin_turn(pres_id)    # the deck as it is now stays recoverable
-                turn_request = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+                turn_request = asked.content if asked else ""
 
                 runner = run_agent_fn or run_agent
                 try:
