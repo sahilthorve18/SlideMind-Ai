@@ -141,17 +141,18 @@ def read_pictures(user_id: str, ids: list[str]) -> list[dict]:
     return rows
 
 
+# Every text is first reduced to single spaces by _flat(), so the patterns match one space and never a run of them.
 # ------------------------------------------------------------------ requests that lean on a file
-_DECK = r"(?:slide\s+deck|presentations?|decks?|slides|ppts?|power\s*point)"
+_DECK = r"(?:slide deck|presentations?|decks?|slides|ppts?|power\s*point)"
 _KIND = r"(?:pdfs?|docx?|word|files?|documents?|papers?|reports?|notes?|images?|pictures?|photos?|screenshots?|attachments?)"
-_FILE = rf"(?:(?:(?:the|my|this|these|that|those|attached|uploaded)\s+){{1,3}}{_KIND}|\b(?:this|these|it|attached))\b"
+_FILE = rf"(?:(?:(?:the|my|this|these|that|those|attached|uploaded) ){{1,3}}{_KIND}|\b(?:this|these|it|attached))\b"
 # "turn this into a presentation", "convert it to slides"; not "add this to the presentation"
-_INTO_DECK = re.compile(rf"\b(?:into|to|as)\s+(?:(?!(?:the|this|my|our|current|existing|of|in|on|for)\b)[\w-]+\s+){{0,4}}?{_DECK}\b", re.IGNORECASE)
+_INTO_DECK = re.compile(rf"\b(?:into|to|as) (?:(?!(?:the|this|my|our|current|existing|of|in|on|for)\b)[\w-]+ ){{0,4}}?{_DECK}\b", re.IGNORECASE)
 _MENTIONS_FILE = re.compile(_FILE, re.IGNORECASE)
 # "make a 5 slide presentation from this", "create a deck using the attached pdf"; not "make the presentation shorter"
-_MAKES_DECK = re.compile(rf"\b(?:make|create|generate|build|prepare|design|draft|give|want|need)\s+(?:(?!(?:the|this|my|our|current|existing)\b)[\w-]+\s+){{0,5}}?{_DECK}\b",
+_MAKES_DECK = re.compile(rf"\b(?:make|create|generate|build|prepare|design|draft|give|want|need) (?:(?!(?:the|this|my|our|current|existing)\b)[\w-]+ ){{0,5}}?{_DECK}\b",
                          re.IGNORECASE)
-_FROM_FILE = re.compile(rf"\b(?:from|using|with|out\s+of|based\s+on|of)\s+{_FILE}", re.IGNORECASE)
+_FROM_FILE = re.compile(rf"\b(?:from|using|with|out of|based on|of) {_FILE}", re.IGNORECASE)
 _FILE_PHRASE = re.compile(rf"\b(?:(?:using|based\s+on|on|about|out\s+of|from|with|of|for)\s+)?{_FILE}", re.IGNORECASE)
 _FILLER = set("a an the and please can could you i we me us want need to from of on in with using use create make generate build design prepare "
               "draft give turn convert transform change summarize summarise summary put into as new short simple nice good slide slides deck decks "
