@@ -3,6 +3,7 @@ from flask import Blueprint, g
 
 from models import Presentation
 from services import rehearsal
+from services.limits import uses_ai
 from utils.http import fail, json_body, ok, require_auth
 
 bp = Blueprint("rehearsal", __name__, url_prefix="/api")
@@ -14,6 +15,7 @@ def _own(pid):
 
 @bp.post("/rehearsal")
 @require_auth
+@uses_ai
 def practice_slide():
     data, err = json_body({"presentation_id": str, "slide_position": int, "transcript": str, "duration_seconds": int})
     if err:
@@ -38,6 +40,7 @@ def practice_slide():
 
 @bp.post("/rehearsal/deck")
 @require_auth
+@uses_ai
 def practice_deck():
     data, err = json_body({"presentation_id": str, "runs": list})
     if err:

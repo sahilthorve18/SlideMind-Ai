@@ -56,6 +56,15 @@ class Config:
     GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
     DEV_LOGIN_ENABLED = os.getenv("DEV_LOGIN_ENABLED", "false" if IS_PROD else "true").lower() in ("true", "1")
     GUEST_MAX_PRESENTATIONS = int(os.getenv("GUEST_MAX_PRESENTATIONS", "3"))
+    # Limits that keep one visitor from using up what everyone shares: the free AI quota, the free database, the free emails
+    DAILY_AI_LIMIT = int(os.getenv("DAILY_AI_LIMIT", "200"))              # AI requests per account a day
+    GUEST_DAILY_AI_LIMIT = int(os.getenv("GUEST_DAILY_AI_LIMIT", "40"))
+    ASSET_QUOTA_MB = int(os.getenv("ASSET_QUOTA_MB", "100"))              # pictures stored per account
+    GUEST_ASSET_QUOTA_MB = int(os.getenv("GUEST_ASSET_QUOTA_MB", "20"))
+    DATABASE_LIMIT_MB = int(os.getenv("DATABASE_LIMIT_MB", "450"))        # uploads stop here; Neon's free plan holds 512
+    GUEST_DAILY_CAP = int(os.getenv("GUEST_DAILY_CAP", "300"))            # new guest sessions a day, whole site
+    GUEST_IDLE_DAYS = int(os.getenv("GUEST_IDLE_DAYS", "30"))             # an unused guest session is deleted after this
+    EMAIL_DAILY_CAP = int(os.getenv("EMAIL_DAILY_CAP", "250"))            # sign-in emails a day; Brevo's free plan sends 300
     DAILY_DECK_LIMIT = int(os.getenv("DAILY_DECK_LIMIT", "10"))  # per account, protects the shared free AI quota
     # Sign-in codes by email (Brevo). Without both, email sign-in is hidden.
     BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()

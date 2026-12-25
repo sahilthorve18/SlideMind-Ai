@@ -87,6 +87,15 @@ def create_app(overrides: dict | None = None) -> Flask:
         "sharing.upload_template": uploads,
         "assets.upload_asset": uploads,
         "sharing.public_deck": "60 per minute",
+        # these ask the AI service, whose free quota all visitors share
+        "research.do_research": "10 per minute",
+        "presentations.regenerate_slide": "20 per minute",
+        "presentations.get_visual_candidates": "20 per minute",
+        "presentations.switch_slide_to_diagram": "10 per minute",
+        "presentations.fix_intelligence": "10 per minute",
+        "presentations.create_presentation": "10 per minute",
+        "rehearsal.practice_slide": "20 per minute",
+        "rehearsal.practice_deck": "10 per minute",
     }.items():
         app.view_functions[endpoint] = limiter.limit(limit)(app.view_functions[endpoint])
 
@@ -104,6 +113,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/healthz")
     @app.get("/api/health")
     def health():
+        # the uptime monitor calls this every few minutes, which makes it the clock for the daily clean-up
+        try:
+            from services import accounts
+            accounts.daily_cleanup()
+        except Exception:  # noqa: BLE001 - the health check must answer whatever happens
+            db.session.rollback()
+            app.logger.exception("Daily clean-up failed")
         return jsonify({"ok": True, "data": {"status": "healthy"}})
 
     @app.errorhandler(HTTPException)
