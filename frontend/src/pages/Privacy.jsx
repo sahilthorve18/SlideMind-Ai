@@ -39,7 +39,7 @@ export default function Privacy() {
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-white">Privacy Policy</h1>
           <p className="text-sm text-[#888A90] font-mono">
-            Last Updated: December 24, 2026 · Effective Date: December 24, 2026
+            Last Updated: December 25, 2026 · Effective Date: December 25, 2026
           </p>
         </div>
 
@@ -54,7 +54,7 @@ export default function Privacy() {
               SlideMind AI ("SlideMind", "we", "us", or "our") respects your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, process, store, and safeguard your data when you access or use our AI-powered presentation platform.
             </p>
             <p className="text-xs text-[#888A90]">
-              Data Controller Contact: <span className="text-[#F4E6D3] font-mono">privacy@slidemind.ai</span>
+              Data Controller Contact: <span className="text-[#F4E6D3] font-mono">sahilthorve18@gmail.com</span>
             </p>
           </section>
 
@@ -167,8 +167,8 @@ export default function Privacy() {
             <h2 className="text-lg font-bold text-white">7. Contact Us</h2>
             <p>
               If you have any questions or wish to exercise your data rights, contact our Data Protection Officer at{' '}
-              <a href="mailto:privacy@slidemind.ai" className="text-[#F28C28] hover:underline">
-                privacy@slidemind.ai
+              <a href="mailto:sahilthorve18@gmail.com" className="text-[#F28C28] hover:underline">
+                sahilthorve18@gmail.com
               </a>.
             </p>
           </section>

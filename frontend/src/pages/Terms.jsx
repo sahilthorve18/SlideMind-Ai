@@ -146,8 +146,8 @@ export default function Terms() {
             <h2 className="text-lg font-bold text-white">8. Contact Information</h2>
             <p>
               For legal inquiries or notices regarding these Terms, contact{' '}
-              <a href="mailto:legal@slidemind.ai" className="text-[#F28C28] hover:underline">
-                legal@slidemind.ai
+              <a href="mailto:sahilthorve18@gmail.com" className="text-[#F28C28] hover:underline">
+                sahilthorve18@gmail.com
               </a>.
             </p>
           </section>
