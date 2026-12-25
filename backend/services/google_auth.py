@@ -109,6 +109,8 @@ def is_safe_return_url(url: str | None) -> bool:
     is_prod = bool(current_app.config.get("IS_PROD", False))
     if not is_prod and clean in ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000"):
         return True
+    if is_prod and not clean.startswith("https://"):
+        return False
     cfg_frontend = _clean_str(current_app.config.get("FRONTEND_URL")).rstrip("/")
     if cfg_frontend and clean == cfg_frontend:
         return True
@@ -172,15 +174,6 @@ def authorization_url(return_to: str | None = None) -> tuple[str, str]:
     return url, state
 
 
-def _mask_secret(val: str) -> str:
-    if not val:
-        return "<EMPTY>"
-    val = _clean_str(val)
-    if len(val) <= 8:
-        return f"{val[:2]}*** (len {len(val)})"
-    return f"{val[:4]}...{val[-4:]} (len {len(val)})"
-
-
 def exchange_code(code: str, code_verifier: str | None = None) -> dict:
     """Server-side code exchange with dual verification: ID token verification with graceful
     fallback to the authoritative Google UserInfo API. Returns profile + refresh token + granted scopes."""
@@ -199,7 +192,7 @@ def exchange_code(code: str, code_verifier: str | None = None) -> dict:
     except Exception as e:
         err_str = str(e)
         if "invalid_client" in err_str or "client secret" in err_str.lower():
-            hint = f"GOOGLE_CLIENT_SECRET in Render ({_mask_secret(client_secret)}) is invalid for Client ID {_mask_secret(client_id)}. Update GOOGLE_CLIENT_SECRET in Render Environment with the secret from Google Cloud Console."
+            hint = "GOOGLE_CLIENT_SECRET does not belong to GOOGLE_CLIENT_ID. Copy the secret again from Google Cloud Console into the server settings."
             current_app.logger.error("OAuth client secret mismatch: %s. %s", e, hint)
             raise GoogleAuthError(hint) from e
         current_app.logger.warning("Google flow.fetch_token failed: %s: %s", type(e).__name__, e)

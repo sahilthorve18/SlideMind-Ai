@@ -14,6 +14,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ .
 
+# Not as root: a bug in the app then cannot change the system around it
+RUN useradd --create-home app && chown -R app /app
+USER app
+
 EXPOSE 5000
 
 ENV FLASK_ENV=production
