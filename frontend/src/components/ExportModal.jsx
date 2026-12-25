@@ -24,7 +24,7 @@ export default function ExportModal({
   const [format, setFormat] = useState('pptx') // 'pptx' | 'pdf'
   const [aspectRatio, setAspectRatio] = useState('16:9') // '16:9' | '4:3'
   const [includeNotes, setIncludeNotes] = useState(true)
-  const [includeVisuals, setIncludeVisuals] = useState(true)
+  const [fullPictures, setFullPictures] = useState(true)
   const [downloading, setDownloading] = useState(false)
 
   if (!isOpen || !presentation) return null
@@ -33,12 +33,11 @@ export default function ExportModal({
     setDownloading(true)
     try {
       toast(`Generating high-fidelity ${format.toUpperCase()} export…`, 'info')
-      let blob
-      try {
-        blob = await api.downloadPresentation(presentation.id, format)
-      } catch {
-        blob = await api.exportPresentation(presentation.id, format)
-      }
+      const blob = await api.downloadPresentation(presentation.id, format, {
+        aspectRatio,
+        notes: includeNotes,
+        compact: !fullPictures,
+      })
       triggerFileDownload(blob, presentation.title || 'presentation', format)
       toast(`${format.toUpperCase()} download ready!`, 'success')
       onClose()
@@ -163,22 +162,28 @@ export default function ExportModal({
 
           {/* Toggles */}
           <div className="space-y-2 pt-1 border-t border-white/[0.08]">
-            <label className="flex items-center justify-between p-2 rounded-xl hover:bg-white/[0.03] cursor-pointer">
-              <span className="text-xs text-[#F4E6D3] font-medium">Include Speaker Notes & Key Cues</span>
-              <input
-                type="checkbox"
-                checked={includeNotes}
-                onChange={(e) => setIncludeNotes(e.target.checked)}
-                className="w-4 h-4 rounded border-white/20 bg-white/10 text-[#F28C28] focus:ring-0 cursor-pointer"
-              />
-            </label>
+            {/* A PDF holds only the slides, so it never has notes */}
+            {format === 'pptx' && (
+              <label className="flex items-center justify-between p-2 rounded-xl hover:bg-white/[0.03] cursor-pointer">
+                <span className="text-xs text-[#F4E6D3] font-medium">Include speaker notes</span>
+                <input
+                  type="checkbox"
+                  checked={includeNotes}
+                  onChange={(e) => setIncludeNotes(e.target.checked)}
+                  className="w-4 h-4 rounded border-white/20 bg-white/10 text-[#F28C28] focus:ring-0 cursor-pointer"
+                />
+              </label>
+            )}
 
             <label className="flex items-center justify-between p-2 rounded-xl hover:bg-white/[0.03] cursor-pointer">
-              <span className="text-xs text-[#F4E6D3] font-medium">Render High-Resolution Visual Assets</span>
+              <span className="text-xs text-[#F4E6D3] font-medium">
+                Full-size pictures
+                <span className="ml-1.5 font-normal text-[#888A90]">Turn off for a smaller file</span>
+              </span>
               <input
                 type="checkbox"
-                checked={includeVisuals}
-                onChange={(e) => setIncludeVisuals(e.target.checked)}
+                checked={fullPictures}
+                onChange={(e) => setFullPictures(e.target.checked)}
                 className="w-4 h-4 rounded border-white/20 bg-white/10 text-[#F28C28] focus:ring-0 cursor-pointer"
               />
             </label>

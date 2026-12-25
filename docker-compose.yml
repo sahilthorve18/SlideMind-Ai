@@ -1,5 +1,5 @@
-version: '3.8'
-
+# The server and its database on your own computer: docker compose up --build
+# Settings come from backend/.env (see the README). For a public server use render.yaml instead.
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -7,26 +7,35 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
       POSTGRES_DB: slidemind
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d slidemind"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"  # this computer only: development mode is not safe to open to others
+    env_file:
+      - path: backend/.env
+        required: false
     environment:
+      FLASK_ENV: development
       DATABASE_URL: postgresql://postgres:password@db:5432/slidemind
-      FLASK_ENV: production
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
-      FRONTEND_URL: http://localhost:5173
-      FRONTEND_ORIGINS: http://localhost:5173
+      STORAGE_PROVIDER: database  # files inside the container are lost when it is rebuilt
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
 
 volumes:
   pgdata:

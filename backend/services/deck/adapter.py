@@ -162,6 +162,37 @@ def build_scenes(presentation) -> list[dict]:
     return [build_scene(slide_spec(s, i, len(slides), owner_user_id=owner_id), theme, i, len(slides), presentation.title or "") for i, s in enumerate(slides)]
 
 
+def to_4_3(scenes: list[dict]) -> list[dict]:
+    """The same slides on a 4:3 page: as wide as before and 10" tall, so text keeps its size. Content sits in the middle;
+    backgrounds, bands and photos that reach the top or bottom edge are stretched to reach the new one."""
+    old, new = 7.5, 10.0
+    pad, eps = (new - old) / 2, 0.02
+    out = []
+    for sc in scenes:
+        items = []
+        for p in sc["items"]:
+            p = dict(p)
+            if p["k"] == "line":
+                ys = [p["y1"], p["y2"]]
+                vertical = abs(p["x1"] - p["x2"]) < eps
+                for key in ("y1", "y2"):
+                    y = p[key]
+                    top, bottom = vertical and y == min(ys) and y <= eps, vertical and y == max(ys) and y >= old - eps
+                    p[key] = y if top else y + 2 * pad if bottom else y + pad
+            else:
+                top, bottom = p["y"] <= eps, p["y"] + p["h"] >= old - eps
+                if p["k"] in ("rect", "image") and p.get("fit") != "contain":
+                    p["h"] += pad * (top + bottom)
+                    p["y"] += 0 if top else pad
+                elif p["k"] == "ellipse" and top != bottom:  # a decoration cut off by the edge stays on that edge
+                    p["y"] += 0 if top else 2 * pad
+                else:
+                    p["y"] += pad
+            items.append(p)
+        out.append({**sc, "items": items, "h": new})
+    return out
+
+
 def plain_bullets(spec: dict) -> list[str]:
     """Flat text lines of a spec's blocks, for the audit, Google Slides publishing and search."""
     out = []

@@ -70,7 +70,7 @@ class _Theme:
 
 
 def _apply_theme(prs, th: _Theme) -> None:
-    """Write colours and fonts into the slide master, widen its placeholders to 16:9 and give it the deck's background."""
+    """Write colours and fonts into the slide master, stretch its placeholders to the page and give it the deck's background."""
     if not th.t:
         return
     master = prs.slide_master
@@ -88,12 +88,12 @@ def _apply_theme(prs, th: _Theme) -> None:
     for tag, key in (("a:majorFont", "font_title"), ("a:minorFont", "font_body")):
         fs.find(qn(tag)).find(qn("a:latin")).set("typeface", th.t[key])
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
-    scale = prs.slide_width / Inches(10)
+    across, down = prs.slide_width / Inches(10), prs.slide_height / Inches(7.5)
     for owner in (master, *master.slide_layouts):
         for sh in owner.shapes:
             xfrm = sh._element.find(".//" + qn("a:xfrm"))
             if xfrm is not None:
-                for tag, attr in (("a:off", "x"), ("a:ext", "cx")):
+                for tag, attr, scale in (("a:off", "x", across), ("a:ext", "cx", across), ("a:off", "y", down), ("a:ext", "cy", down)):
                     el = xfrm.find(qn(tag))
                     el.set(attr, str(int(int(el.get(attr)) * scale)))
     master.background.fill.solid()
@@ -235,7 +235,7 @@ def _draw(shapes, p, ids, th, owner_user_id: str | None = None, holder=None):
         ids.append(sh.shape_id)
     elif k == "image":
         raw = images.image_bytes(p.get("src"), owner_user_id=owner_user_id)
-        conv = images.to_png_or_jpeg(raw) if raw else None
+        conv = images.to_png_or_jpeg(raw, p.get("max_px")) if raw else None
         if not conv:
             return  # no fallback image: leave the area empty, the layout still stands
         data, iw, ih = conv
@@ -393,7 +393,8 @@ def _transition(slide, kind):
 
 def scenes_to_pptx(scenes: list[dict], title: str, animations: bool = True, owner_user_id: str | None = None) -> bytes:
     prs = Pptx()
-    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    page_h = scenes[0].get("h", 7.5) if scenes else 7.5
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(page_h)
     prs.core_properties.title = title[:200]
     th = _Theme(scenes[0].get("tokens") if scenes else None)
     _apply_theme(prs, th)
@@ -404,7 +405,7 @@ def scenes_to_pptx(scenes: list[dict], title: str, animations: bool = True, owne
             ph._element.getparent().remove(ph._element)
         items_all, bg = list(sc["items"]), sc["bg"]
         first = items_all[0] if items_all else {}
-        if first.get("k") == "rect" and first.get("alpha", 1) >= 1 and first["w"] >= 13.3 and first["h"] >= 7.49 and first.get("fill"):
+        if first.get("k") == "rect" and first.get("alpha", 1) >= 1 and first["w"] >= 13.3 and first["h"] >= page_h - 0.01 and first.get("fill"):
             bg = first["fill"]  # a full-slide rectangle becomes the background, so it is never in the way of a click
             items_all.pop(0)
         if bg != th.t.get("bg"):
