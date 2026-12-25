@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from database import db
 from models import User
-from services import accounts, google_auth, login_codes, mailer
+from services import accounts, counters, google_auth, login_codes, mailer
 from services.google_auth import GoogleAuthError, GoogleNotConfigured
 from utils.http import fail, issue_token, json_body, ok, renewed_token, require_auth, user_from_token
 
@@ -150,6 +150,9 @@ def send_email_code():
         code = login_codes.create(email)
     except login_codes.TooManyCodes as e:
         return fail("too_many_codes", str(e), 429)
+    if not counters.take("emails", current_app.config.get("EMAIL_DAILY_CAP", 250)):
+        current_app.logger.error("The daily limit for sign-in emails is reached")
+        return fail("email_busy", "Too many sign-in emails were sent today. Continue with Google or as a guest, or try again tomorrow.", 429)
     try:
         mailer.send_login_code(email, code)
     except mailer.MailError as e:
@@ -214,6 +217,8 @@ def guest_login():
     """1-Click instant guest pass so anyone can try SlideMind AI immediately."""
     import uuid
 
+    if not counters.take("guests", current_app.config.get("GUEST_DAILY_CAP", 300)):
+        return fail("guests_full", "Too many guest sessions were started today. Sign in with Google or email instead, or come back tomorrow.", 429)
     guest_id = uuid.uuid4().hex[:12]
     email = f"guest_{guest_id}@slidemind.ai"
     user = User(email=email, name=f"Guest Explorer #{guest_id[:6]}")

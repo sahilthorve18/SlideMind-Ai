@@ -156,6 +156,14 @@ class LoginCode(db.Model):
     window_start = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
 
 
+class DailyCount(db.Model):
+    """How often something happened on one day (services/counters.py): AI requests of an account, new guests, emails sent."""
+    __tablename__ = "daily_counts"
+    day = db.Column(db.String(10), primary_key=True)  # 2026-12-25, UTC
+    key = db.Column(db.String(80), primary_key=True)
+    count = db.Column(db.Integer, default=0, nullable=False)
+
+
 class TopicCache(db.Model):
     """Public research and picture search results, kept for a week (services/topic_cache.py)."""
     __tablename__ = "topic_cache"

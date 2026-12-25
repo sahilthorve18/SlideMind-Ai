@@ -74,6 +74,10 @@ def upload_template():
         return fail("invalid_request", "Attach a .pptx file in the 'file' field.")
     if not f.filename.lower().endswith((".pptx", ".potx")):
         return fail("unsupported_media_type", "Use a PowerPoint file (.pptx).", 415)
+    from services import limits
+    err = limits.storage_full_error()
+    if err:
+        return err
     if BrandTemplate.query.filter_by(user_id=g.user.id).count() >= MAX_TEMPLATES:
         return fail("too_many", f"You can keep {MAX_TEMPLATES} templates. Remove one first.", 409)
     try:

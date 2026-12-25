@@ -2,6 +2,7 @@
 from flask import Blueprint, current_app
 
 from services import gemini
+from services.limits import uses_ai
 from utils.http import fail, json_body, ok, require_auth
 
 bp = Blueprint("research", __name__, url_prefix="/api")
@@ -9,6 +10,7 @@ bp = Blueprint("research", __name__, url_prefix="/api")
 
 @bp.post("/research")
 @require_auth
+@uses_ai
 def do_research():
     data, err = json_body({"query": str})
     if err:
