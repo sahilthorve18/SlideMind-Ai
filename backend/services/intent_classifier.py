@@ -202,7 +202,10 @@ def extract_creation_details(text: str) -> tuple[str, int]:
 
 def classify_by_rules(text: str, has_active_presentation: bool = False) -> Optional[IntentResult]:
     """Deterministic rule-based intent classifier. Returns IntentResult or None if uncertain."""
-    raw = text.strip()
+    full = " ".join(text.split())  # single spaces: long runs of spaces make the patterns below slow
+    # What is being asked stands at the start or the end of a long message. Reading only those keeps the patterns
+    # below fast on text that was built to make them slow.
+    raw = full if len(full) <= 3000 else f"{full[:1500]} … {full[-1500:]}"
     low = raw.lower()
 
     if not raw:
@@ -242,12 +245,12 @@ def classify_by_rules(text: str, has_active_presentation: bool = False) -> Optio
     is_add_slide = bool(EDIT_ADD_SLIDE_PATTERN.search(low))
 
     if (has_creation_trigger or has_creation_pattern) and not is_add_slide and (is_explicit_new or not refers_to_existing_deck):
-        topic, slide_count = extract_creation_details(raw)
+        topic, slide_count = extract_creation_details(full)
         return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=topic, slide_count=slide_count)
 
     if NATIVE_CREATION_PATTERN.search(raw) and not refers_to_existing_deck and not is_add_slide and "?" not in raw:
         count = re.search(r"\b(\d{1,2})\s*[- ]?(?:slides?\b|स्लाइड)", low)
-        return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=extract_native_topic(raw),
+        return IntentResult(INTENT_CREATE_PRESENTATION, confidence=1.0, topic=extract_native_topic(full),
                             slide_count=max(3, min(int(count.group(1)), 15)) if count else 6)
 
     # 5. Check for presentation editing requests

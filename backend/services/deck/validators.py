@@ -173,7 +173,7 @@ def is_generic_filler_line(
 def _norm_num(s: str) -> str:
     raw = str(s).strip().lower().replace(",", "").rstrip(".")
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(percent|pct|thousand|million|billion|trillion|bn|mn|mm|[%kmbtx+])?", raw)
-    if not m:
+    if not m or len(m.group(1)) > 40:  # no real figure is that long, and it does not fit a number
         return raw.rstrip("%+.")
     val_str, suf = m.group(1), (m.group(2) or "").strip()
     if suf == "x":

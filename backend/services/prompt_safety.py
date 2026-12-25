@@ -6,7 +6,8 @@ from urllib.parse import urlparse
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _PROMPT_TEXT_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _FENCE_TAG_RE = re.compile(
-    r"<\s*/?\s*(?:documents|sources|material|web|system|instructions|untrusted_data)\b[^>]*>",
+    # every repeat has a limit and no two can match the same text, so a huge document cannot make this slow
+    r"<[ \t\r\n]{0,20}(?:/[ \t\r\n]{0,20})?(?:documents|sources|material|web|system|instructions|untrusted_data)\b[^<>]{0,300}>?",
     re.IGNORECASE,
 )
 
@@ -61,6 +62,8 @@ def is_noncanonical_ip_host(host: str) -> bool:
     import ipaddress
 
     h = (host or "").strip().lower()
+    if len(h) > 64:
+        return False
     if not re.fullmatch(r"(?:\d+|0x[0-9a-f]+)(?:\.(?:\d+|0x[0-9a-f]+)){0,3}", h, re.I):
         return False
     parts = h.split(".")

@@ -152,6 +152,10 @@ def delete_conversation(conv_id):
     return ok({"deleted": conv_id})
 
 
+MAX_MESSAGE_CHARS = 20000
+_STYLE_TAG = re.compile(r"\[Style:([^\[\]]{1,80})\]", re.IGNORECASE)  # limited length: cannot be made slow
+
+
 @bp.post("/chat")
 @require_auth
 @uses_ai
@@ -163,6 +167,8 @@ def chat():
     conv_id = data.get("conversation_id")
     if not isinstance(raw_text, str) or not clean_text(raw_text):
         return fail("invalid_request", "A non-empty 'message' is required.")
+    if len(raw_text) > MAX_MESSAGE_CHARS:
+        return fail("message_too_long", f"That message is too long. Keep it under {MAX_MESSAGE_CHARS:,} characters, or attach it as a file.", 413)
 
     # Extract clean style & deep research preferences, stripping ugly bracketed prefixes if present
     style = data.get("style")
@@ -170,11 +176,11 @@ def chat():
     density = data.get("density", "detailed")
 
     clean_msg = raw_text.strip()
-    style_match = re.search(r'\[Style:\s*([^\]]+)\]', clean_msg, re.IGNORECASE)
+    style_match = _STYLE_TAG.search(clean_msg)
     if style_match:
         if not style:
             style = style_match.group(1).strip()
-        clean_msg = re.sub(r'\[Style:\s*[^\]]+\]', '', clean_msg, flags=re.IGNORECASE).strip()
+        clean_msg = _STYLE_TAG.sub('', clean_msg).strip()
 
     if re.search(r'\[Deep Research\]', clean_msg, re.IGNORECASE):
         deep_research = True
