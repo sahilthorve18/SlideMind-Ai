@@ -144,7 +144,7 @@ def read_pictures(user_id: str, ids: list[str]) -> list[dict]:
 # ------------------------------------------------------------------ requests that lean on a file
 _DECK = r"(?:slide\s+deck|presentations?|decks?|slides|ppts?|power\s*point)"
 _KIND = r"(?:pdfs?|docx?|word|files?|documents?|papers?|reports?|notes?|images?|pictures?|photos?|screenshots?|attachments?)"
-_FILE = rf"(?:(?:(?:the|my|this|these|that|those|attached|uploaded)\s+)+{_KIND}|\b(?:this|these|it|attached))\b"
+_FILE = rf"(?:(?:(?:the|my|this|these|that|those|attached|uploaded)\s+){{1,3}}{_KIND}|\b(?:this|these|it|attached))\b"
 # "turn this into a presentation", "convert it to slides"; not "add this to the presentation"
 _INTO_DECK = re.compile(rf"\b(?:into|to|as)\s+(?:(?!(?:the|this|my|our|current|existing|of|in|on|for)\b)[\w-]+\s+){{0,4}}?{_DECK}\b", re.IGNORECASE)
 _MENTIONS_FILE = re.compile(_FILE, re.IGNORECASE)
@@ -154,17 +154,24 @@ _FILLER = set("a an the and please can could you i we me us want need to from of
               "presentation presentations ppt ppts powerpoint based content now then next also so ok okay just only all some our your them here hey hi".split())
 
 
+def _flat(text: str) -> str:
+    """Single spaces: long runs of spaces would make the patterns here slow."""
+    return " ".join(text.split())
+
+
 def wants_deck(text: str) -> bool:
+    text = _flat(text)
     return bool(_INTO_DECK.search(text)) and not re.match(r"\s*(?:how|why|what|when|which|who)\b", text, re.IGNORECASE)
 
 
 def mentions_file(text: str) -> bool:
-    return bool(_MENTIONS_FILE.search(text))
+    return bool(_MENTIONS_FILE.search(_flat(text)))
 
 
 def topic_for(topic: str, files: list[dict]) -> tuple[str, bool]:
     """(topic, vague). 'solar energy using this pdf' -> 'solar energy'. A request that names no subject ('make slides from
     this') is vague: it gets the name of the first file."""
+    topic = _flat(topic)
     into = _INTO_DECK.search(topic)
     rest = topic[into.end():] if into else topic
     rest = " ".join(_FILE_PHRASE.sub(" ", rest).split()).strip(" .,:;-")

@@ -98,10 +98,10 @@ def _prune_disk_cache(cache_dir: str) -> None:
         pass
 
 
-def is_safe_remote_url(url: str) -> bool:
-    """Security Guard: Blocks SSRF attacks against internal network, localhost,
-    non-canonical IP encodings, and cloud instance metadata endpoints (169.254.169.254, metadata.google.internal).
-    """
+def public_address(url: str) -> Optional[str]:
+    """Security Guard against SSRF: the public IP address a remote URL may be fetched from, or None.
+    Blocks the internal network, localhost, non-canonical IP encodings and cloud metadata endpoints
+    (169.254.169.254, metadata.google.internal). Every address the name resolves to must be public."""
     import ipaddress
     import socket
     from urllib.parse import urlparse
@@ -109,27 +109,58 @@ def is_safe_remote_url(url: str) -> bool:
     try:
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https"):
-            return False
+            return None
         hostname = parsed.hostname
         if not hostname:
-            return False
+            return None
 
         lower_host = hostname.lower()
         if lower_host in ("localhost", "127.0.0.1", "::1", "0.0.0.0", "metadata.google.internal") or is_noncanonical_ip_host(lower_host):
-            return False
+            return None
 
-        # Resolve IP addresses and verify they are strictly public (including ::ffff: mapped addresses)
-        addr_info = socket.getaddrinfo(hostname, None)
-        for _, _, _, _, sockaddr in addr_info:
+        addresses = []
+        for _, _, _, _, sockaddr in socket.getaddrinfo(hostname, None):
             ip_str = sockaddr[0].split("%", 1)[0]
-            ip_obj = ipaddress.ip_address(ip_str)
-            if is_disallowed_ip(ip_obj):
+            if is_disallowed_ip(ipaddress.ip_address(ip_str)):  # includes ::ffff: mapped addresses
                 log.warning("SSRF Security Block: Rejecting remote URL %s resolving to private/reserved IP %s", url, ip_str)
-                return False
-        return True
+                return None
+            addresses.append(ip_str)
+        # IPv4 first: not every host can reach IPv6
+        return next((a for a in addresses if ":" not in a), addresses[0]) if addresses else None
     except Exception as e:
         log.warning("SSRF validation error for %s: %s", url, e)
-        return False
+        return None
+
+
+def is_safe_remote_url(url: str) -> bool:
+    return public_address(url) is not None
+
+
+def _get_from_checked_address(url: str, headers: dict, timeout: int):
+    """One GET, without following redirects, sent to the address public_address() approved. Looking the name up a
+    second time for the connection would let a hostile DNS server answer with an internal address that time."""
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib.parse import urlparse
+
+    address = public_address(url)
+    if not address:
+        return None
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+
+    class Pinned(HTTPAdapter):  # the certificate must still be the one of the name that was asked for
+        def init_poolmanager(self, *args, **kwargs):
+            kwargs.update(server_hostname=hostname, assert_hostname=hostname)
+            super().init_poolmanager(*args, **kwargs)
+
+    host = f"[{address}]" if ":" in address else address
+    port = f":{parsed.port}" if parsed.port else ""
+    session = requests.Session()
+    session.trust_env = False  # no proxy from the environment: it would look the name up again
+    session.mount("https://", Pinned())
+    return session.get(parsed._replace(netloc=host + port).geturl(), headers={**headers, "Host": hostname + port},
+                       timeout=timeout, stream=True, allow_redirects=False)
 
 
 def get_or_cache_remote_image(url: str, timeout: int = 20) -> Optional[bytes]:
@@ -143,10 +174,7 @@ def get_or_cache_remote_image(url: str, timeout: int = 20) -> Optional[bytes]:
     if cached is not None:
         return cached
 
-    # Validate remote URL safety against SSRF
-    if not is_safe_remote_url(url):
-        log.warning("Security Guard: Blocked potentially unsafe remote image URL: %s", url)
-        return None
+    # The address is checked for SSRF by _get_from_checked_address, at the moment of every connection
 
     url_hash = hashlib.sha256(url.encode()).hexdigest()
     cache_dir = os.path.join(get_local_storage_dir(), "image_cache")
@@ -167,17 +195,16 @@ def get_or_cache_remote_image(url: str, timeout: int = 20) -> Optional[bytes]:
     if url.startswith("http://") or url.startswith("https://"):
         try:
             from urllib.parse import urljoin
-            import requests
 
             headers = {"User-Agent": "SlideMind-AI/2.5 Exporter"}
             current_url = url
             resp = None
             max_redirects = 3
             for hop in range(max_redirects + 1):
-                if not is_safe_remote_url(current_url):
+                r = _get_from_checked_address(current_url, headers, timeout)
+                if r is None:
                     log.warning("Security Guard: Blocked unsafe redirect target %s", current_url)
                     return None
-                r = requests.get(current_url, headers=headers, timeout=timeout, stream=True, allow_redirects=False)
                 if r.status_code in (301, 302, 303, 307, 308):
                     location = r.headers.get("Location")
                     r.close()
