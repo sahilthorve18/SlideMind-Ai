@@ -62,6 +62,8 @@ server (`e2e/server.py`), so no real data, AI or email is used. Set `PYTHON` if 
   is set by hand in Render. To move to another database, suspend the web service, then in `backend/` run
   `SOURCE_DATABASE_URL=... TARGET_DATABASE_URL=... python scripts/copy_database.py --backup backup.jsonl.gz`. When it prints
   `All tables match.`, set the new `DATABASE_URL` in Render and resume the service.
+- **Staying awake**: Render's free server sleeps after 15 minutes without visitors. A free job on cron-job.org opens `/api/health` every 10 minutes.
+  A scheduled GitHub job is not reliable for this: it ran only every few hours.
 
 ## Phase 10 notes: Hardening, Production Deployment & Packaging
 - **Deployment Manifests**:
